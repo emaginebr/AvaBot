@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentInsertInfo, AgentChatConfigInfo, AgentTestResult, AgentOpenAIDiagnoseResult, TelegramWebhookInfo, WhatsappQrCodeInfo, WhatsappStatusInfo } from '../types/agent'
+import type { AgentInfo, AgentInsertInfo, AgentChatConfigInfo, AgentTestMessage, AgentTestResult, AgentOpenAIDiagnoseResult, TelegramWebhookInfo, WhatsappQrCodeInfo, WhatsappStatusInfo } from '../types/agent'
 import type { ChatSessionStartInfo, ChatSessionInfo, ChatSessionResumeInfo } from '../types/chatSession'
 import type { Result } from '../types/result'
 import { AuthService } from './AuthService'
@@ -106,12 +106,13 @@ export const AgentService = {
     return handleResponse(response, 'toggleStatus')
   },
 
-  test: async (agentId: number, query: string): Promise<Result<AgentTestResult>> => {
-    console.log(`[AgentService] test — POST /agents/${agentId}/test`, { query })
+  // history: perguntas e respostas anteriores do teste, em ordem, para o agente manter o contexto.
+  test: async (agentId: number, query: string, history: AgentTestMessage[] = []): Promise<Result<AgentTestResult>> => {
+    console.log(`[AgentService] test — POST /agents/${agentId}/test`, { query, historyCount: history.length })
     const response = await fetch(`${getApiUrl()}/agents/${agentId}/test`, {
       method: 'POST',
       headers: AuthService.getAuthHeaders(),
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({ query, history }),
     })
     return handleResponse(response, 'test')
   },

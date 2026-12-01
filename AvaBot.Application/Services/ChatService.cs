@@ -93,7 +93,8 @@ public class ChatService
         var historyOmittedCount = Math.Max(0, allHistory.Count - _maxHistoryMessages);
         var recentHistory = allHistory.Skip(historyOmittedCount).ToList();
 
-        var chunks = await _searchService.SearchAsync(agentId, userMessage);
+        var searchQuery = BuildSearchQuery(recentHistory, userMessage);
+        var chunks = await _searchService.SearchAsync(agentId, searchQuery);
         var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, null, toolset != null);
         var messages = BuildMessages(recentHistory, chunks, userMessage);
 
@@ -106,7 +107,7 @@ public class ChatService
 
         AgentTestResultInfo BuildResult(string response) => new()
         {
-            SearchQuery = userMessage,
+            SearchQuery = searchQuery,
             SearchResults = chunks,
             SystemPrompt = fullSystemPrompt,
             Messages = messages.Select(m => new AgentTestMessageInfo { Role = m.Role, Content = m.Content }).ToList(),
@@ -191,7 +192,7 @@ public class ChatService
             ? await _powerBIToolProvider.GetToolsetAsync(agent, sessionId, userMessage)
             : null;
 
-        var chunks = await _searchService.SearchAsync(agentId, userMessage);
+        var chunks = await _searchService.SearchAsync(agentId, BuildSearchQuery(recentMessages, userMessage));
         var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, session, toolset != null);
         var messages = BuildMessages(recentMessages, chunks, userMessage);
 
@@ -235,8 +236,12 @@ public class ChatService
     private string BuildFullSystemPrompt(string systemPrompt, ChatSession? session, bool hasDataTools)
     {
         var contextRule = hasDataTools
-            ? "\n\nIMPORTANTE: Responda SOMENTE com base no contexto fornecido ou nos dados retornados pelas ferramentas. Se nao encontrar informacao relevante no contexto, informe que nao possui essa informacao."
-            : "\n\nIMPORTANTE: Responda SOMENTE com base no contexto fornecido. Se nao encontrar informacao relevante no contexto, informe que nao possui essa informacao.";
+            ? "\n\nIMPORTANTE: Responda SOMENTE com base no contexto fornecido, no historico desta conversa ou nos dados retornados pelas ferramentas. Se nao encontrar informacao relevante, informe que nao possui essa informacao."
+            : "\n\nIMPORTANTE: Responda SOMENTE com base no contexto fornecido ou no historico desta conversa. Se nao encontrar informacao relevante, informe que nao possui essa informacao.";
+
+        // Perguntas de continuacao ("Quais sao?", "E sobre isso?") so fazem sentido com o historico;
+        // sem esta regra o modelo trata cada mensagem como isolada e pede para o usuario repetir.
+        contextRule += "\n\nHISTORICO: As mensagens anteriores fazem parte da mesma conversa. Use-as para entender perguntas curtas ou de continuacao (ex.: \"Quais sao?\", \"E sobre isso?\", \"e o segundo?\") e responda no mesmo assunto, sem pedir que o usuario repita a pergunta.";
 
         var formattingRule = hasDataTools
             ? "\n\nFORMATACAO: Responda usando Markdown. Use **negrito** para termos importantes, listas com - ou 1. para enumerar itens, e paragrafos bem estruturados. NAO use titulos ou cabecalhos (nada de # ou ##). NAO use tabelas. Mantenha a resposta clara, objetiva e bem formatada."
@@ -256,6 +261,19 @@ public class ChatService
             fullSystemPrompt += $"\n\nINFORMACOES DO USUARIO NA SESSAO:\n{userInfo}";
 
         return fullSystemPrompt;
+    }
+
+    /// <summary>
+    /// Texto da busca na base: a ultima pergunta anterior do usuario + a mensagem atual. Sozinha,
+    /// uma continuacao como "Quais sao?" so casa trechos genericos e o contexto do assunto anterior
+    /// some da resposta; com a pergunta anterior, a busca continua no mesmo assunto.
+    /// </summary>
+    private static string BuildSearchQuery(IReadOnlyList<ChatMessage> history, string userMessage)
+    {
+        var previousQuestion = history.LastOrDefault(m => m.SenderType == SenderType.User)?.Content;
+        return string.IsNullOrWhiteSpace(previousQuestion)
+            ? userMessage
+            : $"{previousQuestion.Trim()} {userMessage}";
     }
 
     private static List<ChatCompletionMessage> BuildMessages(List<ChatMessage> history, List<string> chunks, string userMessage)

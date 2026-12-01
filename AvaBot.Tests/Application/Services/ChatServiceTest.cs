@@ -447,6 +447,132 @@ public class ChatServiceTest
         Assert.Equal(11, sent.Count);
     }
 
+    // Regressao: "Quem e presidente" -> "Quais sao?" chegava ao modelo como pergunta isolada e o
+    // agente pedia para o usuario repetir. As tres verificacoes abaixo protegem a memoria da conversa.
+    private static List<ChatMessage> FollowUpConversation() => new()
+    {
+        new() { ChatSessionId = SessionId, SenderType = SenderType.User, Content = "Quem é presidente" },
+        new()
+        {
+            ChatSessionId = SessionId,
+            SenderType = SenderType.Assistant,
+            Content = "O presidente da ABIPESCA é Eduardo Lobo. Posso informar os demais membros da estrutura institucional."
+        }
+    };
+
+    private List<ChatCompletionMessage>? CaptureStreamedMessages()
+    {
+        _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
+            .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
+
+        var captured = new List<ChatCompletionMessage>();
+        _openAIServiceMock
+            .Setup(o => o.StreamChatCompletionAsync(
+                AgentId, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
+            .Callback((long _, string _, string _, List<ChatCompletionMessage> messages, CancellationToken _) => captured.AddRange(messages))
+            .Returns(NoTokens);
+        return captured;
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_ShouldSendSessionHistoryBeforeTheFollowUpQuestion()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(FollowUpConversation());
+        var sent = CaptureStreamedMessages();
+
+        // Act
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quais são?"));
+
+        // Assert: historico da sessao, na ordem, e a pergunta atual por ultimo
+        Assert.Equal(new[] { "user", "assistant", "user" }, sent!.Select(m => m.Role));
+        Assert.Equal("Quem é presidente", sent[0].Content);
+        Assert.Contains("Eduardo Lobo", sent[1].Content);
+        Assert.Equal("Quais são?", sent[^1].Content);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_ShouldSearchTheKnowledgeBaseWithThePreviousQuestion_OnFollowUps()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(FollowUpConversation());
+        CaptureStreamedMessages();
+
+        // Act
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quais são?"));
+
+        // Assert: "Quais são?" sozinha nao acha o assunto; a pergunta anterior entra na busca
+        _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente Quais são?", It.IsAny<int>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_ShouldSearchOnlyTheMessage_WhenThereIsNoHistory()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        CaptureStreamedMessages();
+
+        // Act
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quem é presidente"));
+
+        // Assert
+        _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente", It.IsAny<int>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_ShouldTellTheModelToUseTheConversationHistory()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(FollowUpConversation());
+        _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
+            .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
+
+        string? prompt = null;
+        _openAIServiceMock
+            .Setup(o => o.StreamChatCompletionAsync(
+                AgentId, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
+            .Callback((long _, string _, string systemPrompt, List<ChatCompletionMessage> _, CancellationToken _) => prompt = systemPrompt)
+            .Returns(NoTokens);
+
+        // Act
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quais são?"));
+
+        // Assert
+        Assert.NotNull(prompt);
+        Assert.Contains("historico desta conversa", prompt);
+        Assert.Contains("HISTORICO:", prompt);
+    }
+
+    [Fact]
+    public async Task TestMessageAsync_ShouldSearchWithThePreviousQuestionAndReportIt()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
+            .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
+        _openAIServiceMock
+            .Setup(o => o.ChatCompletionAsync(
+                AgentId, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
+            .ReturnsAsync("ok");
+
+        var history = new List<AgentTestMessageInfo>
+        {
+            new() { Role = "user", Content = "Quem é presidente" },
+            new() { Role = "assistant", Content = "Eduardo Lobo." }
+        };
+
+        // Act
+        var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Quais são?", history);
+
+        // Assert
+        Assert.Equal("Quem é presidente Quais são?", result.SearchQuery);
+        _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente Quais são?", It.IsAny<int>()), Times.Once);
+    }
+
     private void ArrangeChatPipeline()
     {
         _sessionRepoMock.Setup(r => r.GetByIdAsync(SessionId)).ReturnsAsync(new ChatSession { ChatSessionId = SessionId });
