@@ -106,6 +106,8 @@ const AgentTestPage = () => {
 
   // Turnos anteriores à última resposta, que já aparece no cartão "Resposta do agente".
   const previousTurns = result ? history.slice(0, -2) : history
+  // Pergunta respondida no cartão do topo (a penúltima mensagem é a do usuário).
+  const lastQuestion = result && history.length >= 2 ? history[history.length - 2].content : null
 
   return (
     <div className="flex flex-col gap-5">
@@ -146,6 +148,46 @@ const AgentTestPage = () => {
         </p>
       </Card>
 
+      <div aria-live="polite" className="flex flex-col gap-5">
+        {loading && (
+          <Card>
+            <LoadingState label="Aguardando resposta do agente..." rows={0} />
+          </Card>
+        )}
+
+        {result && (
+          <Card aria-labelledby="teste-resposta-titulo">
+            <CardHeader
+              titleId="teste-resposta-titulo"
+              icon="bot"
+              title="Resposta do agente"
+              subtitle={lastQuestion ? `Pergunta: "${lastQuestion}"` : undefined}
+            />
+            <Tabs
+              idPrefix="teste-resposta"
+              label="Formato da resposta"
+              value={responseTab}
+              onChange={setResponseTab}
+              items={[
+                { id: 'formatada', label: 'Formatada' },
+                { id: 'bruta', label: 'Bruta (raw)' },
+              ]}
+            />
+            <TabPanel idPrefix="teste-resposta" tabId={responseTab}>
+              {responseTab === 'formatada' ? (
+                <div className="prose prose-sm max-w-none rounded-xl bg-ava-50 p-4 [overflow-wrap:anywhere]">
+                  <ReactMarkdown>{result.assistantResponse}</ReactMarkdown>
+                </div>
+              ) : (
+                <CodeBlock variant="plain" limitHeight={false}>
+                  {result.assistantResponse}
+                </CodeBlock>
+              )}
+            </TabPanel>
+          </Card>
+        )}
+      </div>
+
       {previousTurns.length > 0 && (
         <Card aria-labelledby="teste-conversa-titulo">
           <CardHeader
@@ -179,119 +221,86 @@ const AgentTestPage = () => {
         </Card>
       )}
 
-      <div aria-live="polite" className="flex flex-col gap-5">
-        {loading && (
-          <Card>
-            <LoadingState label="Aguardando resposta do agente..." rows={0} />
-          </Card>
-        )}
-
-        {result && (
-          <>
-            <Card aria-labelledby="teste-resposta-titulo">
-              <CardHeader titleId="teste-resposta-titulo" icon="bot" title="Resposta do agente" />
-              <Tabs
-                idPrefix="teste-resposta"
-                label="Formato da resposta"
-                value={responseTab}
-                onChange={setResponseTab}
-                items={[
-                  { id: 'formatada', label: 'Formatada' },
-                  { id: 'bruta', label: 'Bruta (raw)' },
-                ]}
-              />
-              <TabPanel idPrefix="teste-resposta" tabId={responseTab}>
-                {responseTab === 'formatada' ? (
-                  <div className="prose prose-sm max-w-none rounded-xl bg-ava-50 p-4 [overflow-wrap:anywhere]">
-                    <ReactMarkdown>{result.assistantResponse}</ReactMarkdown>
-                  </div>
-                ) : (
-                  <CodeBlock variant="plain" limitHeight={false}>
-                    {result.assistantResponse}
-                  </CodeBlock>
-                )}
-              </TabPanel>
-            </Card>
-
-            <Card aria-labelledby="teste-busca-titulo">
-              <CardHeader
-                titleId="teste-busca-titulo"
-                icon="search"
-                title="Resultados da busca na base"
-                subtitle={`Query: "${result.searchQuery}" — ${result.searchResults.length} chunk(s) encontrado(s)`}
-              />
-              {result.searchResults.length === 0 ? (
-                <EmptyState icon="search" title="Nenhum resultado encontrado na base de conhecimento." />
-              ) : (
-                <ChunkList chunks={result.searchResults} />
-              )}
-            </Card>
-
-            {result.powerBIQueries.length > 0 && (
-              <Card aria-labelledby="teste-powerbi-titulo">
-                <CardHeader
-                  titleId="teste-powerbi-titulo"
-                  icon="chart"
-                  iconTone="warn"
-                  title="Consultas Power BI"
-                  subtitle={`${result.powerBIQueries.length} chamada(s) de ferramenta durante a resposta`}
-                />
-                <ol className="m-0 flex list-none flex-col gap-3 p-0">
-                  {result.powerBIQueries.map((call, i) => (
-                    <li key={i} className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-gray-200 p-3.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="grid h-[22px] min-w-[30px] place-items-center rounded-md bg-ava-50 font-ui-mono text-xs font-medium text-ava-700">
-                          #{i + 1}
-                        </span>
-                        <CodeChip>{call.toolName}</CodeChip>
-                        {call.datasetName && <span className="text-[13px] [overflow-wrap:anywhere] text-ink">{call.datasetName}</span>}
-                        <span className="ml-auto">
-                          {call.success ? <StatusBadge tone="ok" label="Sucesso" /> : <StatusBadge tone="err" label="Erro" />}
-                        </span>
-                      </div>
-
-                      {call.query && <CodeBlock variant="plain">{call.query}</CodeBlock>}
-
-                      {call.error && (
-                        <p className="m-0 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] text-err">{call.error}</p>
-                      )}
-
-                      {call.resultPreview && <CodeBlock variant="plain">{call.resultPreview}</CodeBlock>}
-
-                      <p className="m-0 font-ui-mono text-xs tabular-nums text-ink-3">
-                        {call.durationMs} ms · {call.rowCount ?? 0} linha(s)
-                        {call.truncated && ' · truncado'}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-              </Card>
+      {result && (
+        <div className="flex flex-col gap-5">
+          <Card aria-labelledby="teste-busca-titulo">
+            <CardHeader
+              titleId="teste-busca-titulo"
+              icon="search"
+              title="Resultados da busca na base"
+              subtitle={`Query: "${result.searchQuery}" — ${result.searchResults.length} chunk(s) encontrado(s)`}
+            />
+            {result.searchResults.length === 0 ? (
+              <EmptyState icon="search" title="Nenhum resultado encontrado na base de conhecimento." />
+            ) : (
+              <ChunkList chunks={result.searchResults} />
             )}
+          </Card>
 
-            <Disclosure title={`Mensagens enviadas (${result.messages.length})`}>
-              {result.messages.map((msg, i) => (
-                <div key={i} className="min-w-0 rounded-xl border border-gray-200 p-3.5">
-                  <span
-                    className={cx(
-                      'mb-1.5 inline-flex rounded-md px-2 py-px font-ui-mono text-[11.5px]',
-                      ROLE_STYLES[msg.role] ?? ROLE_STYLES.system,
+          {result.powerBIQueries.length > 0 && (
+            <Card aria-labelledby="teste-powerbi-titulo">
+              <CardHeader
+                titleId="teste-powerbi-titulo"
+                icon="chart"
+                iconTone="warn"
+                title="Consultas Power BI"
+                subtitle={`${result.powerBIQueries.length} chamada(s) de ferramenta durante a resposta`}
+              />
+              <ol className="m-0 flex list-none flex-col gap-3 p-0">
+                {result.powerBIQueries.map((call, i) => (
+                  <li key={i} className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-gray-200 p-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="grid h-[22px] min-w-[30px] place-items-center rounded-md bg-ava-50 font-ui-mono text-xs font-medium text-ava-700">
+                        #{i + 1}
+                      </span>
+                      <CodeChip>{call.toolName}</CodeChip>
+                      {call.datasetName && <span className="text-[13px] [overflow-wrap:anywhere] text-ink">{call.datasetName}</span>}
+                      <span className="ml-auto">
+                        {call.success ? <StatusBadge tone="ok" label="Sucesso" /> : <StatusBadge tone="err" label="Erro" />}
+                      </span>
+                    </div>
+
+                    {call.query && <CodeBlock variant="plain">{call.query}</CodeBlock>}
+
+                    {call.error && (
+                      <p className="m-0 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] text-err">{call.error}</p>
                     )}
-                  >
-                    {msg.role}
-                  </span>
-                  <CodeBlock variant="bare">
-                    {msg.content}
-                  </CodeBlock>
-                </div>
-              ))}
-            </Disclosure>
 
-            <Disclosure title="Prompt do sistema utilizado">
-              <CodeBlock variant="plain">{result.systemPrompt}</CodeBlock>
-            </Disclosure>
-          </>
-        )}
-      </div>
+                    {call.resultPreview && <CodeBlock variant="plain">{call.resultPreview}</CodeBlock>}
+
+                    <p className="m-0 font-ui-mono text-xs tabular-nums text-ink-3">
+                      {call.durationMs} ms · {call.rowCount ?? 0} linha(s)
+                      {call.truncated && ' · truncado'}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
+
+          <Disclosure title={`Mensagens enviadas (${result.messages.length})`}>
+            {result.messages.map((msg, i) => (
+              <div key={i} className="min-w-0 rounded-xl border border-gray-200 p-3.5">
+                <span
+                  className={cx(
+                    'mb-1.5 inline-flex rounded-md px-2 py-px font-ui-mono text-[11.5px]',
+                    ROLE_STYLES[msg.role] ?? ROLE_STYLES.system,
+                  )}
+                >
+                  {msg.role}
+                </span>
+                <CodeBlock variant="bare">
+                  {msg.content}
+                </CodeBlock>
+              </div>
+            ))}
+          </Disclosure>
+
+          <Disclosure title="Prompt do sistema utilizado">
+            <CodeBlock variant="plain">{result.systemPrompt}</CodeBlock>
+          </Disclosure>
+        </div>
+      )}
     </div>
   )
 }
