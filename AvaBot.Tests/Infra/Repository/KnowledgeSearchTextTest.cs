@@ -26,7 +26,25 @@ public class KnowledgeSearchTextTest
     [Fact]
     public void BuildOrQuery_ShouldJoinNormalizedTermsWithOr()
     {
-        Assert.Equal("qual | o | horario | da | loja", KnowledgeSearchText.BuildOrQuery("Qual o horário da loja?"));
+        Assert.Equal("horario | loja | abre", KnowledgeSearchText.BuildOrQuery("Horário: a loja abre?"));
+    }
+
+    [Theory]
+    [InlineData("Qual o horário da loja?", "horario | loja")]
+    [InlineData("Quem é presidente Quais são?", "presidente")]
+    [InlineData("Quais são os membros da ABIPESCA?", "membros | abipesca")]
+    [InlineData("Você tem informações sobre o BRS Aqua?", "informacoes | brs | aqua")]
+    public void BuildOrQuery_ShouldDropQuestionAndLinkingWords(string input, string expected)
+    {
+        // Regressao: sem acento, "quais", "sao" e "quem" nao caem nas stopwords do to_tsquery e, sem
+        // IDF no ts_rank, levavam trechos de FAQ ("Quais sao...") ao topo no lugar do assunto.
+        Assert.Equal(expected, KnowledgeSearchText.BuildOrQuery(input));
+    }
+
+    [Fact]
+    public void BuildOrQuery_ShouldKeepQuestionWords_WhenTheQuestionHasNothingElse()
+    {
+        Assert.Equal("quais | sao", KnowledgeSearchText.BuildOrQuery("Quais são?"));
     }
 
     [Fact]
@@ -36,7 +54,7 @@ public class KnowledgeSearchTextTest
     }
 
     [Theory]
-    [InlineData("a & b", "a | b")]
+    [InlineData("x & b", "x | b")]
     [InlineData("!segredo:*", "segredo")]
     [InlineData("(x | y) <-> z", "x | y | z")]
     [InlineData("'; DROP TABLE avabot_agents; --", "drop | table | avabot | agents")]
