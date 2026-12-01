@@ -93,7 +93,7 @@ public class ChatService
         var historyOmittedCount = Math.Max(0, allHistory.Count - _maxHistoryMessages);
         var recentHistory = allHistory.Skip(historyOmittedCount).ToList();
 
-        var searchQuery = BuildSearchQuery(recentHistory, userMessage);
+        var searchQuery = await BuildSearchQueryAsync(agentId, chatModel, recentHistory, userMessage);
         var chunks = await _searchService.SearchAsync(agentId, searchQuery);
         var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, null, toolset != null);
         var messages = BuildMessages(recentHistory, chunks, userMessage);
@@ -192,7 +192,8 @@ public class ChatService
             ? await _powerBIToolProvider.GetToolsetAsync(agent, sessionId, userMessage)
             : null;
 
-        var chunks = await _searchService.SearchAsync(agentId, BuildSearchQuery(recentMessages, userMessage));
+        var searchQuery = await BuildSearchQueryAsync(agentId, chatModel, recentMessages, userMessage, cancellationToken);
+        var chunks = await _searchService.SearchAsync(agentId, searchQuery);
         var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, session, toolset != null);
         var messages = BuildMessages(recentMessages, chunks, userMessage);
 
@@ -263,18 +264,83 @@ public class ChatService
         return fullSystemPrompt;
     }
 
+    /// <summary>Instrucao da chamada que reescreve a mensagem como pergunta completa para a busca.</summary>
+    public const string SearchRewritePrompt =
+        "Voce reescreve a ultima mensagem de uma conversa como uma pergunta completa e independente, " +
+        "usada SOMENTE para buscar trechos numa base de conhecimento. Use a conversa para resolver " +
+        "referencias, respostas curtas e escolhas de opcoes (ex.: \"1\", \"sim\", \"quais sao?\", \"e o segundo?\") " +
+        "e corrija erros de digitacao. Mantenha nomes, siglas e termos tecnicos. Se a mensagem ja for " +
+        "completa ou mudar de assunto, devolva-a sem acrescentar o assunto anterior. Responda apenas com " +
+        "a pergunta reescrita, em uma linha, sem aspas e sem explicacoes. Nao responda a pergunta.";
+
+    private const int RewriteHistoryMessages = 6;
+    private const int RewriteMessageMaxChars = 800;
+    private const int RewriteResultMaxChars = 400;
+
     /// <summary>
-    /// Texto da busca na base: a ultima pergunta anterior do usuario + a mensagem atual. Sozinha,
-    /// uma continuacao como "Quais sao?" so casa trechos genericos e o contexto do assunto anterior
-    /// some da resposta; com a pergunta anterior, a busca continua no mesmo assunto.
+    /// Texto da busca na base. Sem historico, e a propria mensagem. Com historico, o modelo do agente
+    /// reescreve a mensagem como pergunta completa: sozinhas, continuacoes como "Quais sao?", "Quero
+    /// sim" ou "1" casam trechos genericos (ou tabelas, no caso de numeros) e o assunto some da resposta.
+    /// Se a reescrita falhar, cai na heuristica <see cref="BuildFallbackSearchQuery"/>.
     /// </summary>
-    private static string BuildSearchQuery(IReadOnlyList<ChatMessage> history, string userMessage)
+    private async Task<string> BuildSearchQueryAsync(
+        long agentId,
+        string chatModel,
+        IReadOnlyList<ChatMessage> history,
+        string userMessage,
+        CancellationToken cancellationToken = default)
+    {
+        if (history.Count == 0) return userMessage;
+
+        try
+        {
+            var transcript = string.Join("\n", history
+                .TakeLast(RewriteHistoryMessages)
+                .Select(m => $"{(m.SenderType == SenderType.User ? "Usuario" : "Assistente")}: {Truncate(m.Content, RewriteMessageMaxChars)}"));
+
+            var request = new List<ChatCompletionMessage>
+            {
+                new()
+                {
+                    Role = "user",
+                    Content = $"Conversa:\n{transcript}\n\nUltima mensagem do usuario: {userMessage}\n\nPergunta reescrita:"
+                }
+            };
+
+            var rewritten = (await _openAIService.ChatCompletionAsync(
+                    agentId, chatModel, SearchRewritePrompt, request, cancellationToken))
+                ?.Trim().Trim('"', '“', '”').Trim();
+
+            if (!string.IsNullOrWhiteSpace(rewritten))
+            {
+                rewritten = Truncate(rewritten.ReplaceLineEndings(" "), RewriteResultMaxChars);
+                _logger.LogInformation(
+                    "[Chat] Busca reescrita - AgentId={AgentId}, Mensagem=\"{Message}\", Busca=\"{Query}\"",
+                    agentId, Truncate(userMessage, 100), rewritten);
+                return rewritten;
+            }
+
+            _logger.LogWarning("[Chat] Reescrita da busca veio vazia - AgentId={AgentId}", agentId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "[Chat] Reescrita da busca falhou - AgentId={AgentId}", agentId);
+        }
+
+        return BuildFallbackSearchQuery(history, userMessage);
+    }
+
+    /// <summary>Plano B da reescrita: a ultima pergunta anterior do usuario + a mensagem atual.</summary>
+    private static string BuildFallbackSearchQuery(IReadOnlyList<ChatMessage> history, string userMessage)
     {
         var previousQuestion = history.LastOrDefault(m => m.SenderType == SenderType.User)?.Content;
         return string.IsNullOrWhiteSpace(previousQuestion)
             ? userMessage
             : $"{previousQuestion.Trim()} {userMessage}";
     }
+
+    private static string Truncate(string text, int maxChars) =>
+        text.Length <= maxChars ? text : text[..maxChars] + "...";
 
     private static List<ChatCompletionMessage> BuildMessages(List<ChatMessage> history, List<string> chunks, string userMessage)
     {

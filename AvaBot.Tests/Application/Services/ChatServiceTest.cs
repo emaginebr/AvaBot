@@ -492,18 +492,88 @@ public class ChatServiceTest
         Assert.Equal("Quais são?", sent[^1].Content);
     }
 
+    // Sessao 160: "Quem e o predisente da Abipesca?" -> "Quero sim" -> menu "1 ou 2" -> "1". A busca
+    // "Quero sim 1" trazia tabelas (o "1" casa com numeros) e o agente dizia nao ter a informacao.
+    private static List<ChatMessage> Session160Conversation() => new()
+    {
+        new() { ChatSessionId = SessionId, SenderType = SenderType.User, Content = "Quem é o predisente da Abipesca?" },
+        new() { ChatSessionId = SessionId, SenderType = SenderType.Assistant, Content = "O presidente da ABIPESCA é Eduardo Lobo. Posso dizer os demais responsáveis da estrutura institucional." },
+        new() { ChatSessionId = SessionId, SenderType = SenderType.User, Content = "Quero sim" },
+        new()
+        {
+            ChatSessionId = SessionId,
+            SenderType = SenderType.Assistant,
+            Content = "1) Todos os cargos da estrutura institucional (Diretor Executivo, Diretorias e Secretária Executiva) ou 2) Apenas a diretoria. Me diga 1 ou 2."
+        }
+    };
+
+    private const string RewrittenQuestion = "Quais são todos os cargos da estrutura institucional da ABIPESCA?";
+
+    private List<ChatCompletionMessage> ArrangeSearchRewrite(string rewritten)
+    {
+        var sent = new List<ChatCompletionMessage>();
+        _openAIServiceMock
+            .Setup(o => o.ChatCompletionAsync(
+                AgentId, It.IsAny<string>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+                It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
+            .Callback((long _, string _, string _, List<ChatCompletionMessage> messages, CancellationToken _, ChatCompletionTrace? _) => sent.AddRange(messages))
+            .ReturnsAsync(rewritten);
+        return sent;
+    }
+
     [Fact]
-    public async Task ProcessMessageAsync_ShouldSearchTheKnowledgeBaseWithThePreviousQuestion_OnFollowUps()
+    public async Task ProcessMessageAsync_ShouldSearchWithTheRewrittenQuestion_OnFollowUps()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(Session160Conversation());
+        CaptureStreamedMessages();
+        var rewriteRequest = ArrangeSearchRewrite(RewrittenQuestion);
+
+        // Act
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "1"));
+
+        // Assert: a reescrita recebe a conversa (com o menu de opcoes) e a busca usa a pergunta completa
+        var request = Assert.Single(rewriteRequest);
+        Assert.Contains("Diretor Executivo", request.Content);
+        Assert.Contains("Ultima mensagem do usuario: 1", request.Content);
+        _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, RewrittenQuestion, It.IsAny<int>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_ShouldStillAnswerTheOriginalMessage_AfterRewritingTheSearch()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(Session160Conversation());
+        var sent = CaptureStreamedMessages();
+        ArrangeSearchRewrite(RewrittenQuestion);
+
+        // Act
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "1"));
+
+        // Assert: a reescrita so vale para a busca; o modelo recebe o historico e a mensagem original
+        Assert.Equal(new[] { "user", "assistant", "user", "assistant", "user" }, sent.Select(m => m.Role));
+        Assert.Equal("1", sent[^1].Content);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_ShouldFallBackToThePreviousQuestion_WhenTheRewriteFails()
     {
         // Arrange
         ArrangeChatPipeline();
         _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(FollowUpConversation());
         CaptureStreamedMessages();
+        _openAIServiceMock
+            .Setup(o => o.ChatCompletionAsync(
+                AgentId, It.IsAny<string>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+                It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
+            .ThrowsAsync(new InvalidOperationException("OpenAI fora do ar"));
 
         // Act
         await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quais são?"));
 
-        // Assert: "Quais são?" sozinha nao acha o assunto; a pergunta anterior entra na busca
+        // Assert: a conversa segue, com a busca na pergunta anterior + a mensagem
         _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente Quais são?", It.IsAny<int>()), Times.Once);
     }
 
@@ -517,8 +587,11 @@ public class ChatServiceTest
         // Act
         await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quem é presidente"));
 
-        // Assert
+        // Assert: sem historico nao ha o que reescrever (nenhuma chamada extra ao modelo)
         _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente", It.IsAny<int>()), Times.Once);
+        _openAIServiceMock.Verify(o => o.ChatCompletionAsync(
+            It.IsAny<long>(), It.IsAny<string>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+            It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()), Times.Never);
     }
 
     [Fact]
@@ -547,7 +620,7 @@ public class ChatServiceTest
     }
 
     [Fact]
-    public async Task TestMessageAsync_ShouldSearchWithThePreviousQuestionAndReportIt()
+    public async Task TestMessageAsync_ShouldSearchWithTheRewrittenQuestionAndReportIt()
     {
         // Arrange
         ArrangeChatPipeline();
@@ -558,6 +631,7 @@ public class ChatServiceTest
                 AgentId, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
             .ReturnsAsync("ok");
+        ArrangeSearchRewrite("\"Quem são os membros da estrutura institucional da ABIPESCA?\"\n");
 
         var history = new List<AgentTestMessageInfo>
         {
@@ -568,9 +642,11 @@ public class ChatServiceTest
         // Act
         var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Quais são?", history);
 
-        // Assert
-        Assert.Equal("Quem é presidente Quais são?", result.SearchQuery);
-        _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente Quais são?", It.IsAny<int>()), Times.Once);
+        // Assert: aspas e quebra de linha da reescrita saem; o teste mostra o texto pesquisado
+        const string expected = "Quem são os membros da estrutura institucional da ABIPESCA?";
+        Assert.Equal(expected, result.SearchQuery);
+        Assert.Equal("ok", result.AssistantResponse);
+        _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, expected, It.IsAny<int>()), Times.Once);
     }
 
     private void ArrangeChatPipeline()
