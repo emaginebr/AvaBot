@@ -81,4 +81,5 @@ export interface AgentTestResult {
   messages: AgentTestMessage[];
   assistantResponse: string;
   powerBIQueries: AgentTestPowerBIQueryInfo[];
+  historyOmittedCount?: number;
 }

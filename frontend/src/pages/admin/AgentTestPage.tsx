@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import ReactMarkdown from 'react-markdown'
 import { useAgentStore } from '../../stores/useAgentStore'
 import { AgentService } from '../../Services/AgentService'
-import type { AgentTestResult } from '../../types/agent'
+import type { AgentTestMessage, AgentTestResult } from '../../types/agent'
 import AdminIcon from '../../components/admin/AdminIcon'
 import Button from '../../components/admin/ui/Button'
 import { Card, CardHeader } from '../../components/admin/ui/Card'
@@ -47,6 +47,17 @@ const AgentTestPage = () => {
   const [result, setResult] = useState<AgentTestResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [responseTab, setResponseTab] = useState<ResponseTab>('formatada')
+  // Conversa do teste: vai como histórico a cada pergunta, como no chat real.
+  const [history, setHistory] = useState<AgentTestMessage[]>([])
+  const [historyAgentId, setHistoryAgentId] = useState<number | null>(selectedAgent?.agentId ?? null)
+
+  // Trocar de agente começa uma conversa nova (ajuste de estado durante o render, sem efeito).
+  const currentAgentId = selectedAgent?.agentId ?? null
+  if (currentAgentId !== historyAgentId) {
+    setHistoryAgentId(currentAgentId)
+    setHistory([])
+    setResult(null)
+  }
 
   if (!selectedAgent) {
     return (
@@ -59,15 +70,22 @@ const AgentTestPage = () => {
 
   const handleTest = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!query.trim()) return
+    const question = query.trim()
+    if (!question) return
 
     setLoading(true)
     setResult(null)
 
     try {
-      const res = await AgentService.test(selectedAgent.agentId, query.trim())
+      const res = await AgentService.test(selectedAgent.agentId, question, history)
       if (res.sucesso) {
         setResult(res.dados)
+        setHistory((prev) => [
+          ...prev,
+          { role: 'user', content: question },
+          { role: 'assistant', content: res.dados.assistantResponse },
+        ])
+        setQuery('')
         toast.success('Teste executado com sucesso')
       } else {
         toast.error(res.mensagem || 'Erro ao executar teste')
@@ -78,6 +96,16 @@ const AgentTestPage = () => {
       setLoading(false)
     }
   }
+
+  const handleClear = () => {
+    setHistory([])
+    setResult(null)
+    setQuery('')
+    toast.success('Conversa limpa')
+  }
+
+  // Turnos anteriores à última resposta, que já aparece no cartão "Resposta do agente".
+  const previousTurns = result ? history.slice(0, -2) : history
 
   return (
     <div className="flex flex-col gap-5">
@@ -100,8 +128,56 @@ const AgentTestPage = () => {
           <Button type="submit" variant="primary" size="lg" icon="flask" loading={loading} disabled={!query.trim()}>
             {loading ? 'Testando...' : 'Testar'}
           </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="lg"
+            icon="trash"
+            onClick={handleClear}
+            disabled={loading || history.length === 0}
+          >
+            Limpar conversa
+          </Button>
         </div>
+        <p className="m-0 mt-2.5 text-xs text-ink-3">
+          {history.length === 0
+            ? 'Nova conversa: as próximas perguntas levam em conta as anteriores, como no chat.'
+            : `Conversa com ${history.length / 2} pergunta(s) anterior(es) enviada(s) como histórico.`}
+        </p>
       </Card>
+
+      {previousTurns.length > 0 && (
+        <Card aria-labelledby="teste-conversa-titulo">
+          <CardHeader
+            titleId="teste-conversa-titulo"
+            icon="bot"
+            title="Conversa até aqui"
+            subtitle="Perguntas e respostas anteriores, enviadas ao agente como histórico"
+          />
+          <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+            {previousTurns.map((msg, i) => (
+              <li
+                key={i}
+                className={cx(
+                  'min-w-0 rounded-xl p-3.5 text-[13.5px] [overflow-wrap:anywhere]',
+                  msg.role === 'user' ? 'bg-ava-50 text-ava-700' : 'border border-gray-200 bg-white text-ink',
+                )}
+              >
+                <span className="mb-1 block font-ui-mono text-[11.5px] text-ink-3">
+                  {msg.role === 'user' ? 'Pergunta' : 'Resposta'}
+                </span>
+                {msg.role === 'user' ? (
+                  msg.content
+                ) : (
+                  <div className="prose prose-sm max-w-none">
+                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
 
       <div aria-live="polite" className="flex flex-col gap-5">
         {loading && (
