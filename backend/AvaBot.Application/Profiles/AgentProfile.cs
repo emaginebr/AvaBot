@@ -10,7 +10,10 @@ public class AgentProfile : Profile
     {
         // A credencial e derivada: so o indicador de presenca sai para o cliente.
         CreateMap<Agent, AgentInfo>()
-            .ForMember(d => d.HasOpenAIApiKey, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.OpenAIApiKeyEncrypted)));
+            .ForMember(d => d.HasOpenAIApiKey, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.OpenAIApiKeyEncrypted)))
+            // Papel depende de quem pede: o controller preenche IsOwner (feature 023).
+            .ForMember(d => d.IsOwner, opt => opt.Ignore())
+            .ForMember(d => d.OwnerName, opt => opt.MapFrom(s => s.Owner != null ? s.Owner.Name : null));
 
         CreateMap<Agent, AgentChatConfigInfo>();
 
@@ -25,6 +28,7 @@ public class AgentProfile : Profile
             // O dono vem do service (usuario do token), nunca do corpo da requisicao.
             .ForMember(d => d.OwnerUserId, opt => opt.Ignore())
             .ForMember(d => d.Owner, opt => opt.Ignore())
+            .ForMember(d => d.Members, opt => opt.Ignore())
             .ForMember(d => d.CreatedAt, opt => opt.Ignore())
             .ForMember(d => d.UpdatedAt, opt => opt.Ignore())
             .ForMember(d => d.KnowledgeFiles, opt => opt.Ignore())

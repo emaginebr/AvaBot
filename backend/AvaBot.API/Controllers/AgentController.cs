@@ -40,7 +40,8 @@ public class AgentController : ControllerBase
         try
         {
             var agents = await _agentService.GetAllAsync(User.GetUserId());
-            var result = _mapper.Map<List<AgentInfo>>(agents);
+            var userId = User.GetUserId();
+            var result = agents.Select(a => ToInfo(a, userId)).ToList();
             return Ok(Result<List<AgentInfo>>.Success(result, "Agentes listados com sucesso"));
         }
         catch (UnauthorizedAccessException)
@@ -110,7 +111,7 @@ public class AgentController : ControllerBase
         try
         {
             var agent = await _agentService.CreateAsync(info, User.GetUserId());
-            return Created($"/agents/{agent.Slug}", Result<AgentInfo>.Success(_mapper.Map<AgentInfo>(agent), "Agente criado com sucesso"));
+            return Created($"/agents/{agent.Slug}", Result<AgentInfo>.Success(ToInfo(agent, User.GetUserId()), "Agente criado com sucesso"));
         }
         catch (InvalidOperationException ex)
         {
@@ -136,7 +137,7 @@ public class AgentController : ControllerBase
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
-            return Ok(Result<AgentInfo>.Success(_mapper.Map<AgentInfo>(agent), "Agente atualizado com sucesso"));
+            return Ok(Result<AgentInfo>.Success(ToInfo(agent, User.GetUserId()), "Agente atualizado com sucesso"));
         }
         catch (InvalidOperationException ex)
         {
@@ -153,44 +154,35 @@ public class AgentController : ControllerBase
         }
     }
 
-    [HttpDelete("{id:long}")]
-    public async Task<IActionResult> Delete(long id)
+    /// <summary>Suspende o agente: para de atender em todos os canais e mantem os dados. So o dono.</summary>
+    [HttpPost("{id:long}/suspend")]
+    public Task<IActionResult> Suspend(long id) =>
+        ChangeStatusAsync(() => _agentService.SuspendAsync(id, User.GetUserId()), "Agente suspenso. Os dados foram mantidos");
+
+    /// <summary>Reativa o agente suspenso. So o dono.</summary>
+    [HttpPost("{id:long}/reactivate")]
+    public Task<IActionResult> Reactivate(long id) =>
+        ChangeStatusAsync(() => _agentService.ReactivateAsync(id, User.GetUserId()), "Agente reativado");
+
+    private async Task<IActionResult> ChangeStatusAsync(Func<Task<Agent>> change, string message)
     {
         try
         {
-            var deleted = await _agentService.DeleteAsync(id, User.GetUserId());
-            if (!deleted)
-                return NotFound(Result<object>.Failure("Agente nao encontrado"));
-
-            return Ok(Result<object>.Success(null!, "Agente removido com sucesso"));
+            var agent = await change();
+            return Ok(Result<AgentInfo>.Success(ToInfo(agent, User.GetUserId()), message));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound(Result<object>.Failure("Agente nao encontrado"));
+        }
+        catch (AgentOwnerRequiredException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, Result<object>.Failure(ex.Message));
         }
         catch (UnauthorizedAccessException)
         {
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
-
-        catch (Exception ex)
-        {
-            return StatusCode(500, Result<object>.Failure(ex.Message));
-        }
-    }
-
-    [HttpPatch("{id:long}/status")]
-    public async Task<IActionResult> ToggleStatus(long id)
-    {
-        try
-        {
-            var agent = await _agentService.ToggleStatusAsync(id, User.GetUserId());
-            if (agent == null)
-                return NotFound(Result<object>.Failure("Agente nao encontrado"));
-
-            return Ok(Result<AgentInfo>.Success(_mapper.Map<AgentInfo>(agent), "Status atualizado com sucesso"));
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
-        }
-
         catch (Exception ex)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
@@ -205,7 +197,7 @@ public class AgentController : ControllerBase
             if (string.IsNullOrWhiteSpace(query))
                 return BadRequest(Result<object>.Failure("O parametro 'query' e obrigatorio"));
 
-            if (await _agentService.GetOwnedByIdAsync(id, User.GetUserId()) == null)
+            if (await _agentService.GetAccessibleByIdAsync(id, User.GetUserId()) == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
             var chunks = await _searchService.SearchAsync(id, query, topK);
@@ -230,7 +222,7 @@ public class AgentController : ControllerBase
             if (string.IsNullOrWhiteSpace(info.Query))
                 return BadRequest(Result<object>.Failure("O parametro 'query' e obrigatorio"));
 
-            var agent = await _agentService.GetOwnedByIdAsync(id, User.GetUserId());
+            var agent = await _agentService.GetAccessibleByIdAsync(id, User.GetUserId());
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
@@ -277,7 +269,7 @@ public class AgentController : ControllerBase
     {
         try
         {
-            var agent = await _agentService.GetOwnedByIdAsync(id, User.GetUserId());
+            var agent = await _agentService.GetAccessibleByIdAsync(id, User.GetUserId());
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
@@ -305,5 +297,13 @@ public class AgentController : ControllerBase
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
+    }
+
+    /// <summary>AgentInfo com o papel de quem pediu (feature 023).</summary>
+    private AgentInfo ToInfo(Agent agent, long userId)
+    {
+        var info = _mapper.Map<AgentInfo>(agent);
+        info.IsOwner = agent.OwnerUserId == userId;
+        return info;
     }
 }

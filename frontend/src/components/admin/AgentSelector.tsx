@@ -135,7 +135,10 @@ const AgentSelector = ({ variant = 'default' }: AgentSelectorProps) => {
                 >
                   <span className={`w-2 h-2 rounded-full shrink-0 ${agent.status === 1 ? 'bg-green-500' : 'bg-gray-300'}`} />
                   <span className="truncate">{agent.name}</span>
-                  {agent.status === 0 && <span className="text-xs text-gray-500 ml-auto">Inativo</span>}
+                  <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-gray-500">
+                    {agent.status === 0 && <span>Suspenso</span>}
+                    {!agent.isOwner && <span title={agent.ownerName ? `Dono: ${agent.ownerName}` : undefined}>Compartilhado</span>}
+                  </span>
                 </button>
               )
             })

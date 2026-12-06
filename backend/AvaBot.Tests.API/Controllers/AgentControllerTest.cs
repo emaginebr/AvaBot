@@ -131,35 +131,32 @@ public class AgentControllerTest : TestBase
     }
 
     [Fact]
-    public async Task ToggleStatus_ShouldToggleAndReturn()
+    public async Task SuspendAndReactivate_ShouldChangeStatus_ForOwner()
     {
-        var created = await CreateAgentAsync("Toggle Test");
+        var created = await CreateAgentAsync("Suspend Test");
 
-        var response = await Api($"agents/{created.AgentId}/status").PatchAsync();
+        var response = await Api($"agents/{created.AgentId}/suspend").PostAsync();
         response.StatusCode.Should().Be(200);
-        var body = await response.GetJsonAsync<ApiResult<AgentResponse>>();
-        body.Dados!.Status.Should().Be(0);
+        (await response.GetJsonAsync<ApiResult<AgentResponse>>()).Dados!.Status.Should().Be(0);
 
-        var response2 = await Api($"agents/{created.AgentId}/status").PatchAsync();
-        var body2 = await response2.GetJsonAsync<ApiResult<AgentResponse>>();
-        body2.Dados!.Status.Should().Be(1);
+        var again = await Api($"agents/{created.AgentId}/suspend").PostAsync();
+        (await again.GetJsonAsync<ApiResult<AgentResponse>>()).Dados!.Status.Should().Be(0);
+
+        var reactivated = await Api($"agents/{created.AgentId}/reactivate").PostAsync();
+        (await reactivated.GetJsonAsync<ApiResult<AgentResponse>>()).Dados!.Status.Should().Be(1);
     }
 
     [Fact]
-    public async Task Delete_ShouldReturnOk_WhenAgentExists()
+    public async Task Delete_ShouldNoLongerExist_AndKeepTheAgent()
     {
-        var created = await CreateAgentAsync("To Delete");
+        var created = await CreateAgentAsync("Not Deletable");
 
-        var response = await Api($"agents/{created.AgentId}").DeleteAsync();
-        response.StatusCode.Should().Be(200);
-    }
-
-    [Fact]
-    public async Task Delete_ShouldReturnNotFound_WhenAgentNotExists()
-    {
-        var action = () => Api("agents/999999").DeleteAsync();
+        var action = () => Api($"agents/{created.AgentId}").DeleteAsync();
         var ex = await action.Should().ThrowAsync<FlurlHttpException>();
-        ex.Which.StatusCode.Should().Be(404);
+        ex.Which.StatusCode.Should().BeOneOf(404, 405);
+
+        var list = await Api("agents").GetJsonAsync<ApiResult<List<AgentResponse>>>();
+        list.Dados!.Should().Contain(a => a.AgentId == created.AgentId);
     }
 }
 
@@ -181,6 +178,8 @@ public class AgentResponse
     public string? Description { get; set; }
     public string SystemPrompt { get; set; } = string.Empty;
     public int Status { get; set; }
+    public bool IsOwner { get; set; }
+    public string? OwnerName { get; set; }
     public bool CollectName { get; set; }
     public bool CollectEmail { get; set; }
     public bool CollectPhone { get; set; }

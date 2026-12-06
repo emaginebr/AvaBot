@@ -33,6 +33,9 @@ public class AgentRepository : IAgentRepository<Agent>
     {
         agent.CreatedAt = DateTime.UtcNow;
         agent.UpdatedAt = DateTime.UtcNow;
+        // O dono e sempre membro (feature 023): gravado junto com o agente.
+        if (agent.OwnerUserId.HasValue && !agent.Members.Any(m => m.UserId == agent.OwnerUserId.Value))
+            agent.Members.Add(new AgentMember { UserId = agent.OwnerUserId.Value, CreatedAt = agent.CreatedAt });
         _context.Agents.Add(agent);
         await _context.SaveChangesAsync();
         return agent;
@@ -44,68 +47,6 @@ public class AgentRepository : IAgentRepository<Agent>
         _context.Agents.Update(agent);
         await _context.SaveChangesAsync();
         return agent;
-    }
-
-    public async Task DeleteAsync(long id)
-    {
-        var agent = await GetByIdAsync(id);
-        if (agent != null)
-        {
-            // Delete children first to avoid FK violations
-            var sessions = await _context.ChatSessions
-                .Where(s => s.AgentId == id)
-                .ToListAsync();
-
-            var sessionIds = sessions.Select(s => s.ChatSessionId).ToList();
-            if (sessionIds.Count > 0)
-            {
-                var messages = await _context.ChatMessages
-                    .Where(m => sessionIds.Contains(m.ChatSessionId!.Value))
-                    .ToListAsync();
-                _context.ChatMessages.RemoveRange(messages);
-            }
-
-            _context.ChatSessions.RemoveRange(sessions);
-
-            var files = await _context.KnowledgeFiles
-                .Where(f => f.AgentId == id)
-                .ToListAsync();
-            _context.KnowledgeFiles.RemoveRange(files);
-
-            var powerBILogs = await _context.PowerBIQueryLogs
-                .Where(l => l.AgentId == id)
-                .ToListAsync();
-            _context.PowerBIQueryLogs.RemoveRange(powerBILogs);
-
-            var powerBIDatasets = await _context.PowerBIDatasets
-                .Where(d => d.AgentId == id)
-                .ToListAsync();
-            _context.PowerBIDatasets.RemoveRange(powerBIDatasets);
-
-            var powerBIConfig = await _context.AgentPowerBIConfigs
-                .FirstOrDefaultAsync(c => c.AgentId == id);
-            if (powerBIConfig != null)
-                _context.AgentPowerBIConfigs.Remove(powerBIConfig);
-
-            // Controle de acesso do WhatsApp (feature 018): estados, pedidos e contatos.
-            var senderStates = await _context.WhatsappSenderStates
-                .Where(s => s.AgentId == id)
-                .ToListAsync();
-            _context.WhatsappSenderStates.RemoveRange(senderStates);
-
-            var accessRequests = await _context.WhatsappAccessRequests
-                .Where(r => r.AgentId == id)
-                .ToListAsync();
-            _context.WhatsappAccessRequests.RemoveRange(accessRequests);
-
-            var whatsappContacts = await _context.WhatsappContacts
-                .Where(c => c.AgentId == id)
-                .ToListAsync();
-            _context.WhatsappContacts.RemoveRange(whatsappContacts);
-
-            _context.Agents.Remove(agent);
-            await _context.SaveChangesAsync();
-        }
     }
 
     public async Task<bool> SlugExistsAsync(string slug, long? excludeId = null)
@@ -125,22 +66,27 @@ public class AgentRepository : IAgentRepository<Agent>
             a.WhatsappToken == token && (excludeId == null || a.AgentId != excludeId));
     }
 
-    public async Task<List<Agent>> GetAllByOwnerAsync(long ownerUserId)
+    public async Task<List<Agent>> GetAllByMemberAsync(long userId)
     {
         return await _context.Agents
-            .Where(a => a.OwnerUserId == ownerUserId)
+            .Include(a => a.Owner)
+            .Where(a => a.Members.Any(m => m.UserId == userId))
             .OrderByDescending(a => a.CreatedAt)
             .ToListAsync();
     }
 
-    public async Task<Agent?> GetByIdAsync(long id, long ownerUserId)
+    public async Task<Agent?> GetByIdAsync(long id, long userId)
     {
-        return await _context.Agents.FirstOrDefaultAsync(a => a.AgentId == id && a.OwnerUserId == ownerUserId);
+        return await _context.Agents
+            .Include(a => a.Owner)
+            .FirstOrDefaultAsync(a => a.AgentId == id && a.Members.Any(m => m.UserId == userId));
     }
 
-    public async Task<Agent?> GetBySlugAsync(string slug, long ownerUserId)
+    public async Task<Agent?> GetBySlugAsync(string slug, long userId)
     {
-        return await _context.Agents.FirstOrDefaultAsync(a => a.Slug == slug && a.OwnerUserId == ownerUserId);
+        return await _context.Agents
+            .Include(a => a.Owner)
+            .FirstOrDefaultAsync(a => a.Slug == slug && a.Members.Any(m => m.UserId == userId));
     }
 
     public async Task<int> CountWithoutOwnerAsync()
@@ -150,8 +96,26 @@ public class AgentRepository : IAgentRepository<Agent>
 
     public async Task<int> AssignOwnerToOrphansAsync(long ownerUserId)
     {
-        return await _context.Agents
+        var orphanIds = await _context.Agents
+            .Where(a => a.OwnerUserId == null)
+            .Select(a => a.AgentId)
+            .ToListAsync();
+        if (orphanIds.Count == 0)
+            return 0;
+
+        var assigned = await _context.Agents
             .Where(a => a.OwnerUserId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(a => a.OwnerUserId, ownerUserId));
+
+        // O dono passa a ser membro dos agentes que recebeu (feature 023).
+        var alreadyMember = await _context.AgentMembers
+            .Where(m => m.UserId == ownerUserId && orphanIds.Contains(m.AgentId))
+            .Select(m => m.AgentId)
+            .ToListAsync();
+        var now = DateTime.UtcNow;
+        _context.AgentMembers.AddRange(orphanIds.Except(alreadyMember)
+            .Select(id => new AgentMember { AgentId = id, UserId = ownerUserId, CreatedAt = now }));
+        await _context.SaveChangesAsync();
+        return assigned;
     }
 }

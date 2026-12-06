@@ -16,6 +16,9 @@ export interface AgentInfo {
   telegramBotToken: string | null;
   telegramWebhookSecret: string | null;
   powerBIEnabled: boolean;
+  /** Quem pediu é o dono (só ele suspende/reativa e remove membros). */
+  isOwner: boolean;
+  ownerName: string | null;
   createdAt: string;
   updatedAt: string;
 }

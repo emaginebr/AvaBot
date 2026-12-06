@@ -1,19 +1,21 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 2.0.0 -> 2.0.1 (PATCH: fecha o TODO de transição, sem mudar princípios)
+  Version change: 2.0.1 -> 2.1.0 (MINOR: guia de acesso a agentes ampliado, feature 023)
   Modified principles:
-    - III. Estrutura do Repositório: remove o TODO(layout-backend) (backend já em backend/,
-      feature 022) e registra que os comandos .NET rodam de dentro de backend/
-    - IV. Responsabilidades dos Agentes: remove a ressalva de transição do dotnet-developer
+    - V. Backend › Autenticação e Segurança: isolamento passa de "conta do dono" para "membros do
+      agente" (avabot_agent_members); o dono só é exclusivo para suspender/reativar e remover membros;
+      a chave MCP age em nome do usuário dono da chave e enxerga os agentes de que ele é membro
+  Added rules (mesma seção): agentes não são excluídos (máximo: suspender); token de convite só como
+    hash SHA-256 + cópia cifrada com ISecretProtector, nunca logado
   Added sections: nenhuma
   Removed sections: nenhuma
   Templates requiring updates:
     - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - CLAUDE.md ✅ ressalva do TODO removida e Project Structure com backend/
-    - README.md, docs/CALIBRATION.md, docs/POWERBI_INTEGRATION.md ✅ caminhos em backend/
+    - CLAUDE.md ✅ no update needed (só referencia a constitution)
+    - README.md ⚠ pending: seção de membros/convites/suspensão (tarefa T055 da feature 023)
   Follow-up TODOs: nenhum
 -->
 
@@ -179,9 +181,13 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
 | Endpoints | `POST auth/register`, `POST auth/login`, `GET auth/me` |
 | Usuário logado | `User.GetUserId()` (`ClaimsPrincipalExtensions`) — nunca do body/query |
 | Proteção de rotas | `[Authorize]` na classe do controller, `[AllowAnonymous]` explícito nos públicos |
-| MCP | esquema próprio por chave de acesso (`McpAccessKeyAuthenticationHandler`, tabela `avabot_mcp_access_keys`, hash SHA-256) e policy dedicada; a chave age em nome do usuário dono |
-| Isolamento | todo dado de agente é da conta do dono (`owner_user_id`); agente de outra conta responde "não encontrado" |
+| MCP | esquema próprio por chave de acesso (`McpAccessKeyAuthenticationHandler`, tabela `avabot_mcp_access_keys`, hash SHA-256) e policy dedicada; a chave age em nome do usuário dono da chave, enxergando os agentes de que ele é membro |
+| Isolamento | todo dado de agente é dos **membros** do agente (`avabot_agent_members`); o dono (`owner_user_id`) é sempre membro e é o único que suspende/reativa o agente e remove membros; agente de que o usuário não é membro responde "não encontrado" |
 
+- Agentes **não são excluídos**: não existe operação de exclusão na API, no painel nem no MCP; o
+  máximo é suspender (`status` 0), que para o atendimento em todos os canais e mantém os dados.
+- Convites de acesso a agentes (link `/convite/<token>`) guardam o token só como hash SHA-256 e
+  cópia cifrada com `ISecretProtector`; **nunca** logar o token.
 - **NUNCA** logar senha, hash, token ou chave de acesso, nem expor connection strings ou secrets em
   respostas da API.
 - Credenciais de integrações (chave OpenAI, Power BI, Telegram, WhatsApp) nunca são devolvidas pela
@@ -333,4 +339,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.0.1 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06
+**Version**: 2.1.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06

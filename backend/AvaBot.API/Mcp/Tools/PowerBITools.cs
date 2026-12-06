@@ -32,7 +32,7 @@ public sealed class PowerBITools
         $"O Power BI deste agente ainda nao tem credencial. Peca ao usuario para informar Directory ID, App ID e segredo no painel, em Agentes > {agentName} > Power BI, e tente de novo.";
 
     private async Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
-        await _agentService.GetOwnedByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+        await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
 
     private static bool HasCredential(PowerBIConfigInfo config) => config.IsConfigured && config.HasClientSecret;
 

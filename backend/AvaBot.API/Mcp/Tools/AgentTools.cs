@@ -51,7 +51,7 @@ public sealed class AgentTools
 
     public Task<CallToolResult> ObterAgenteAsync(McpCaller caller, long agentId) => McpToolResults.RunAsync(_logger, "obter_agente", async () =>
     {
-        var agent = await _agentService.GetOwnedByIdAsync(agentId, caller.UserId)
+        var agent = await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId)
             ?? throw new KeyNotFoundException(NotFoundMessage);
         return _mapper.Map<AgentMcpInfo>(agent);
     });
@@ -134,12 +134,12 @@ public sealed class AgentTools
         return _mapper.Map<AgentMcpInfo>(agent);
     });
 
-    [McpServerTool(Name = "definir_agente_ativo", Title = "Ativar ou desativar agente", ReadOnly = false, Idempotent = true)]
-    [Description("Ativa (active = true) ou desativa (active = false) um agente da conta. Um agente inativo deixa de atender no site, no widget, no Telegram e no WhatsApp. Nao exclui o agente: exclusao so pelo usuario no painel.")]
+    [McpServerTool(Name = "definir_agente_ativo", Title = "Suspender ou reativar agente", ReadOnly = false, Idempotent = true)]
+    [Description("Suspende (active = false) ou reativa (active = true) um agente. So o dono do agente pode; para os demais membros a ferramenta devolve erro. Um agente suspenso deixa de atender no site, no widget, no Telegram e no WhatsApp, mas mantem documentos, conversas, configuracoes e membros. Agentes nao sao excluidos.")]
     public Task<CallToolResult> DefinirAgenteAtivo(
         RequestContext<CallToolRequestParams> context,
         [Description("Id do agente.")] long agentId,
-        [Description("true para ativar, false para desativar.")] bool active)
+        [Description("true para reativar, false para suspender.")] bool active)
         => DefinirAgenteAtivoAsync(McpCaller.From(context), agentId, active);
 
     public Task<CallToolResult> DefinirAgenteAtivoAsync(McpCaller caller, long agentId, bool active) => McpToolResults.RunAsync(_logger, "definir_agente_ativo", async () =>

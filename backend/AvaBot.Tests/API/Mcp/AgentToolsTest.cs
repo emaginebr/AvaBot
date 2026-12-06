@@ -29,7 +29,7 @@ public class AgentToolsTest
         expr.AddProfile<McpProfile>();
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
-        var agentService = new AgentService(_repoMock.Object, new Mock<IKnowledgeChunkRepository>().Object, new Mock<ISecretProtector>().Object, mapper);
+        var agentService = new AgentService(_repoMock.Object, new Mock<ISecretProtector>().Object, mapper);
         IValidator<AgentInsertInfo> validator = new AgentInsertInfoValidator();
 
         _sut = new AgentTools(agentService, validator, mapper, NullLogger<AgentTools>.Instance);
@@ -116,7 +116,7 @@ public class AgentToolsTest
     [Fact]
     public async Task ListarAgentes_ShouldMapActiveFromStatus()
     {
-        _repoMock.Setup(r => r.GetAllByOwnerAsync(OwnerId)).ReturnsAsync(
+        _repoMock.Setup(r => r.GetAllByMemberAsync(OwnerId)).ReturnsAsync(
         [
             AgentWithSecrets(1),
             new Agent { AgentId = 2, Name = "Inativo", Slug = "inativo", Status = 0, ChatModel = "gpt-4o" }
@@ -157,6 +157,27 @@ public class AgentToolsTest
 
         Assert.Contains("\"active\":false", McpTestContext.Text(result));
         Assert.Equal(0, agent.Status);
+    }
+
+    [Fact]
+    public async Task DefinirAgenteAtivo_ShouldReturnToolError_WhenCallerIsNotTheOwner()
+    {
+        var agent = AgentWithSecrets();
+        agent.OwnerUserId = 99;
+        _repoMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
+
+        var result = await _sut.DefinirAgenteAtivoAsync(_caller, 12, false);
+
+        Assert.True(result.IsError);
+        Assert.Contains("Só o dono do agente pode suspendê-lo", McpTestContext.Text(result));
+        Assert.Equal(1, agent.Status);
+    }
+
+    [Fact]
+    public void ServerInstructions_ShouldSayAgentsAreNotDeleted_AndOnlyOwnerSuspends()
+    {
+        Assert.DoesNotContain("a exclusao e feita pelo usuario no painel", McpServerInstructions.Text);
+        Assert.Contains("suspender", McpServerInstructions.Text);
     }
 
     [Fact]

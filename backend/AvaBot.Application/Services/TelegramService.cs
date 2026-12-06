@@ -149,9 +149,9 @@ public class TelegramService
         }
     }
 
-    public async Task<TelegramWebhookInfo> SetupWebhookAsync(long agentId, long ownerUserId)
+    public async Task<TelegramWebhookInfo> SetupWebhookAsync(long agentId, long userId)
     {
-        var agent = await _agentRepo.GetByIdAsync(agentId, ownerUserId)
+        var agent = await _agentRepo.GetByIdAsync(agentId, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
 
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
@@ -176,9 +176,9 @@ public class TelegramService
         };
     }
 
-    public async Task<TelegramWebhookInfo> GetWebhookInfoAsync(long agentId, long ownerUserId)
+    public async Task<TelegramWebhookInfo> GetWebhookInfoAsync(long agentId, long userId)
     {
-        var agent = await _agentRepo.GetByIdAsync(agentId, ownerUserId)
+        var agent = await _agentRepo.GetByIdAsync(agentId, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
 
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
@@ -196,9 +196,9 @@ public class TelegramService
         };
     }
 
-    public async Task<TelegramWebhookInfo> RegenerateWebhookSecretAsync(long agentId, long ownerUserId)
+    public async Task<TelegramWebhookInfo> RegenerateWebhookSecretAsync(long agentId, long userId)
     {
-        var agent = await _agentRepo.GetByIdAsync(agentId, ownerUserId)
+        var agent = await _agentRepo.GetByIdAsync(agentId, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
 
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
@@ -207,7 +207,7 @@ public class TelegramService
         agent.TelegramWebhookSecret = GenerateWebhookSecret();
         await _agentRepo.UpdateAsync(agent);
 
-        return await SetupWebhookAsync(agentId, ownerUserId);
+        return await SetupWebhookAsync(agentId, userId);
     }
 
     public static string GenerateWebhookSecret()

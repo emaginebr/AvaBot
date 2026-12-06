@@ -13,7 +13,7 @@ O AvaBot expõe um **servidor MCP remoto** no mesmo endereço da API. Um assiste
 
 Duas regras valem sempre, por construção:
 
-- **Nenhuma ferramenta exclui um agente.** A exclusão continua existindo só no painel.
+- **Agentes não são excluídos** (nem pelo MCP, nem pelo painel). O máximo é suspender, e só o dono do agente pode suspender ou reativar.
 - **Nenhuma ferramenta lê ou grava credenciais**: chave de API do modelo, Directory ID, App ID e segredo do Power BI, token do bot do Telegram, segredo do webhook e token do WhatsApp. As respostas trazem apenas "configurado / não configurado". Uma chamada que inclua um desses campos é recusada por inteiro e nada é gravado.
 
 Não é preciso instalar nada na sua máquina: só o endereço do servidor e uma chave de acesso.
@@ -104,7 +104,7 @@ Pergunte ao assistente: **"quem sou eu no AvaBot?"**. Ele deve responder com o n
 
 ## 3. Ferramentas disponíveis
 
-Todos os ids e listas são da conta dona da chave. Um agente de outra conta responde "Agente nao encontrado", igual a um inexistente.
+Os ids e listas são os agentes de que o dono da chave é membro: os dele e os compartilhados com ele por convite. Um agente de que ele não é membro responde "Agente nao encontrado", igual a um inexistente.
 
 | Grupo | Ferramenta | O que faz |
 |---|---|---|
@@ -113,7 +113,7 @@ Todos os ids e listas são da conta dona da chave. Um agente de outra conta resp
 | | `obter_agente` | Detalhes de um agente, incluindo o prompt |
 | | `criar_agente` | Cria um agente (nome, prompt, descrição, modelo, coleta de dados, nome do bot) |
 | | `atualizar_agente` | Atualização parcial; renomear regenera o slug |
-| | `definir_agente_ativo` | Ativa ou desativa o agente |
+| | `definir_agente_ativo` | Suspende ou reativa o agente (só o dono) |
 | Conversas | `listar_sessoes` | Sessões paginadas, mais recentes primeiro, com canal e contagem de mensagens |
 | | `listar_mensagens` | Mensagens de uma sessão em ordem, com papel visitante/agente |
 | | `listar_consultas_bi` | Logs de consulta Power BI, com filtro `status` = success, error ou timeout |

@@ -34,7 +34,7 @@ public sealed class ChannelTools
         $"Este agente nao tem bot do Telegram configurado. Peca ao usuario para informar o token no painel, em Agentes > {agentName} > Telegram.";
 
     private async Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
-        await _agentService.GetOwnedByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+        await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
 
     [McpServerTool(Name = "obter_telegram", Title = "Situacao do Telegram", ReadOnly = true, Idempotent = true)]
     [Description("Situacao do bot do Telegram de um agente: nome do bot, se o token foi configurado pelo usuario e se o webhook esta registrado (com a URL). Nunca devolve o token nem o segredo do webhook.")]

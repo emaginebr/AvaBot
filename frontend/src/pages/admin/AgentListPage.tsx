@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useAgentStore } from '../../stores/useAgentStore'
-import { AgentService } from '../../Services/AgentService'
 import type { AgentInfo } from '../../types/agent'
 import Button, { ButtonLink } from '../../components/admin/ui/Button'
 import { Card, CardHeader } from '../../components/admin/ui/Card'
@@ -12,6 +11,7 @@ import PageHeader from '../../components/admin/ui/PageHeader'
 import { EmptyState, ErrorState, LoadingState } from '../../components/admin/ui/States'
 import StatusBadge from '../../components/admin/ui/StatusBadge'
 import { useConfirm } from '../../components/admin/ui/useConfirm'
+import { useAgentSuspension } from '../../hooks/useAgentSuspension'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -27,48 +27,7 @@ const AgentListPage = () => {
     if (error) toast.error(error)
   }, [error])
 
-  const handleToggleStatus = async (id: number) => {
-    try {
-      const result = await AgentService.toggleStatus(id)
-      if (!result.sucesso) {
-        toast.error(result.mensagem || 'Erro ao alterar status do agente')
-        return
-      }
-      toast.success('Status do agente alterado com sucesso')
-      await loadAgents()
-    } catch (err) {
-      console.error('[AgentListPage] handleToggleStatus error:', err)
-      toast.error('Erro de rede ao alterar status do agente')
-    }
-  }
-
-  const handleDelete = async (id: number) => {
-    try {
-      const result = await AgentService.delete(id)
-      if (!result.sucesso) {
-        toast.error(result.mensagem || 'Erro ao remover agente')
-        return
-      }
-      toast.success('Agente removido com sucesso')
-      await loadAgents()
-    } catch (err) {
-      console.error('[AgentListPage] handleDelete error:', err)
-      toast.error('Erro de rede ao remover agente')
-    }
-  }
-
-  const askDelete = async (agent: AgentInfo) => {
-    const ok = await confirm({
-      title: 'Remover agente?',
-      message: (
-        <>
-          Tem certeza que deseja remover o agente <strong>{agent.name}</strong>? Esta ação não pode ser desfeita.
-        </>
-      ),
-      confirmLabel: 'Sim, remover',
-    })
-    if (ok) await handleDelete(agent.agentId)
-  }
+  const { toggle: toggleSuspension, busyId } = useAgentSuspension(confirm)
 
   const columns: DataColumn<AgentInfo>[] = [
     {
@@ -88,13 +47,25 @@ const AgentListPage = () => {
     },
     { key: 'slug', header: 'Slug', cell: (agent) => <CodeChip>{agent.slug}</CodeChip> },
     {
+      key: 'access',
+      header: 'Acesso',
+      cell: (agent) =>
+        agent.isOwner ? (
+          <Chip>Dono</Chip>
+        ) : (
+          <span className="text-[12.5px] text-ink-3">
+            Compartilhado{agent.ownerName ? ` por ${agent.ownerName}` : ''}
+          </span>
+        ),
+    },
+    {
       key: 'status',
       header: 'Situação',
       cell: (agent) =>
         agent.status === 1 ? (
           <StatusBadge tone="ok" label="Ativo" />
         ) : (
-          <StatusBadge tone="idle" icon="power" label="Inativo" />
+          <StatusBadge tone="idle" icon="power" label="Suspenso" />
         ),
     },
     {
@@ -121,18 +92,18 @@ const AgentListPage = () => {
           <ButtonLink size="sm" icon="edit" to={`/admin/agents/${agent.agentId}/edit`} aria-label={`Editar ${agent.name}`}>
             Editar
           </ButtonLink>
-          <Button size="sm" variant="ghost" onClick={() => handleToggleStatus(agent.agentId)}>
-            {agent.status === 1 ? 'Desativar' : 'Ativar'}
-          </Button>
-          <Button
-            size="sm"
-            variant="dangerGhost"
-            icon="trash"
-            onClick={() => askDelete(agent)}
-            aria-label={`Remover ${agent.name}`}
-          >
-            Remover
-          </Button>
+          {agent.isOwner && (
+            <Button
+              size="sm"
+              variant={agent.status === 1 ? 'dangerGhost' : 'ghost'}
+              icon="power"
+              onClick={() => toggleSuspension(agent)}
+              loading={busyId === agent.agentId}
+              aria-label={`${agent.status === 1 ? 'Suspender' : 'Reativar'} ${agent.name}`}
+            >
+              {agent.status === 1 ? 'Suspender' : 'Reativar'}
+            </Button>
+          )}
         </>
       ),
     },

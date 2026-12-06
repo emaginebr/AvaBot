@@ -66,16 +66,6 @@ public class KnowledgeChunkRepository : IKnowledgeChunkRepository
             "[KnowledgeChunks] Trechos removidos do FileId={FileId} - Deletados={Deleted}", knowledgeFileId, deleted);
     }
 
-    public async Task DeleteChunksByAgentIdAsync(long agentId)
-    {
-        var deleted = await _context.KnowledgeChunks
-            .Where(c => c.AgentId == agentId)
-            .ExecuteDeleteAsync();
-
-        _logger.LogInformation(
-            "[KnowledgeChunks] Trechos removidos do AgentId={AgentId} - Deletados={Deleted}", agentId, deleted);
-    }
-
     public async Task<List<string>> TextSearchAsync(long agentId, string queryText, int topK = 5)
     {
         var tsQuery = KnowledgeSearchText.BuildOrQuery(queryText);
