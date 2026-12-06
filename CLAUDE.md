@@ -1,6 +1,6 @@
 # AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-11-25 (unified 2026-11-25)
+Auto-generated from all feature plans. Last updated: 2026-12-06 (unified 2026-12-06)
 
 ## Constitution
 
@@ -8,8 +8,8 @@ A constitution do projeto está em [`.specify/memory/constitution.md`](.specify/
 e é **inegociável**: leia-a antes de planejar ou implementar qualquer mudança e siga suas regras de
 stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 
-- Componentes: backend (`backend/`; hoje os projetos `AvaBot.*` ainda estão na raiz, ver TODO(layout-backend)) + frontend (`frontend/`)
-- Agentes: `analyst` → `docs/`, `specs/`, `README.md`; `ux-designer` → design; `dotnet-developer` → backend; `frontend-react-developer` → `frontend/`; `qa-developer` → `AvaBot.Tests`/`AvaBot.Tests.API`; `devops-engineer` → `deploy/`, `.github/workflows/`, Dockerfiles, `appsettings.*.json`
+- Componentes: backend (`backend/`, comandos .NET rodam de dentro dele) + frontend (`frontend/`)
+- Agentes: `analyst` → `docs/`, `specs/`, `README.md`; `ux-designer` → design; `dotnet-developer` → backend; `frontend-react-developer` → `frontend/`; `qa-developer` → `backend/AvaBot.Tests`/`backend/AvaBot.Tests.API`; `devops-engineer` → `deploy/`, `.github/workflows/`, Dockerfiles, `appsettings.*.json`
 - Alterações na constitution só via `/speckit.constitution` (ou `/generate-constitution`).
 - Commits com prefixo `fix:` por padrão (GitVersion); outro prefixo (`feat:`, `major:`...) só quando o
   usuário pedir.
@@ -27,6 +27,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. 5 colunas novas em `avabot_agents` (`whatsapp_access_mode` + 4 frases) e 3 tabelas novas. Uma migração (`AddWhatsappAccessControl`). Elasticsearch não é afetado. (018-whatsapp-allowed-numbers)
 - C# / .NET 9.0 + ASP.NET Core 9, EF Core 9 + Npgsql (já na Infra). **Remove** `Elastic.Clients.Elasticsearch` 8.17. **Nenhuma dependência nova.** (021-postgres-knowledge-search)
 - PostgreSQL. Uma tabela nova (`avabot_knowledge_chunks`, com `tsvector` gerado + GIN) substitui o índice do Elasticsearch, que sai do projeto. Uma migração (`AddKnowledgeChunks`). (021-postgres-knowledge-search)
+- C# / .NET 9.0 (backend); YAML (GitHub Actions, compose); Markdown (docs) + nenhuma nova; Docker Buildx (`docker/build-push-action@v6`) na pipeline (022-backend-folder-layout)
+- PostgreSQL — não afetado (sem migração) (022-backend-folder-layout)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -50,15 +52,20 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 ## Project Structure
 
 ```text
-AvaBot.API/                  # Backend .NET (REST API + WebSocket)
-AvaBot.Application/
-AvaBot.Domain/
-AvaBot.DTO/
-AvaBot.Infra/
-AvaBot.Infra.Interfaces/
-AvaBot.Console/
-AvaBot.Tests/
-AvaBot.Tests.API/
+backend/                     # Backend .NET (rode dotnet build/test/run/ef daqui)
+├── AvaBot.sln
+├── AvaBot.API/              # REST API + WebSocket
+├── AvaBot.Application/
+├── AvaBot.Domain/
+├── AvaBot.DTO/
+├── AvaBot.Infra/
+├── AvaBot.Infra.Interfaces/
+├── AvaBot.Console/
+├── AvaBot.Calibration/
+├── AvaBot.Tests/
+├── AvaBot.Tests.API/
+├── calibration/  scripts/  avabot.sql
+└── Dockerfile
 frontend/                    # Frontend React/Vite
 ├── src/
 └── ...
@@ -85,9 +92,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 022-backend-folder-layout: Added C# / .NET 9.0 (backend); YAML (GitHub Actions, compose); Markdown (docs) + nenhuma nova; Docker Buildx (`docker/build-push-action@v6`) na pipeline
 - 021-postgres-knowledge-search: Added C# / .NET 9.0 + ASP.NET Core 9, EF Core 9 + Npgsql (já na Infra). **Remove** `Elastic.Clients.Elasticsearch` 8.17. **Nenhuma dependência nova.**
 - 018-whatsapp-allowed-numbers: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation (já na API), AutoMapper, `IMemoryCache` (já registrado), `HttpClient` do `WppConnectService` existente, `ModelContextProtocol.AspNetCore` 2.2.0 (já na API, feature 017); frontend com React Router 7, Zustand 5, Tailwind 4 e sonner 2. **Nenhuma dependência nova.**
-- 017-mcp-agent-management: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation (já na API), AutoMapper, `System.Security.Cryptography` (SHA-256, `RandomNumberGenerator`, BCL), `Microsoft.AspNetCore.Authentication` (handler próprio, já na API via JwtBearer). **Dependência nova**: `ModelContextProtocol.AspNetCore` **2.2.0** na API (transitivamente `ModelContextProtocol`, `ModelContextProtocol.Core`, `Microsoft.Extensions.AI.Abstractions` 10.8.3) e `ModelContextProtocol` 2.2.0 só em `AvaBot.Tests.API` (cliente para os testes). Todos já no cache NuGet local. Frontend: React Router 7, Zustand 5, Tailwind 4, sonner 2; nada novo.
 
 
 <!-- MANUAL ADDITIONS START -->

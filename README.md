@@ -64,37 +64,42 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 
 ```
 Avachat/
-├── AvaBot.API/                 # REST API + WebSocket handler
-│   ├── Controllers/             # AgentController, ChatSessionController, KnowledgeFileController
-│   ├── Mcp/                     # MCP server for AI assistants: tools, filters, caller identity
-│   ├── Validators/              # FluentValidation validators
-│   └── WebSocket/               # ChatWebSocketHandler
-├── AvaBot.Application/         # Business logic layer
-│   ├── Profiles/                # AutoMapper profiles
-│   └── Services/                # AgentService, ChatService, IngestionService, SearchService
-├── AvaBot.Domain/              # Domain models and enums
-│   ├── Models/                  # Agent, ChatSession, ChatMessage, KnowledgeFile
-│   └── Enums/                   # ProcessingStatus, SenderType
-├── AvaBot.DTO/                 # Data Transfer Objects
-├── AvaBot.Infra/               # Infrastructure implementation
-│   ├── AppServices/             # OpenAIService, WppConnectService, PowerBIClient
-│   ├── Context/                 # AvaBotContext (EF Core DbContext)
-│   └── Repository/              # Repositories (incl. KnowledgeChunkRepository: knowledge base search)
-├── AvaBot.Infra.Interfaces/    # Generic repository and service interfaces
-├── AvaBot.Console/             # CLI for creating/syncing agents from files
-├── AvaBot.Tests/               # Unit tests (xUnit + Moq)
-├── AvaBot.Tests.API/           # Integration tests (Flurl + FluentAssertions + WebSocket)
-├── agent_input/                 # Agent configuration input directory
-│   ├── system_prompt.md         # Agent system prompt
-│   ├── description.md           # Agent description
-│   └── docs/                    # Knowledge base documents (.md)
-├── bruno/                       # Bruno API collection
-├── docker-compose.yml           # Development environment
-├── docker-compose-prod.yml      # Production environment
-├── Dockerfile                   # Multi-stage .NET build
-├── avabot.sql                  # Database schema
-├── frontend/                    # React/Vite frontend (see frontend/README.md)
-└── .github/workflows/           # CI/CD pipelines
+├── backend/                      # .NET backend (run dotnet commands from here)
+│   ├── AvaBot.sln
+│   ├── AvaBot.API/               # REST API + WebSocket handler
+│   │   ├── Controllers/          # AgentController, ChatSessionController, KnowledgeFileController
+│   │   ├── Mcp/                  # MCP server for AI assistants: tools, filters, caller identity
+│   │   ├── Validators/           # FluentValidation validators
+│   │   └── WebSocket/            # ChatWebSocketHandler
+│   ├── AvaBot.Application/       # Business logic layer
+│   │   ├── Profiles/             # AutoMapper profiles
+│   │   └── Services/             # AgentService, ChatService, IngestionService, SearchService
+│   ├── AvaBot.Domain/            # Domain models and enums
+│   │   ├── Models/               # Agent, ChatSession, ChatMessage, KnowledgeFile
+│   │   └── Enums/                # ProcessingStatus, SenderType
+│   ├── AvaBot.DTO/               # Data Transfer Objects
+│   ├── AvaBot.Infra/             # Infrastructure implementation
+│   │   ├── AppServices/          # OpenAIService, WppConnectService, PowerBIClient
+│   │   ├── Context/              # AvaBotContext (EF Core DbContext)
+│   │   └── Repository/           # Repositories (incl. KnowledgeChunkRepository: knowledge base search)
+│   ├── AvaBot.Infra.Interfaces/  # Generic repository and service interfaces
+│   ├── AvaBot.Console/           # CLI for creating/syncing agents from files
+│   ├── AvaBot.Tests/             # Unit tests (xUnit + Moq)
+│   ├── AvaBot.Tests.API/         # Integration tests (Flurl + FluentAssertions + WebSocket)
+│   ├── AvaBot.Calibration/       # Question calibration report (console)
+│   ├── calibration/              # Calibration inputs (schemas/ is git-ignored)
+│   ├── scripts/                  # Manual SQL scripts (pre-migration databases)
+│   ├── Dockerfile                # Multi-stage .NET build (context: backend/)
+│   └── avabot.sql                # Database schema
+├── agent_input/                  # Agent configuration input directory
+│   ├── system_prompt.md          # Agent system prompt
+│   ├── description.md            # Agent description
+│   └── docs/                     # Knowledge base documents (.md)
+├── bruno/                        # Bruno API collection
+├── docker-compose.yml            # Development environment
+├── docker-compose-prod.yml       # Production environment
+├── frontend/                     # React/Vite frontend (see frontend/README.md)
+└── .github/workflows/            # CI/CD pipelines
 ```
 
 ---
@@ -158,7 +163,7 @@ new attempts are refused for 15 minutes.
 
 1. Register the migration baseline once (see [Database migrations](#4-database-migrations)):
    ```bash
-   docker exec -i avabot-db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < scripts/seed-ef-migrations-history.sql
+   docker exec -i avabot-db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < backend/scripts/seed-ef-migrations-history.sql
    ```
    The API then creates `avabot_users` and `avabot_agents.owner_user_id` by itself on the next start.
 2. Keep `AVABOT_USERNAME` / `AVABOT_PASSWORD` in `.env` for this first start, with
@@ -180,25 +185,25 @@ of `{ "sucesso", "token" }`. The frontend, `AvaBot.Tests.API` and the Bruno coll
 
 Starting with the users table (`AddUsersAndAgentOwner`), **the API applies pending EF Core
 migrations on startup**, before anything else touches the database
-(`AvaBot.API/Database/StartupMigrator.cs`). The log shows which migrations were applied, or
+(`backend/AvaBot.API/Database/StartupMigrator.cs`). The log shows which migrations were applied, or
 `Banco de dados atualizado; nenhuma migracao pendente`. New schema changes only need
-`dotnet ef migrations add <Name> --project AvaBot.Infra --startup-project AvaBot.API` and a deploy;
+`dotnet ef migrations add <Name> --project AvaBot.Infra --startup-project AvaBot.API` (from `backend/`) and a deploy;
 no manual SQL script.
 
-Databases created before this version got their schema from `avabot.sql` plus the scripts in
-`scripts/` and have no `__EFMigrationsHistory` table. The API refuses to start on such a database
+Databases created before this version got their schema from `backend/avabot.sql` plus the scripts in
+`backend/scripts/` and have no `__EFMigrationsHistory` table. The API refuses to start on such a database
 (`Nenhuma migracao registrada em __EFMigrationsHistory...`) instead of re-applying every migration
 from the beginning. Run the baseline **once**:
 
 ```bash
-docker exec -i avabot-db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < scripts/seed-ef-migrations-history.sql
+docker exec -i avabot-db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < backend/scripts/seed-ef-migrations-history.sql
 ```
 
 The script checks that each earlier migration is really present (and names the missing script if
 not), records them as applied, and records `AddUsersAndAgentOwner` only if
-`scripts/add-users-and-agent-owner.sql` was already run by hand. It is idempotent.
+`backend/scripts/add-users-and-agent-owner.sql` was already run by hand. It is idempotent.
 
-- **Empty database**: run `avabot.sql`, then the baseline script, then start the API.
+- **Empty database**: run `backend/avabot.sql`, then the baseline script, then start the API.
 - `Database__MigrateOnStartup=false` starts the API without touching the schema (the log warns).
 - Do not run `dotnet ef database update` against production anymore; the API does it.
 
@@ -257,16 +262,17 @@ docker compose ps
 
 ```bash
 psql -U postgres -c "CREATE DATABASE avabot;"
-psql -U postgres -d avabot -f avabot.sql
+psql -U postgres -d avabot -f backend/avabot.sql
 ```
 
 #### 2. Configure appsettings
 
-Edit `AvaBot.API/appsettings.Development.json` with your local connection strings and OpenAI key.
+Edit `backend/AvaBot.API/appsettings.Development.json` with your local connection strings and OpenAI key.
 
 #### 3. Run the API
 
 ```bash
+cd backend
 dotnet run --project AvaBot.API
 ```
 
@@ -279,40 +285,43 @@ The API will be available at `http://localhost:5030`.
 ### Unit Tests
 
 ```bash
+cd backend
 dotnet test AvaBot.Tests
 ```
 
 ### Integration Tests (requires API running)
 
-Copy `AvaBot.Tests.API/appsettings.Example.json` to `appsettings.json` (git-ignored) and fill
+Copy `backend/AvaBot.Tests.API/appsettings.Example.json` to `appsettings.json` (git-ignored) and fill
 `ApiSettings.Email` / `Password` with an account of the panel.
 
 ```bash
 # Terminal 1: start the API
 docker compose up -d
 
-# Terminal 2: run integration tests
+# Terminal 2: run integration tests (from backend/)
+cd backend
 dotnet test AvaBot.Tests.API
 ```
 
 ### Question Calibration Report (console)
 
-`AvaBot.Calibration` runs a question (or a set of conversations) straight against OpenAI and Power BI — no API or database; the knowledge base is read from a local folder — and prints a markdown report with the full flow: knowledge base, Power BI schema, every model round with the DAX and its result, tokens, final prompt and answer, for an AI to analyze. Configure `AvaBot.Calibration/appsettings.json` (git-ignored; copy from `appsettings.Example.json`). See [docs/CALIBRATION.md](docs/CALIBRATION.md).
+`AvaBot.Calibration` runs a question (or a set of conversations) straight against OpenAI and Power BI — no API or database; the knowledge base is read from a local folder — and prints a markdown report with the full flow: knowledge base, Power BI schema, every model round with the DAX and its result, tokens, final prompt and answer, for an AI to analyze. Configure `backend/AvaBot.Calibration/appsettings.json` (git-ignored; copy from `appsettings.Example.json`). See [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
 ```powershell
+cd backend
 dotnet run --project AvaBot.Calibration -- -q "Qual foi o volume de exportação da tilápia em 2024?"
 ```
 
 ### Test Structure
 
 ```
-AvaBot.Tests/                    # 71 unit tests
+backend/AvaBot.Tests/            # 71 unit tests
 ├── Application/Services/         # AgentService, ChatService, IngestionService, SearchService
 └── API/
     ├── Controllers/              # AgentController, ChatSessionController, KnowledgeFileController
     └── Validators/               # AgentInsertInfoValidator
 
-AvaBot.Tests.API/                # Integration tests (HTTP + WebSocket)
+backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 └── Controllers/                  # Agent, ChatSession, KnowledgeFile, ChatWebSocket
 ```
 
@@ -387,7 +396,8 @@ agent_input/
     ├── doc1.md
     └── doc2.md
 
-# Run (from project root)
+# Run from backend/ (reads ../agent_input)
+cd backend
 dotnet run --project AvaBot.Console -- "Agent Name"
 ```
 
@@ -428,7 +438,7 @@ The database uses `avabot_` prefix on all tables:
 ### Initialize
 
 ```bash
-psql -U postgres -d avabot -f avabot.sql
+psql -U postgres -d avabot -f backend/avabot.sql
 ```
 
 ### Backup
