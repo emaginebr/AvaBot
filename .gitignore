@@ -36,11 +36,13 @@ data/
 # Environment files with secrets
 .env
 .env.prod
+.env.homolog
 .env.local
 
 # Keep examples
 !.env.example
 !.env.prod.example
+!.env.homolog.example
 
 # Integration test settings (contains credentials)
 backend/AvaBot.Tests.API/appsettings.json

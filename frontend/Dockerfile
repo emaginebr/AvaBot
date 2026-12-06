@@ -6,8 +6,11 @@ COPY . .
 # Variáveis PÚBLICAS do Vite (vão para o navegador), embutidas no build.
 ARG VITE_API_URL=https://avabot.net/api
 ARG VITE_WS_URL=wss://avabot.net/api
+# "homolog" no build de homologação (faixa no painel + noindex); vazio em produção.
+ARG VITE_APP_ENV=
 ENV VITE_API_URL=$VITE_API_URL \
-    VITE_WS_URL=$VITE_WS_URL
+    VITE_WS_URL=$VITE_WS_URL \
+    VITE_APP_ENV=$VITE_APP_ENV
 RUN npm run build
 
 FROM nginx:alpine

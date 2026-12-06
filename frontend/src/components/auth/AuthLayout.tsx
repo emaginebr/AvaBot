@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import BrandLogo from '../common/BrandLogo'
 import { ArrowRightIcon } from './AuthIcons'
+import EnvironmentBadge from '../EnvironmentBadge'
 
 interface AuthLayoutProps {
   /** Conteúdo do cartão branco (título, avisos, formulário, links). */
@@ -29,6 +30,7 @@ const AuthLayout = ({ children }: AuthLayoutProps) => (
     </div>
 
     <div className="relative z-10 flex min-h-dvh flex-col">
+      <EnvironmentBadge />
       <header className="flex justify-start px-7 py-5 max-[620px]:px-2 max-[620px]:py-3">
         <Link
           to="/"

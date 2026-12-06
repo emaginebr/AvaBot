@@ -31,6 +31,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL — não afetado (sem migração) (022-backend-folder-layout)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `ISecretProtector` (já existe). **Nenhuma dependência nova.** (023-agent-members-invites)
 - PostgreSQL. Duas tabelas novas (`avabot_agent_members`, `avabot_agent_invites`), com carga inicial dos membros a partir de `owner_user_id`. Migração `AddAgentMembersAndInvites`. (023-agent-members-invites)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 / Vite 8 (frontend); YAML (Kustomize, GitHub Actions) + Bash. Kustomize (no `kubectl`), `docker/build-push-action@v6`, `azure/setup-kubectl@v4`. **Nenhuma dependência nova.** (024-homolog-environment)
+- PostgreSQL: banco novo `avabot_homolog` (criado pelo admin), sem migração nova. Ambiente Homolog no namespace `avabot-homolog`, em `https://homolog.avabot.net`. (024-homolog-environment)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -81,6 +83,7 @@ specs/                       # Specs compartilhadas (backend 001-004, frontend 0
 - O `emagine-deploy` não publica mais o AvaBot (o build do frontend e o vhost de `avabot.net` saíram de lá).
 - Não há Elasticsearch: a base de conhecimento fica no PostgreSQL (feature 021).
 - WhatsApp desligado: o WPP Connect não roda no cluster.
+- **Homologação**: `https://homolog.avabot.net`, namespace `avabot-homolog`. A pipeline `.github/workflows/deploy-homolog.yml` publica **sozinha a cada push em `env/homolog`** (também roda à mão) e nunca toca em produção. Produção continua só manual.
 
 ## Commands
 
@@ -94,9 +97,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 024-homolog-environment: Added ambiente Homolog (overlay Kustomize `deploy/k8s/avabot-homolog`, pipeline `deploy-homolog.yml` no push em `env/homolog`, `appsettings.Homolog.json`). **Nenhuma dependência nova.**
 - 023-agent-members-invites: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `ISecretProtector` (já existe). **Nenhuma dependência nova.**
 - 022-backend-folder-layout: Added C# / .NET 9.0 (backend); YAML (GitHub Actions, compose); Markdown (docs) + nenhuma nova; Docker Buildx (`docker/build-push-action@v6`) na pipeline
-- 021-postgres-knowledge-search: Added C# / .NET 9.0 + ASP.NET Core 9, EF Core 9 + Npgsql (já na Infra). **Remove** `Elastic.Clients.Elasticsearch` 8.17. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

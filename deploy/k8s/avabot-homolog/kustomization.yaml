@@ -1,0 +1,49 @@
+# Ambiente de HOMOLOGAÇÃO (https://homolog.avabot.net), aplicado pela pipeline Deploy Homolog com
+# `kubectl apply -k deploy/k8s/avabot-homolog`. Overlay sobre os manifestos de produção
+# (../avabot, que não mudam): troca só o namespace, o host dos Ingress e o ambiente da API.
+# Os Secrets (avabot-api-secrets e ghcr-pull) NÃO ficam aqui: a pipeline os cria a partir dos
+# secrets do environment `homolog` do GitHub.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../avabot
+
+namespace: avabot-homolog
+
+labels:
+  - pairs:
+      app.kubernetes.io/environment: homolog
+    includeSelectors: false
+    includeTemplates: true
+
+patches:
+  - target:
+      kind: Ingress
+      name: avabot
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: homolog.avabot.net
+  - target:
+      kind: Ingress
+      name: avabot-stream
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: homolog.avabot.net
+  - target:
+      kind: ConfigMap
+      name: avabot-api-env
+    patch: |-
+      - op: replace
+        path: /data/ASPNETCORE_ENVIRONMENT
+        value: Homolog
+
+# `latest` é só um marcador: a pipeline troca as tags (API sha-<commit>, frontend
+# sha-<commit>-homolog) antes do apply. Mantenha este formato (o fallback com sed depende dele).
+images:
+  - name: ghcr.io/emaginebr/avabot-api
+    newTag: latest
+  - name: ghcr.io/emaginebr/avabot-web
+    newTag: latest

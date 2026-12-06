@@ -1,0 +1,455 @@
+name: Deploy Homolog
+
+# Publica o ambiente de HOMOLOGAÇÃO (https://homolog.avabot.net) no cluster Kubernetes da
+# DigitalOcean (do-nyc2-emagine-k8s, namespace avabot-homolog), feature 024:
+#   test → images (GHCR) → deploy (kubectl apply -k deploy/k8s/avabot-homolog + rollout status)
+# Roda sozinha a cada push no branch env/homolog e também à mão (Actions → Deploy Homolog).
+# Produção (deploy-prod.yml, namespace avabot) NÃO é tocada:
+#   - a credencial (secret KUBECONFIG do environment `homolog`) só tem permissão em avabot-homolog;
+#   - os segredos têm nomes próprios (AVABOT_HOMOLOG_*), e a pipeline recusa valores iguais aos de
+#     produção (banco, JWT e chave de cifragem);
+#   - a imagem da API é a mesma de produção para o mesmo commit (sha-<commit>); a do frontend tem
+#     tag própria (sha-<commit>-homolog), porque as URLs de homologação entram no build.
+#
+# Segurança: secrets entram nos passos só por `env:` (nunca interpolados em `run:`), nenhum passo
+# usa `set -x` nem imprime valores, e arquivos temporários ficam em $RUNNER_TEMP com umask 077.
+
+on:
+  push:
+    branches:
+      - env/homolog
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch ou tag a publicar em homologação (ex.: env/homolog ou um branch de feature)"
+        required: true
+        default: env/homolog
+      skip_tests:
+        description: "Pular os testes (só para rollback de uma ref já testada)"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: deploy-homolog
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  NAMESPACE: avabot-homolog
+  API_IMAGE: ghcr.io/emaginebr/avabot-api
+  WEB_IMAGE: ghcr.io/emaginebr/avabot-web
+  # Frontend com URLs de homologação embutidas: nunca a mesma tag da imagem de produção.
+  WEB_TAG_SUFFIX: -homolog
+  PUBLIC_URL: https://homolog.avabot.net
+
+jobs:
+  test:
+    name: Testes (backend e frontend)
+    if: ${{ !inputs.skip_tests }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      # Só os testes unitários (backend/AvaBot.Tests): backend/AvaBot.Tests.API precisa de uma API no ar.
+      - name: Backend — build e testes unitários
+        run: |
+          dotnet restore backend/AvaBot.Tests/AvaBot.Tests.csproj
+          dotnet build backend/AvaBot.Tests/AvaBot.Tests.csproj --configuration Release --no-restore
+          dotnet test backend/AvaBot.Tests/AvaBot.Tests.csproj --configuration Release --no-build
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # O frontend não tem script de testes: o build (tsc + vite) é a verificação.
+      - name: Frontend — build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  manifests:
+    name: Validação dos manifestos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Renderizar o Kustomize
+        run: kubectl kustomize "deploy/k8s/$NAMESPACE" > /dev/null
+
+      # O overlay só pode gerar recursos de homologação (nada no namespace avabot de produção nem
+      # no host avabot.net).
+      - name: Overlay só de homologação
+        run: |
+          set -euo pipefail
+          rendered="$(kubectl kustomize "deploy/k8s/$NAMESPACE")"
+          if grep -E '^\s+namespace:' <<< "$rendered" | grep -vqE 'namespace: avabot-homolog$'; then
+            echo "::error::O overlay gera recurso fora do namespace avabot-homolog."
+            exit 1
+          fi
+          if grep -E '^\s+- host:' <<< "$rendered" | grep -vqE 'host: homolog\.avabot\.net$'; then
+            echo "::error::O overlay tem Ingress com host diferente de homolog.avabot.net."
+            exit 1
+          fi
+          grep -qE 'ASPNETCORE_ENVIRONMENT: Homolog$' <<< "$rendered" \
+            || { echo "::error::ASPNETCORE_ENVIRONMENT do overlay não é Homolog."; exit 1; }
+          echo "Overlay ok: namespace avabot-homolog, host homolog.avabot.net, ambiente Homolog."
+
+      - name: Sintaxe dos scripts
+        run: |
+          shopt -s nullglob
+          for script in deploy/k8s/*/*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Nenhuma credencial em deploy/k8s/
+        run: |
+          set -euo pipefail
+          failed=0
+
+          # Padrões de credenciais conhecidos (token da DigitalOcean, chave privada, senha em
+          # connection string). Só os nomes dos arquivos/linhas são mostrados.
+          if grep -rnE 'dop_v1_|BEGIN .*PRIVATE KEY|Password=' deploy/k8s/; then
+            echo "::error::deploy/k8s/ contém um padrão de credencial (dop_v1_, chave privada ou Password=)."
+            failed=1
+          fi
+
+          # Nenhum Secret com dados versionado. O token da ServiceAccount em
+          # bootstrap/deployer-rbac.yaml não tem `data`/`stringData` (o cluster preenche).
+          while IFS= read -r -d '' file; do
+            if awk '
+              /^---/ { if (secret && hasdata) bad = 1; secret = 0; hasdata = 0; next }
+              /^kind:[[:space:]]*Secret[[:space:]]*$/ { secret = 1 }
+              /^(data|stringData):/ { hasdata = 1 }
+              END { if (secret && hasdata) bad = 1; exit (bad ? 1 : 0) }
+            ' "$file"; then
+              :
+            else
+              echo "::error file=$file::Secret com data/stringData versionado em $file."
+              failed=1
+            fi
+          done < <(find deploy/k8s -type f \( -name '*.yaml' -o -name '*.yml' \) -print0)
+
+          exit "$failed"
+
+  images:
+    name: Imagens (GHCR)
+    needs: test
+    # Roda também quando `test` foi pulado (skip_tests), mas não quando falhou.
+    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: homolog
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+      reftag: ${{ steps.meta.outputs.reftag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+
+      - name: Commit e tags
+        id: meta
+        env:
+          INPUT_REF: ${{ inputs.ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse --short=7 HEAD)"
+          # Tag a partir da ref: '/' vira '-', só [A-Za-z0-9._-], sem começar com '.' ou '-',
+          # no máximo 128 caracteres (regras de tag do registro).
+          reftag="$(printf '%s' "$INPUT_REF" | tr '/' '-' | tr -cd 'A-Za-z0-9._-')"
+          reftag="${reftag#"${reftag%%[!.-]*}"}"
+          reftag="${reftag:0:128}"
+          [[ -n "$reftag" ]] || reftag="ref-$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "reftag=$reftag" >> "$GITHUB_OUTPUT"
+          echo "Commit: $sha · tag da ref: $reftag"
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Rollback rápido: se a imagem sha-<commit> já existe, o build é pulado.
+      - name: Imagens já publicadas?
+        id: exists
+        env:
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          set -euo pipefail
+          for name in api web; do
+            if [[ "$name" == "api" ]]; then tag="$API_IMAGE:sha-$SHA"; else tag="$WEB_IMAGE:sha-$SHA$WEB_TAG_SUFFIX"; fi
+            if docker manifest inspect "$tag" > /dev/null 2>&1; then
+              echo "$tag já existe — build pulado."
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$name=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+      - name: Setup Buildx
+        if: ${{ steps.exists.outputs.api != 'true' || steps.exists.outputs.web != 'true' }}
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build e push — API
+        if: ${{ steps.exists.outputs.api != 'true' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          push: true
+          # A mesma imagem da API de produção para o mesmo commit (o ambiente vem do ConfigMap).
+          tags: |
+            ${{ env.API_IMAGE }}:sha-${{ steps.meta.outputs.sha }}
+            ${{ env.API_IMAGE }}:${{ steps.meta.outputs.reftag }}
+          cache-from: type=gha,scope=avabot-api
+          cache-to: type=gha,mode=max,scope=avabot-api
+
+      - name: Build e push — frontend
+        if: ${{ steps.exists.outputs.web != 'true' }}
+        uses: docker/build-push-action@v6
+        # Build args são PÚBLICOS (vão para o navegador): URLs de homologação (painel e widget) e
+        # VITE_APP_ENV=homolog (faixa "Homologação" + noindex). NGINX_CONF=nginx.k8s.conf: só a SPA
+        # e /healthz.
+        with:
+          context: frontend
+          push: true
+          build-args: |
+            VITE_API_URL=https://homolog.avabot.net/api
+            VITE_WS_URL=wss://homolog.avabot.net/api
+            VITE_APP_ENV=homolog
+            NGINX_CONF=nginx.k8s.conf
+          tags: |
+            ${{ env.WEB_IMAGE }}:sha-${{ steps.meta.outputs.sha }}${{ env.WEB_TAG_SUFFIX }}
+            ${{ env.WEB_IMAGE }}:homolog
+          cache-from: type=gha,scope=avabot-web-homolog
+          cache-to: type=gha,mode=max,scope=avabot-web-homolog
+
+  deploy:
+    name: Deploy no Kubernetes
+    needs: [images, manifests]
+    if: ${{ !cancelled() && needs.images.result == 'success' && needs.manifests.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: homolog
+      url: https://homolog.avabot.net
+    env:
+      SHA: ${{ needs.images.outputs.sha }}
+      REFTAG: ${{ needs.images.outputs.reftag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+
+      # Antes de qualquer kubectl: falha cedo, com o nome do que falta, sem imprimir valores.
+      # Para adicionar um secret obrigatório do projeto: inclua-o em `env:` deste passo e no
+      # `for pair` como NOME_NO_GITHUB:VARIÁVEL. Secrets opcionais ficam fora da lista.
+      # Antes de qualquer kubectl: falha cedo, com o nome do que falta, sem imprimir valores.
+      # Os segredos de homologação têm nomes próprios (AVABOT_HOMOLOG_*), que não existem no nível do
+      # repositório: esquecer um deles não cai no valor de produção. Os de produção (PROD_*) entram
+      # só para a comparação: homologação nunca pode usar o banco, o JWT ou a chave de produção.
+      - name: Validar secrets
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG }}
+          GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER || vars.GHCR_PULL_USER }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          AVABOT_HOMOLOG_CONNECTION_STRING: ${{ secrets.AVABOT_HOMOLOG_CONNECTION_STRING }}
+          AVABOT_HOMOLOG_JWT_SECRET: ${{ secrets.AVABOT_HOMOLOG_JWT_SECRET }}
+          AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY: ${{ secrets.AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY }}
+          PROD_CONNECTION_STRING: ${{ secrets.AVABOT_CONNECTION_STRING }}
+          PROD_JWT_SECRET: ${{ secrets.AVABOT_JWT_SECRET }}
+          PROD_POWERBI_KEY: ${{ secrets.POWERBI_SECRET_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          missing=0
+          # "NOME_NO_GITHUB:VARIÁVEL_DE_AMBIENTE" (o KUBECONFIG usa outro nome no env para não
+          # ser lido pelo kubectl como caminho de arquivo)
+          for pair in \
+            KUBECONFIG:KUBECONFIG_CONTENT \
+            GHCR_PULL_USER:GHCR_PULL_USER \
+            GHCR_PULL_TOKEN:GHCR_PULL_TOKEN \
+            AVABOT_HOMOLOG_CONNECTION_STRING:AVABOT_HOMOLOG_CONNECTION_STRING \
+            AVABOT_HOMOLOG_JWT_SECRET:AVABOT_HOMOLOG_JWT_SECRET \
+            AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY:AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY; do
+            name="${pair%%:*}"
+            var="${pair#*:}"
+            if [[ -z "${!var:-}" ]]; then
+              echo "::error::Secret/Variable $name não definido no environment homolog."
+              missing=1
+            fi
+          done
+          # Precisa ter pelo menos 32 bytes (HMAC-SHA256).
+          if [[ -n "${AVABOT_HOMOLOG_JWT_SECRET:-}" ]]; then
+            jwt_bytes="$(printf '%s' "$AVABOT_HOMOLOG_JWT_SECRET" | wc -c)"
+            if (( jwt_bytes < 32 )); then
+              echo "::error::Secret AVABOT_HOMOLOG_JWT_SECRET precisa ter pelo menos 32 bytes."
+              missing=1
+            fi
+          fi
+          # Trava: nenhum valor de homologação pode ser igual ao de produção.
+          for pair in \
+            AVABOT_HOMOLOG_CONNECTION_STRING:PROD_CONNECTION_STRING \
+            AVABOT_HOMOLOG_JWT_SECRET:PROD_JWT_SECRET \
+            AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY:PROD_POWERBI_KEY; do
+            homolog="${pair%%:*}"
+            prod="${pair#*:}"
+            if [[ -n "${!homolog:-}" && -n "${!prod:-}" && "${!homolog}" == "${!prod}" ]]; then
+              echo "::error::$homolog é igual ao valor de produção. Homologação não pode usar o banco nem as chaves de produção."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Kubeconfig
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$KUBECONFIG_CONTENT" > "$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+
+      # Idempotente: create --dry-run=client -o yaml | apply. Valores só via env/arquivos
+      # temporários (umask 077), nunca impressos.
+      # Secret avabot-api-secrets: cada par CHAVE_NO_CLUSTER:VARIÁVEL vira uma chave do Secret
+      # (lida pela API como variável de ambiente; `__` = `:` na configuração do .NET). Variável
+      # vazia (secret opcional não cadastrado) fica de fora. Para adicionar um secret: inclua-o em
+      # `env:` e na lista `for pair`; para remover, tire dos dois lugares (e da validação acima).
+      - name: Secrets do cluster
+        env:
+          AVABOT_HOMOLOG_CONNECTION_STRING: ${{ secrets.AVABOT_HOMOLOG_CONNECTION_STRING }}
+          AVABOT_HOMOLOG_JWT_SECRET: ${{ secrets.AVABOT_HOMOLOG_JWT_SECRET }}
+          AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY: ${{ secrets.AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY }}
+          AVABOT_HOMOLOG_USERNAME: ${{ secrets.AVABOT_HOMOLOG_USERNAME }}
+          AVABOT_HOMOLOG_PASSWORD: ${{ secrets.AVABOT_HOMOLOG_PASSWORD }}
+          GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER || vars.GHCR_PULL_USER }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$RUNNER_TEMP/app-secrets"
+          mkdir -p "$tmp"
+          args=()
+          for pair in \
+            ConnectionStrings__AvaBotContext:AVABOT_HOMOLOG_CONNECTION_STRING \
+            Auth__JwtSecret:AVABOT_HOMOLOG_JWT_SECRET \
+            PowerBI__SecretEncryptionKey:AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY \
+            Auth__Username:AVABOT_HOMOLOG_USERNAME \
+            Auth__Password:AVABOT_HOMOLOG_PASSWORD; do
+            key="${pair%%:*}"
+            var="${pair#*:}"
+            [[ -n "${!var:-}" ]] || continue
+            printf '%s' "${!var}" > "$tmp/$key"
+            args+=("--from-file=$key=$tmp/$key")
+          done
+
+          kubectl -n "$NAMESPACE" create secret generic avabot-api-secrets \
+            "${args[@]}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          kubectl -n "$NAMESPACE" create secret docker-registry ghcr-pull \
+            --docker-server=ghcr.io \
+            --docker-username="$GHCR_PULL_USER" \
+            --docker-password="$GHCR_PULL_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          rm -rf "$tmp"
+
+      # `kustomize edit set image` quando o kustomize está no runner (vem nas imagens
+      # ubuntu-latest do GitHub). Como isso não é garantido, há um fallback com sed sobre o bloco
+      # `images` do kustomization.yaml (formato fixo, controlado por este repositório). Em ambos
+      # os casos o resultado é conferido no YAML renderizado antes do apply.
+      - name: Definir as imagens (sha-${{ needs.images.outputs.sha }})
+        working-directory: deploy/k8s/avabot-homolog
+        run: |
+          set -euo pipefail
+          if command -v kustomize > /dev/null 2>&1; then
+            kustomize edit set image "$API_IMAGE=$API_IMAGE:sha-$SHA"
+            kustomize edit set image "$WEB_IMAGE=$WEB_IMAGE:sha-$SHA$WEB_TAG_SUFFIX"
+          else
+            echo "kustomize não encontrado no runner; usando sed no kustomization.yaml."
+            sed -i "\#- name: ${API_IMAGE}\$#{n;s#newTag: .*#newTag: sha-${SHA}#}" kustomization.yaml
+            sed -i "\#- name: ${WEB_IMAGE}\$#{n;s#newTag: .*#newTag: sha-${SHA}${WEB_TAG_SUFFIX}#}" kustomization.yaml
+          fi
+          rendered="$(kubectl kustomize .)"
+          for expected in "$API_IMAGE:sha-$SHA" "$WEB_IMAGE:sha-$SHA$WEB_TAG_SUFFIX"; do
+            if ! grep -qE "image: ${expected//./\\.}\$" <<< "$rendered"; then
+              echo "::error::A imagem $expected não aparece nos manifestos renderizados."
+              exit 1
+            fi
+          done
+          # `image` pode ser a 1ª chave do container (linha `- image:`)
+          grep -E '^\s+(- )?image:' <<< "$rendered"
+
+      - name: Aplicar os manifestos
+        run: kubectl apply -k "deploy/k8s/$NAMESPACE"
+
+      - name: Rollout — API
+        run: kubectl -n "$NAMESPACE" rollout status deployment/avabot-api --timeout=10m
+
+      - name: Rollout — frontend
+        run: kubectl -n "$NAMESPACE" rollout status deployment/avabot-web --timeout=10m
+
+      # Diagnóstico do pod novo; o anterior segue atendendo (maxUnavailable: 0). Sem Secrets.
+      - name: Diagnóstico da falha
+        if: ${{ failure() }}
+        run: |
+          if [[ -z "${KUBECONFIG:-}" || ! -f "${KUBECONFIG}" ]]; then
+            echo "Sem kubeconfig (a falha ocorreu antes do acesso ao cluster)."
+            exit 0
+          fi
+          kubectl -n "$NAMESPACE" get pods -o wide || true
+          kubectl -n "$NAMESPACE" describe deploy avabot-api avabot-web || true
+          kubectl -n "$NAMESPACE" describe pods -l 'app in (avabot-api,avabot-web)' || true
+          kubectl -n "$NAMESPACE" logs -l app=avabot-api --tail=100 --all-containers --prefix || true
+          kubectl -n "$NAMESPACE" logs -l app=avabot-web --tail=100 --all-containers --prefix || true
+
+      - name: Resumo e limpeza
+        if: ${{ always() }}
+        env:
+          INPUT_REF: ${{ inputs.ref || github.ref_name }}
+          JOB_STATUS: ${{ job.status }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          rm -f "$RUNNER_TEMP/kubeconfig"
+          rm -rf "$RUNNER_TEMP/app-secrets"
+          {
+            echo "## Deploy de homologação (Kubernetes, namespace $NAMESPACE)"
+            echo ""
+            echo "- Resultado: \`$JOB_STATUS\`"
+            echo "- URL: $PUBLIC_URL"
+            echo "- Ref: \`$INPUT_REF\`"
+            echo "- Commit: \`$SHA\`"
+            echo "- Imagens: \`$API_IMAGE:sha-$SHA\`, \`$WEB_IMAGE:sha-$SHA$WEB_TAG_SUFFIX\`"
+            echo "- Tag da ref (aplicada quando a imagem foi gerada nesta execução): \`$REFTAG\`"
+            echo "- Disparado por: \`$ACTOR\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,63 @@
+# Credencial da pipeline de HOMOLOGAÇÃO: ServiceAccount com permissões SÓ no namespace
+# avabot-homolog. Ela não tem acesso ao namespace avabot (produção).
+# O kubeconfig gerado por `NAMESPACE=avabot-homolog deploy/k8s/bootstrap/make-kubeconfig.sh` vai para
+# o secret KUBECONFIG do environment `homolog` no GitHub. O kubeconfig de admin do cluster nunca sai
+# da máquina do admin.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: avabot-deployer
+  namespace: avabot-homolog
+  labels:
+    app.kubernetes.io/part-of: avabot
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: avabot-deployer
+  namespace: avabot-homolog
+  labels:
+    app.kubernetes.io/part-of: avabot
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "secrets", "pods", "events"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: avabot-deployer
+  namespace: avabot-homolog
+  labels:
+    app.kubernetes.io/part-of: avabot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: avabot-deployer
+subjects:
+  - kind: ServiceAccount
+    name: avabot-deployer
+    namespace: avabot-homolog
+---
+# Token de longa duração da ServiceAccount. Sem `data`: o próprio cluster preenche o token e o
+# ca.crt depois do apply. Para rotacionar: apagar este Secret, aplicar de novo e gerar outro
+# kubeconfig.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: avabot-deployer-token
+  namespace: avabot-homolog
+  labels:
+    app.kubernetes.io/part-of: avabot
+  annotations:
+    kubernetes.io/service-account.name: avabot-deployer
+type: kubernetes.io/service-account-token

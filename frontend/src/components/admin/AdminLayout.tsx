@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import AdminNavbar from './AdminNavbar'
 import AdminSidebar from './AdminSidebar'
 import AdminFooter from './layout/AdminFooter'
+import EnvironmentBadge from '../EnvironmentBadge'
 
 const SIDEBAR_ID = 'admin-sidebar'
 
@@ -51,37 +52,40 @@ const AdminLayout = () => {
   }, [location.pathname, location.hash])
 
   return (
-    <div className="min-h-dvh bg-white font-ui text-ink antialiased lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
-      <a
-        href="#conteudo"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-ava-700 focus:shadow-lg"
-      >
-        Pular para o conteúdo
-      </a>
+    <>
+      <EnvironmentBadge />
+      <div className="min-h-dvh bg-white font-ui text-ink antialiased lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+        <a
+          href="#conteudo"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-ava-700 focus:shadow-lg"
+        >
+          Pular para o conteúdo
+        </a>
 
-      {sidebarOpen && (
-        <div aria-hidden="true" className="fixed inset-0 z-30 bg-[rgb(15_20_48/0.45)] lg:hidden" onClick={closeSidebar} />
-      )}
+        {sidebarOpen && (
+          <div aria-hidden="true" className="fixed inset-0 z-30 bg-[rgb(15_20_48/0.45)] lg:hidden" onClick={closeSidebar} />
+        )}
 
-      <AdminSidebar id={SIDEBAR_ID} open={sidebarOpen} onNavigate={closeSidebar} />
+        <AdminSidebar id={SIDEBAR_ID} open={sidebarOpen} onNavigate={closeSidebar} />
 
-      <div className="flex min-h-dvh min-w-0 flex-col">
-        <AdminNavbar
-          onToggleSidebar={toggleSidebar}
-          sidebarOpen={sidebarOpen}
-          sidebarId={SIDEBAR_ID}
-          menuButtonRef={menuButtonRef}
-        />
+        <div className="flex min-h-dvh min-w-0 flex-col">
+          <AdminNavbar
+            onToggleSidebar={toggleSidebar}
+            sidebarOpen={sidebarOpen}
+            sidebarId={SIDEBAR_ID}
+            menuButtonRef={menuButtonRef}
+          />
 
-        <main id="conteudo" tabIndex={-1} className="flex-1 px-4 pt-6 pb-12 outline-none sm:px-8 lg:pt-8">
-          <div className="w-full max-w-[1440px]">
-            <Outlet />
-          </div>
-        </main>
+          <main id="conteudo" tabIndex={-1} className="flex-1 px-4 pt-6 pb-12 outline-none sm:px-8 lg:pt-8">
+            <div className="w-full max-w-[1440px]">
+              <Outlet />
+            </div>
+          </main>
 
-        <AdminFooter />
+          <AdminFooter />
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 

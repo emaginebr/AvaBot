@@ -29,8 +29,9 @@ function init(options: AvabotInitOptions) {
     color,
     agentAvatar,
     avatarImage,
-    apiUrl = 'https://avabot.net/api',
-    wsUrl = 'wss://avabot.net/api',
+    // Padrão: a API do ambiente em que o widget foi construído (homologação ou produção).
+    apiUrl = import.meta.env.VITE_API_URL || 'https://avabot.net/api',
+    wsUrl = import.meta.env.VITE_WS_URL || 'wss://avabot.net/api',
   } = options
 
   setApiUrl(apiUrl)

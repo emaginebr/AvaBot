@@ -22,7 +22,8 @@ export default defineConfig({
   },
   define: {
     'process.env.NODE_ENV': JSON.stringify('production'),
-    'import.meta.env.VITE_API_URL': JSON.stringify(''),
-    'import.meta.env.VITE_WS_URL': JSON.stringify(''),
+    // URLs do ambiente do build (Dockerfile/pipeline); vazias fora dele (o widget cai em avabot.net).
+    'import.meta.env.VITE_API_URL': JSON.stringify(process.env.VITE_API_URL ?? ''),
+    'import.meta.env.VITE_WS_URL': JSON.stringify(process.env.VITE_WS_URL ?? ''),
   },
 })
