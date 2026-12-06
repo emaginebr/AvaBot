@@ -12,36 +12,34 @@ namespace AvaBot.Application.Services;
 public class AgentService
 {
     private readonly IAgentRepository<Agent> _repository;
-    private readonly IKnowledgeChunkRepository _chunkRepository;
     private readonly ISecretProtector _secretProtector;
     private readonly IMapper _mapper;
 
     public AgentService(
         IAgentRepository<Agent> repository,
-        IKnowledgeChunkRepository chunkRepository,
         ISecretProtector secretProtector,
         IMapper mapper)
     {
         _repository = repository;
-        _chunkRepository = chunkRepository;
         _secretProtector = secretProtector;
         _mapper = mapper;
     }
 
-    // Painel: tudo filtrado pelo dono do token (feature 016, contracts/ownership.md).
-    public async Task<List<Agent>> GetAllAsync(long ownerUserId)
+    // Painel: tudo filtrado pelos agentes de que o usuario do token e membro (features 016 e 023).
+    public async Task<List<Agent>> GetAllAsync(long userId)
     {
-        return await _repository.GetAllByOwnerAsync(ownerUserId);
+        return await _repository.GetAllByMemberAsync(userId);
     }
 
-    public async Task<Agent?> GetOwnedByIdAsync(long id, long ownerUserId)
+    /// <summary>Agente de que o usuario e membro (feature 023); de outro usuario responde null.</summary>
+    public async Task<Agent?> GetAccessibleByIdAsync(long id, long userId)
     {
-        return await _repository.GetByIdAsync(id, ownerUserId);
+        return await _repository.GetByIdAsync(id, userId);
     }
 
-    public async Task<Agent?> GetOwnedBySlugAsync(string slug, long ownerUserId)
+    public async Task<Agent?> GetAccessibleBySlugAsync(string slug, long userId)
     {
-        return await _repository.GetBySlugAsync(slug, ownerUserId);
+        return await _repository.GetBySlugAsync(slug, userId);
     }
 
     // Publico/interno (chat, widget, webhooks, ChatService): sem dono.
@@ -55,13 +53,13 @@ public class AgentService
         return await _repository.GetByIdAsync(id);
     }
 
-    public async Task<Agent> CreateAsync(AgentInsertInfo info, long ownerUserId)
+    public async Task<Agent> CreateAsync(AgentInsertInfo info, long userId)
     {
         await ValidateTelegramBotTokenAsync(info.TelegramBotToken);
 
         var agent = _mapper.Map<Agent>(info);
         agent.Status = 1;
-        agent.OwnerUserId = ownerUserId;
+        agent.OwnerUserId = userId;
         agent.Slug = await GenerateUniqueSlugAsync(info.Name);
 
         if (!string.IsNullOrEmpty(info.TelegramBotToken))
@@ -72,9 +70,9 @@ public class AgentService
         return await _repository.CreateAsync(agent);
     }
 
-    public async Task<Agent?> UpdateAsync(long id, AgentInsertInfo info, long ownerUserId)
+    public async Task<Agent?> UpdateAsync(long id, AgentInsertInfo info, long userId)
     {
-        var agent = await _repository.GetByIdAsync(id, ownerUserId);
+        var agent = await _repository.GetByIdAsync(id, userId);
         if (agent == null) return null;
 
         await ValidateTelegramBotTokenAsync(info.TelegramBotToken, id);
@@ -98,9 +96,9 @@ public class AgentService
     /// Atualizacao parcial usada pelo MCP (feature 017): so nome, descricao, prompt, modelo, coleta e nome do bot;
     /// campo nulo mantem o valor. Nunca toca credenciais, tokens, Power BI, status ou dono.
     /// </summary>
-    public async Task<Agent> UpdateProfileAsync(long id, AgentProfileUpdateInfo info, long ownerUserId)
+    public async Task<Agent> UpdateProfileAsync(long id, AgentProfileUpdateInfo info, long userId)
     {
-        var agent = await _repository.GetByIdAsync(id, ownerUserId)
+        var agent = await _repository.GetByIdAsync(id, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
 
         if (info.Name != null)
@@ -132,11 +130,16 @@ public class AgentService
         return await _repository.UpdateAsync(agent);
     }
 
-    /// <summary>Ativa ou desativa o agente (idempotente); agente de outro dono responde como inexistente.</summary>
-    public async Task<Agent> SetActiveAsync(long id, bool active, long ownerUserId)
+    /// <summary>
+    /// Suspende (active = false) ou reativa o agente (idempotente). So o dono (feature 023); para
+    /// quem nao e membro responde como inexistente. A suspensao mantem dados e membros.
+    /// </summary>
+    public async Task<Agent> SetActiveAsync(long id, bool active, long userId)
     {
-        var agent = await _repository.GetByIdAsync(id, ownerUserId)
+        var agent = await _repository.GetByIdAsync(id, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
+        if (agent.OwnerUserId != userId)
+            throw new AgentOwnerRequiredException();
 
         var status = active ? 1 : 0;
         if (agent.Status == status)
@@ -146,6 +149,10 @@ public class AgentService
         agent.UpdatedAt = DateTime.UtcNow;
         return await _repository.UpdateAsync(agent);
     }
+
+    public Task<Agent> SuspendAsync(long id, long userId) => SetActiveAsync(id, false, userId);
+
+    public Task<Agent> ReactivateAsync(long id, long userId) => SetActiveAsync(id, true, userId);
 
     // FR: campo em branco preserva a credencial salva; remocao e sempre explicita (D2).
     private void ApplyOpenAIApiKey(Agent agent, AgentInsertInfo info)
@@ -167,9 +174,9 @@ public class AgentService
     }
 
     /// <summary>Resolve a credencial salva do agente em texto claro. Somente para uso interno (diagnostico).</summary>
-    public async Task<string> GetOpenAIApiKeyAsync(long agentId, long ownerUserId)
+    public async Task<string> GetOpenAIApiKeyAsync(long agentId, long userId)
     {
-        var agent = await _repository.GetByIdAsync(agentId, ownerUserId)
+        var agent = await _repository.GetByIdAsync(agentId, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
 
         if (string.IsNullOrEmpty(agent.OpenAIApiKeyEncrypted))
@@ -194,24 +201,6 @@ public class AgentService
         var existing = await _repository.GetByWhatsappTokenAsync(token, excludeId);
         if (existing != null)
             throw new InvalidOperationException("Este WhatsappToken ja esta em uso por outro agente");
-    }
-
-    public async Task<bool> DeleteAsync(long id, long ownerUserId)
-    {
-        var agent = await _repository.GetByIdAsync(id, ownerUserId);
-        if (agent == null) return false;
-        await _chunkRepository.DeleteChunksByAgentIdAsync(id);
-        await _repository.DeleteAsync(id);
-        return true;
-    }
-
-    public async Task<Agent?> ToggleStatusAsync(long id, long ownerUserId)
-    {
-        var agent = await _repository.GetByIdAsync(id, ownerUserId);
-        if (agent == null) return null;
-
-        agent.Status = agent.Status == 1 ? 0 : 1;
-        return await _repository.UpdateAsync(agent);
     }
 
     public async Task<bool> SlugExistsAsync(string slug, long? excludeId = null)

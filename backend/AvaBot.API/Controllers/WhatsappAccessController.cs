@@ -118,7 +118,7 @@ public class WhatsappAccessController : ControllerBase
     // ------------------------------------------------------------------ Apoio
 
     private async Task<Agent> ResolveAgentAsync(string slug) =>
-        await _agentService.GetOwnedBySlugAsync(slug, User.GetUserId())
+        await _agentService.GetAccessibleBySlugAsync(slug, User.GetUserId())
             ?? throw new KeyNotFoundException(AgentNotFoundMessage);
 
     private static async Task ValidateAsync<T>(IValidator<T> validator, T info)

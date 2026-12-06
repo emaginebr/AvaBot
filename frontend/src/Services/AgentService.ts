@@ -78,15 +78,6 @@ export const AgentService = {
     return handleResponse(response, 'update')
   },
 
-  delete: async (id: number): Promise<Result<null>> => {
-    console.log(`[AgentService] delete — DELETE /agents/${id}`)
-    const response = await fetch(`${getApiUrl()}/agents/${id}`, {
-      method: 'DELETE',
-      headers: AuthService.getAuthHeaders(),
-    })
-    return handleResponse(response, 'delete')
-  },
-
   startSession: async (slug: string, data: ChatSessionStartInfo): Promise<Result<ChatSessionInfo>> => {
     console.log(`[AgentService] startSession — POST /sessions/agents/${slug}`, data)
     const response = await fetch(`${getApiUrl()}/sessions/agents/${slug}`, {
@@ -97,13 +88,24 @@ export const AgentService = {
     return handleResponse(response, 'startSession')
   },
 
-  toggleStatus: async (id: number): Promise<Result<AgentInfo>> => {
-    console.log(`[AgentService] toggleStatus — PATCH /agents/${id}/status`)
-    const response = await fetch(`${getApiUrl()}/agents/${id}/status`, {
-      method: 'PATCH',
+  /** Suspende o agente: para de atender em todos os canais e mantém os dados. Só o dono (feature 023). */
+  suspend: async (id: number): Promise<Result<AgentInfo>> => {
+    console.log(`[AgentService] suspend — POST /agents/${id}/suspend`)
+    const response = await fetch(`${getApiUrl()}/agents/${id}/suspend`, {
+      method: 'POST',
       headers: AuthService.getAuthHeaders(),
     })
-    return handleResponse(response, 'toggleStatus')
+    return handleResponse(response, 'suspend')
+  },
+
+  /** Reativa o agente suspenso. Só o dono (feature 023). */
+  reactivate: async (id: number): Promise<Result<AgentInfo>> => {
+    console.log(`[AgentService] reactivate — POST /agents/${id}/reactivate`)
+    const response = await fetch(`${getApiUrl()}/agents/${id}/reactivate`, {
+      method: 'POST',
+      headers: AuthService.getAuthHeaders(),
+    })
+    return handleResponse(response, 'reactivate')
   },
 
   // history: perguntas e respostas anteriores do teste, em ordem, para o agente manter o contexto.

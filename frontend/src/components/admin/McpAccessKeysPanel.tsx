@@ -162,7 +162,7 @@ const McpAccessKeysPanel = () => {
   return (
     <div className="flex flex-col gap-[18px]">
       <Alert tone="info" icon="shield">
-        O assistente nunca exclui agentes nem lê ou grava credenciais; isso continua sendo feito só aqui no painel. Passo a
+        O assistente nunca lê nem grava credenciais; isso continua sendo feito só aqui no painel. Agentes não são excluídos: só o dono pode suspendê-los. Passo a
         passo em{' '}
         <a
           href="https://github.com/emaginebr/AvaBot/blob/main/docs/MCP_SETUP.md"

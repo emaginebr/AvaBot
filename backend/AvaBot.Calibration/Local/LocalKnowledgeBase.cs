@@ -93,7 +93,6 @@ public class LocalKnowledgeBase : IKnowledgeChunkRepository
     // Ingestao nao existe na calibracao: a pasta e a fonte.
     public Task IndexChunksAsync(long agentId, long knowledgeFileId, List<ChunkData> chunks) => throw LocalAgentRepository.ReadOnly();
     public Task DeleteChunksByFileIdAsync(long knowledgeFileId) => throw LocalAgentRepository.ReadOnly();
-    public Task DeleteChunksByAgentIdAsync(long agentId) => throw LocalAgentRepository.ReadOnly();
     public Task<List<long>> GetFileIdsMissingChunksAsync() => Task.FromResult(new List<long>());
 
     private sealed record Chunk(string File, string Text, Dictionary<string, int> Terms, int Length);

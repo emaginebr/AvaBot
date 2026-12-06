@@ -40,9 +40,9 @@ public class WhatsappService
         _webhookBaseUrl = configuration["WppConnect:WebhookBaseUrl"] ?? "http://localhost:5000";
     }
 
-    public async Task<WhatsappStatusInfo> StartSessionAsync(string slug, long ownerUserId)
+    public async Task<WhatsappStatusInfo> StartSessionAsync(string slug, long userId)
     {
-        var agent = await _agentService.GetOwnedBySlugAsync(slug, ownerUserId)
+        var agent = await _agentService.GetAccessibleBySlugAsync(slug, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
 
         var sessionName = slug;
@@ -143,9 +143,9 @@ public class WhatsappService
         }
     }
 
-    public async Task<WhatsappQrCodeInfo> GetQrCodeAsync(string slug, long ownerUserId)
+    public async Task<WhatsappQrCodeInfo> GetQrCodeAsync(string slug, long userId)
     {
-        var agent = await ResolveAgentAsync(slug, ownerUserId);
+        var agent = await ResolveAgentAsync(slug, userId);
         var qrCode = await _wppConnect.GetQrCodeAsync(slug);
 
         return new WhatsappQrCodeInfo
@@ -155,17 +155,17 @@ public class WhatsappService
         };
     }
 
-    public async Task<WhatsappStatusInfo> GetStatusAsync(string slug, long ownerUserId)
+    public async Task<WhatsappStatusInfo> GetStatusAsync(string slug, long userId)
     {
-        var agent = await ResolveAgentAsync(slug, ownerUserId);
+        var agent = await ResolveAgentAsync(slug, userId);
         var state = await _wppConnect.GetSessionStateAsync(slug);
 
         return ToStatusInfo(agent.Slug, state);
     }
 
-    public async Task<WhatsappStatusInfo> DisconnectAsync(string slug, long ownerUserId)
+    public async Task<WhatsappStatusInfo> DisconnectAsync(string slug, long userId)
     {
-        var agent = await ResolveAgentAsync(slug, ownerUserId);
+        var agent = await ResolveAgentAsync(slug, userId);
 
         // logout-session invalida de fato a sessao do WhatsApp (equivalente a "sair" pelo
         // celular). close-session sozinho so fecha o browser/puppeteer e mantem os dados
@@ -369,9 +369,9 @@ public class WhatsappService
         }
     }
 
-    private async Task<Agent> ResolveAgentAsync(string slug, long ownerUserId)
+    private async Task<Agent> ResolveAgentAsync(string slug, long userId)
     {
-        var agent = await _agentService.GetOwnedBySlugAsync(slug, ownerUserId)
+        var agent = await _agentService.GetAccessibleBySlugAsync(slug, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
 
         if (string.IsNullOrEmpty(agent.WhatsappToken))

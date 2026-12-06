@@ -8,7 +8,6 @@ public interface IKnowledgeChunkRepository
     /// <summary>Insere os trechos do arquivo de uma vez. Nao apaga os anteriores: quem chama apaga antes.</summary>
     Task IndexChunksAsync(long agentId, long knowledgeFileId, List<ChunkData> chunks);
     Task DeleteChunksByFileIdAsync(long knowledgeFileId);
-    Task DeleteChunksByAgentIdAsync(long agentId);
     /// <summary>
     /// Trechos do agente mais relevantes para a pergunta (no maximo <paramref name="topK"/>). Pergunta sem
     /// termos uteis devolve lista vazia; falha do banco lanca, nunca vira lista vazia.

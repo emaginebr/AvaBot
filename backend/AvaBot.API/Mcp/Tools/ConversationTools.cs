@@ -70,7 +70,7 @@ public sealed class ConversationTools
         McpToolResults.RunAsync(_logger, "listar_consultas_bi", async () =>
         {
             var parsed = PowerBIQueryStatusParser.ParseOrThrow(status);
-            var agent = await _agentService.GetOwnedByIdAsync(agentId, caller.UserId)
+            var agent = await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId)
                 ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
             return await _powerBIService.GetQueryLogsAsync(agent.Slug, caller.UserId, page, pageSize, parsed);
         });
@@ -92,7 +92,7 @@ public sealed class ConversationTools
 
             ValidateHistory(history);
 
-            var agent = await _agentService.GetOwnedByIdAsync(agentId, caller.UserId)
+            var agent = await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId)
                 ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
 
             return await _chatService.TestMessageAsync(agentId, agent.ChatModel, agent.SystemPrompt, question, history);

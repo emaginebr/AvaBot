@@ -18,6 +18,8 @@ import TelegramBotPage from './pages/admin/TelegramBotPage'
 import WhatsappPage from './pages/admin/WhatsappPage'
 import PowerBIPage from './pages/admin/PowerBIPage'
 import AccountPage from './pages/admin/AccountPage'
+import AgentMembersPage from './pages/admin/AgentMembersPage'
+import InvitePage from './pages/InvitePage'
 import ChatPage from './pages/chat/ChatPage'
 import AbipescaPage from './pages/AbipescaPage'
 import NotFoundPage from './components/common/NotFoundPage'
@@ -31,6 +33,7 @@ const App = () => {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/convite/:token" element={<InvitePage />} />
       <Route path="/chat/:slug" element={<ChatPage />} />
       <Route path="/abipesca" element={<AbipescaPage />} />
 
@@ -43,6 +46,7 @@ const App = () => {
           <Route path="/admin/agents/new" element={<AgentFormPage />} />
           <Route path="/admin/agents/:id/edit" element={<AgentFormPage />} />
           <Route path="/admin/settings" element={<AgentSettingsPage />} />
+          <Route path="/admin/members" element={<AgentMembersPage />} />
           <Route path="/admin/telegram" element={<TelegramBotPage />} />
           <Route path="/admin/whatsapp" element={<WhatsappPage />} />
           <Route path="/admin/powerbi" element={<PowerBIPage />} />

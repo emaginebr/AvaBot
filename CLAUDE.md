@@ -29,6 +29,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Uma tabela nova (`avabot_knowledge_chunks`, com `tsvector` gerado + GIN) substitui o índice do Elasticsearch, que sai do projeto. Uma migração (`AddKnowledgeChunks`). (021-postgres-knowledge-search)
 - C# / .NET 9.0 (backend); YAML (GitHub Actions, compose); Markdown (docs) + nenhuma nova; Docker Buildx (`docker/build-push-action@v6`) na pipeline (022-backend-folder-layout)
 - PostgreSQL — não afetado (sem migração) (022-backend-folder-layout)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `ISecretProtector` (já existe). **Nenhuma dependência nova.** (023-agent-members-invites)
+- PostgreSQL. Duas tabelas novas (`avabot_agent_members`, `avabot_agent_invites`), com carga inicial dos membros a partir de `owner_user_id`. Migração `AddAgentMembersAndInvites`. (023-agent-members-invites)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -92,9 +94,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 023-agent-members-invites: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `ISecretProtector` (já existe). **Nenhuma dependência nova.**
 - 022-backend-folder-layout: Added C# / .NET 9.0 (backend); YAML (GitHub Actions, compose); Markdown (docs) + nenhuma nova; Docker Buildx (`docker/build-push-action@v6`) na pipeline
 - 021-postgres-knowledge-search: Added C# / .NET 9.0 + ASP.NET Core 9, EF Core 9 + Npgsql (já na Infra). **Remove** `Elastic.Clients.Elasticsearch` 8.17. **Nenhuma dependência nova.**
-- 018-whatsapp-allowed-numbers: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation (já na API), AutoMapper, `IMemoryCache` (já registrado), `HttpClient` do `WppConnectService` existente, `ModelContextProtocol.AspNetCore` 2.2.0 (já na API, feature 017); frontend com React Router 7, Zustand 5, Tailwind 4 e sonner 2. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

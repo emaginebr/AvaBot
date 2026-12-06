@@ -12,6 +12,8 @@ public class AvaBotContext : DbContext
 
     public AvaBotContext(DbContextOptions<AvaBotContext> options) : base(options) { }
 
+    public DbSet<AgentMember> AgentMembers { get; set; }
+    public DbSet<AgentInvite> AgentInvites { get; set; }
     public DbSet<Agent> Agents { get; set; }
     public DbSet<KnowledgeFile> KnowledgeFiles { get; set; }
     public DbSet<KnowledgeChunk> KnowledgeChunks { get; set; }
@@ -213,6 +215,74 @@ public class AvaBotContext : DbContext
                 .WithMany(u => u.Agents)
                 .HasForeignKey(e => e.OwnerUserId)
                 .HasConstraintName("avabot_fk_users_agents")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentMember (feature 023): usuarios com acesso total ao agente.
+        modelBuilder.Entity<AgentMember>(entity =>
+        {
+            entity.ToTable("avabot_agent_members");
+            entity.HasKey(e => new { e.AgentId, e.UserId }).HasName("avabot_agent_members_pkey");
+            entity.Property(e => e.AgentId).HasColumnName("agent_id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.InvitedByUserId).HasColumnName("invited_by_user_id");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => e.UserId).HasDatabaseName("ix_avabot_agent_members_user_id");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany(a => a.Members)
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("avabot_fk_agents_agent_members")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .HasConstraintName("avabot_fk_users_agent_members")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.InvitedBy)
+                .WithMany()
+                .HasForeignKey(e => e.InvitedByUserId)
+                .HasConstraintName("avabot_fk_inviters_agent_members")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentInvite (feature 023): convite por link para virar membro.
+        modelBuilder.Entity<AgentInvite>(entity =>
+        {
+            entity.ToTable("avabot_agent_invites");
+            entity.HasKey(e => e.AgentInviteId).HasName("avabot_agent_invites_pkey");
+            entity.Property(e => e.AgentInviteId).HasColumnName("agent_invite_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.Email).HasColumnName("email").HasMaxLength(260).IsRequired();
+            entity.Property(e => e.InvitedByUserId).HasColumnName("invited_by_user_id").IsRequired();
+            entity.Property(e => e.TokenHash).HasColumnName("token_hash").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.TokenEncrypted).HasColumnName("token_encrypted").HasMaxLength(512);
+            entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue(AgentInviteStatus.Pending).IsRequired();
+            entity.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.AcceptedByUserId).HasColumnName("accepted_by_user_id");
+            entity.Property(e => e.AcceptedAt).HasColumnName("accepted_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => e.TokenHash).IsUnique().HasDatabaseName("avabot_agent_invites_token_hash_key");
+            entity.HasIndex(e => new { e.AgentId, e.Email })
+                .IsUnique()
+                .HasDatabaseName("ix_avabot_agent_invites_pending_email")
+                .HasFilter("status = 1");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany()
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("avabot_fk_agents_agent_invites")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.InvitedBy)
+                .WithMany()
+                .HasForeignKey(e => e.InvitedByUserId)
+                .HasConstraintName("avabot_fk_inviters_agent_invites")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.AcceptedBy)
+                .WithMany()
+                .HasForeignKey(e => e.AcceptedByUserId)
+                .HasConstraintName("avabot_fk_accepters_agent_invites")
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 

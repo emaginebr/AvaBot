@@ -8,7 +8,7 @@ namespace AvaBot.API.Mcp;
 
 /// <summary>
 /// Identidade do chamador de uma ferramenta: o dono da chave e a chave usada (research R4).
-/// O ownerUserId e passado explicitamente aos services, como o painel faz.
+/// O userId e passado explicitamente aos services, como o painel faz.
 /// </summary>
 public sealed record McpCaller(long UserId, long KeyId, string KeyName)
 {

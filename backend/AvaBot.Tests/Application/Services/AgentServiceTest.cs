@@ -23,7 +23,7 @@ public class AgentServiceTest
         var expr = new MapperConfigurationExpression();
         expr.AddProfile<AgentProfile>();
         _mapper = new MapperConfiguration(expr, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper();
-        _sut = new AgentService(_repositoryMock.Object, new Mock<IKnowledgeChunkRepository>().Object, new Mock<ISecretProtector>().Object, _mapper);
+        _sut = new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class AgentServiceTest
             new() { AgentId = 1, Name = "Agent 1", Slug = "agent-1" },
             new() { AgentId = 2, Name = "Agent 2", Slug = "agent-2" }
         };
-        _repositoryMock.Setup(r => r.GetAllByOwnerAsync(OwnerId)).ReturnsAsync(agents);
+        _repositoryMock.Setup(r => r.GetAllByMemberAsync(OwnerId)).ReturnsAsync(agents);
 
         // Act
         var result = await _sut.GetAllAsync(OwnerId);
@@ -184,50 +184,6 @@ public class AgentServiceTest
         _repositoryMock.Verify(r => r.SlugExistsAsync(It.IsAny<string>(), It.IsAny<long?>()), Times.Never);
     }
 
-    [Fact]
-    public async Task DeleteAsync_ShouldReturnFalse_WhenAgentNotFound()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(999, OwnerId)).ReturnsAsync((Agent?)null);
-        Assert.False(await _sut.DeleteAsync(999, OwnerId));
-    }
-
-    [Fact]
-    public async Task DeleteAsync_ShouldReturnTrue_WhenAgentExists()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(new Agent { AgentId = 1 });
-        Assert.True(await _sut.DeleteAsync(1, OwnerId));
-        _repositoryMock.Verify(r => r.DeleteAsync(1), Times.Once);
-    }
-
-    [Fact]
-    public async Task ToggleStatusAsync_ShouldReturnNull_WhenAgentNotFound()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(999, OwnerId)).ReturnsAsync((Agent?)null);
-        Assert.Null(await _sut.ToggleStatusAsync(999, OwnerId));
-    }
-
-    [Fact]
-    public async Task ToggleStatusAsync_ShouldToggleFromActiveToInactive()
-    {
-        var agent = new Agent { AgentId = 1, Status = 1 };
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(agent);
-        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
-
-        var result = await _sut.ToggleStatusAsync(1, OwnerId);
-        Assert.Equal(0, result!.Status);
-    }
-
-    [Fact]
-    public async Task ToggleStatusAsync_ShouldToggleFromInactiveToActive()
-    {
-        var agent = new Agent { AgentId = 1, Status = 0 };
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(agent);
-        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
-
-        var result = await _sut.ToggleStatusAsync(1, OwnerId);
-        Assert.Equal(1, result!.Status);
-    }
-
     // --- Isolamento por dono (feature 016) ---
 
     [Fact]
@@ -243,23 +199,6 @@ public class AgentServiceTest
     }
 
     [Fact]
-    public async Task DeleteAsync_ShouldReturnFalse_WhenAgentBelongsToAnotherOwner()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync((Agent?)null);
-
-        Assert.False(await _sut.DeleteAsync(1, OwnerId));
-        _repositoryMock.Verify(r => r.DeleteAsync(It.IsAny<long>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task ToggleStatusAsync_ShouldReturnNull_WhenAgentBelongsToAnotherOwner()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync((Agent?)null);
-
-        Assert.Null(await _sut.ToggleStatusAsync(1, OwnerId));
-    }
-
-    [Fact]
     public async Task GetOpenAIApiKeyAsync_ShouldThrowNotFound_WhenAgentBelongsToAnotherOwner()
     {
         _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync((Agent?)null);
@@ -269,13 +208,13 @@ public class AgentServiceTest
     }
 
     [Fact]
-    public async Task GetOwnedBySlugAsync_ShouldUseTheOwnerFilter()
+    public async Task GetAccessibleBySlugAsync_ShouldUseTheOwnerFilter()
     {
         _repositoryMock.Setup(r => r.GetBySlugAsync("meu", OwnerId)).ReturnsAsync(new Agent { AgentId = 1, Slug = "meu", OwnerUserId = OwnerId });
         _repositoryMock.Setup(r => r.GetBySlugAsync("alheio", OwnerId)).ReturnsAsync((Agent?)null);
 
-        Assert.NotNull(await _sut.GetOwnedBySlugAsync("meu", OwnerId));
-        Assert.Null(await _sut.GetOwnedBySlugAsync("alheio", OwnerId));
+        Assert.NotNull(await _sut.GetAccessibleBySlugAsync("meu", OwnerId));
+        Assert.Null(await _sut.GetAccessibleBySlugAsync("alheio", OwnerId));
     }
 
     // --- Slugify static method tests ---
@@ -415,5 +354,49 @@ public class AgentServiceTest
         _repositoryMock.Setup(r => r.GetByIdAsync(12, 99)).ReturnsAsync((Agent?)null);
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.SetActiveAsync(12, false, 99));
+    }
+
+    // ---------- Suspensao so pelo dono (feature 023) ----------
+
+    [Fact]
+    public async Task SuspendAndReactivate_ShouldChangeStatus_WhenCallerIsOwner()
+    {
+        var agent = ExistingAgentWithSecrets();
+        _repositoryMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        Assert.Equal(0, (await _sut.SuspendAsync(12, OwnerId)).Status);
+        Assert.Equal(1, (await _sut.ReactivateAsync(12, OwnerId)).Status);
+    }
+
+    [Fact]
+    public async Task Suspend_ShouldRefuse_WhenCallerIsMemberButNotOwner()
+    {
+        const long memberId = 55;
+        var agent = ExistingAgentWithSecrets();
+        _repositoryMock.Setup(r => r.GetByIdAsync(12, memberId)).ReturnsAsync(agent);
+
+        var ex = await Assert.ThrowsAsync<AgentOwnerRequiredException>(() => _sut.SuspendAsync(12, memberId));
+        Assert.Equal(AgentOwnerRequiredException.SuspendMessage, ex.Message);
+        Assert.Equal(1, agent.Status);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_ShouldMakeCallerTheOwner()
+    {
+        _repositoryMock.Setup(r => r.SlugExistsAsync(It.IsAny<string>(), It.IsAny<long?>())).ReturnsAsync(false);
+        _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo", SystemPrompt = "P" }, OwnerId);
+
+        Assert.Equal(OwnerId, agent.OwnerUserId);
+    }
+
+    [Fact]
+    public void AgentService_ShouldNotExposeAnyDeleteOperation()
+    {
+        var names = typeof(AgentService).GetMethods().Select(m => m.Name);
+        Assert.DoesNotContain(names, n => n.StartsWith("Delete", StringComparison.Ordinal));
     }
 }

@@ -42,7 +42,7 @@ public class ConversationToolsTest
         var configRepoMock = new Mock<IAgentPowerBIConfigRepository<AgentPowerBIConfig>>();
         var datasetRepoMock = new Mock<IPowerBIDatasetRepository<PowerBIDataset>>();
 
-        var agentService = new AgentService(_agentRepoMock.Object, chunkRepositoryMock.Object, protectorMock.Object, mapper);
+        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper);
         var sessionQuery = new SessionQueryService(_agentRepoMock.Object, _sessionRepoMock.Object, _messageRepoMock.Object, _telegramRepoMock.Object, mapper);
         var powerBIService = new PowerBIService(_agentRepoMock.Object, configRepoMock.Object, datasetRepoMock.Object, _queryLogRepoMock.Object,
             clientMock.Object, protectorMock.Object, new PowerBISchemaBuilder(clientMock.Object), NullLogger<PowerBIService>.Instance);

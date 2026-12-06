@@ -23,7 +23,7 @@ interface AgentStoreState {
   clearError: () => void
 }
 
-export const useAgentStore = create<AgentStoreState>((set) => ({
+export const useAgentStore = create<AgentStoreState>((set, get) => ({
   agents: [],
   selectedAgent: loadSelectedAgent(),
   loading: false,
@@ -36,7 +36,16 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       const result = await AgentService.getAll()
       if (result.sucesso) {
         console.log(`[useAgentStore] loadAgents — ${result.dados.length} agentes carregados`)
-        set({ agents: result.dados, loading: false })
+        // A seleção salva pode estar velha (papel, situação) ou sem acesso (removido do agente).
+        const saved = get().selectedAgent
+        const fresh = saved ? result.dados.find((a) => a.agentId === saved.agentId) ?? null : null
+        if (saved && JSON.stringify(fresh) !== JSON.stringify(saved)) {
+          if (fresh) localStorage.setItem(SELECTED_AGENT_KEY, JSON.stringify(fresh))
+          else localStorage.removeItem(SELECTED_AGENT_KEY)
+          set({ agents: result.dados, selectedAgent: fresh, loading: false })
+        } else {
+          set({ agents: result.dados, loading: false })
+        }
       } else {
         console.error('[useAgentStore] loadAgents — erro:', result.mensagem)
         set({ error: result.mensagem, loading: false })

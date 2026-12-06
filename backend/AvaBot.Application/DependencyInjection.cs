@@ -24,6 +24,8 @@ public static class DependencyInjection
 
         // Repositories
         services.AddScoped<IAgentRepository<Agent>, AgentRepository>();
+        services.AddScoped<IAgentMemberRepository<AgentMember>, AgentMemberRepository>();
+        services.AddScoped<IAgentInviteRepository<AgentInvite>, AgentInviteRepository>();
         services.AddScoped<IKnowledgeFileRepository<KnowledgeFile>, KnowledgeFileRepository>();
         services.AddScoped<IChatSessionRepository<ChatSession>, ChatSessionRepository>();
         services.AddScoped<IChatMessageRepository<ChatMessage>, ChatMessageRepository>();
@@ -45,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<SessionQueryService>();
         services.AddScoped<KnowledgeFileService>();
         services.AddScoped<AgentService>();
+        services.AddScoped<AgentMemberService>();
+        services.AddScoped<AgentInviteService>();
         services.AddScoped<IngestionService>();
         services.AddScoped<SearchService>();
         services.AddScoped<ChatService>();

@@ -1,8 +1,4 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
 import { useAgentStore } from '../../stores/useAgentStore'
-import { AgentService } from '../../Services/AgentService'
 import AdminIcon from '../../components/admin/AdminIcon'
 import type { AdminIconName } from '../../components/admin/AdminIcon'
 import Button, { ButtonLink } from '../../components/admin/ui/Button'
@@ -12,8 +8,8 @@ import KeyValueList from '../../components/admin/ui/KeyValueList'
 import PageHeader from '../../components/admin/ui/PageHeader'
 import { NoAgentState } from '../../components/admin/ui/States'
 import StatusBadge from '../../components/admin/ui/StatusBadge'
-import Switch from '../../components/admin/ui/Switch'
 import { useConfirm } from '../../components/admin/ui/useConfirm'
+import { useAgentSuspension } from '../../hooks/useAgentSuspension'
 
 const ActionItem = ({ icon, title, description, to }: { icon: AdminIconName; title: string; description: string; to: string }) => (
   <li className="flex items-center gap-3.5 border-t border-gray-100 py-3.5 first:border-t-0 first:pt-0 last:pb-0">
@@ -31,10 +27,9 @@ const ActionItem = ({ icon, title, description, to }: { icon: AdminIconName; tit
 )
 
 const AgentSettingsPage = () => {
-  const { selectedAgent, selectAgent, loadAgents } = useAgentStore()
-  const [deleting, setDeleting] = useState(false)
-  const navigate = useNavigate()
+  const selectedAgent = useAgentStore((state) => state.selectedAgent)
   const [confirm, confirmDialog] = useConfirm()
+  const { toggle: toggleSuspension, busyId } = useAgentSuspension(confirm)
 
   if (!selectedAgent) {
     return (
@@ -43,58 +38,6 @@ const AgentSettingsPage = () => {
         <NoAgentState purpose="acessar as configurações" />
       </div>
     )
-  }
-
-  const handleDelete = async () => {
-    setDeleting(true)
-    try {
-      const result = await AgentService.delete(selectedAgent.agentId)
-      if (result.sucesso) {
-        toast.success('Agente excluído com sucesso')
-        selectAgent(null)
-        await loadAgents()
-        navigate('/admin/agents')
-      } else {
-        toast.error(result.mensagem || 'Erro ao excluir agente')
-        console.error('[AgentSettingsPage] handleDelete — erro:', result.mensagem, result.erros)
-      }
-    } catch (err) {
-      console.error('[AgentSettingsPage] handleDelete — exceção:', err)
-      toast.error('Erro de rede ao excluir agente')
-    } finally {
-      setDeleting(false)
-    }
-  }
-
-  const askDelete = async () => {
-    const ok = await confirm({
-      title: 'Remover agente?',
-      message: (
-        <>
-          Tem certeza que deseja remover o agente <strong>{selectedAgent.name}</strong>? Esta ação não pode ser desfeita.
-        </>
-      ),
-      confirmLabel: 'Sim, remover',
-    })
-    if (ok) await handleDelete()
-  }
-
-  const handleToggleStatus = async () => {
-    try {
-      const result = await AgentService.toggleStatus(selectedAgent.agentId)
-      if (!result.sucesso) {
-        toast.error(result.mensagem || 'Erro ao alterar status do agente')
-        console.error('[AgentSettingsPage] handleToggleStatus — erro:', result.mensagem, result.erros)
-        return
-      }
-      toast.success('Status do agente alterado com sucesso')
-      await loadAgents()
-      const updated = useAgentStore.getState().agents.find((a) => a.agentId === selectedAgent.agentId)
-      if (updated) selectAgent(updated)
-    } catch (err) {
-      console.error('[AgentSettingsPage] handleToggleStatus — exceção:', err)
-      toast.error('Erro de rede ao alterar status do agente')
-    }
   }
 
   const active = selectedAgent.status === 1
@@ -128,34 +71,25 @@ const AgentSettingsPage = () => {
             title={selectedAgent.name}
             subtitle={selectedAgent.description || 'Sem descrição'}
             actions={
-              active ? <StatusBadge tone="ok" label="Ativo" /> : <StatusBadge tone="idle" icon="power" label="Inativo" />
+              active ? <StatusBadge tone="ok" label="Ativo" /> : <StatusBadge tone="idle" icon="power" label="Suspenso" />
             }
           />
           <KeyValueList
             items={[
               { label: 'Slug', value: <CodeChip>{selectedAgent.slug}</CodeChip> },
               { label: 'Coleta', value: collected },
+              { label: 'Dono', value: selectedAgent.isOwner ? 'Você' : selectedAgent.ownerName || 'Outro membro' },
               { label: 'Criado em', value: new Date(selectedAgent.createdAt).toLocaleString('pt-BR'), numeric: true },
             ]}
           />
-          <CardSection className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h3 id="config-ativo-rotulo" className="m-0 text-sm font-semibold text-ink">
-                Agente ativo
-              </h3>
-              <p id="config-ativo-descricao" className="m-0 mt-[3px] text-[13px] text-ink-2">
-                {active
-                  ? 'Desligue para que o agente não fique disponível para novos atendimentos.'
-                  : 'Ligue para que o agente fique disponível para atendimentos.'}
+          {!active && (
+            <CardSection>
+              <p className="m-0 text-[13px] text-ink-2">
+                Agente suspenso: não atende no site, no widget, no Telegram nem no WhatsApp. Os dados continuam guardados
+                {selectedAgent.isOwner ? ' e você pode reativá-lo abaixo.' : '; só o dono pode reativá-lo.'}
               </p>
-            </div>
-            <Switch
-              checked={active}
-              onChange={handleToggleStatus}
-              labelledBy="config-ativo-rotulo"
-              describedBy="config-ativo-descricao"
-            />
-          </CardSection>
+            </CardSection>
+          )}
         </Card>
 
         <Card aria-labelledby="config-acoes-titulo">
@@ -168,6 +102,12 @@ const AgentSettingsPage = () => {
               to={editPath}
             />
             <ActionItem
+              icon="user"
+              title="Membros"
+              description="Quem tem acesso a este agente e convites por link."
+              to="/admin/members"
+            />
+            <ActionItem
               icon="flask"
               title="Teste do agente"
               description="Envie uma pergunta e veja a resposta e as fontes."
@@ -177,21 +117,32 @@ const AgentSettingsPage = () => {
         </Card>
       </div>
 
-      <Card tone="danger" aria-labelledby="config-perigo-titulo">
-        <CardHeader
-          titleId="config-perigo-titulo"
-          flush
-          icon="trash"
-          iconTone="danger"
-          title="Excluir agente"
-          subtitle="Remove permanentemente este agente e todos os seus dados. Esta ação não pode ser desfeita."
-          actions={
-            <Button variant="danger" icon="trash" onClick={askDelete} loading={deleting}>
-              {deleting ? 'Removendo...' : 'Excluir agente'}
-            </Button>
-          }
-        />
-      </Card>
+      {selectedAgent.isOwner && (
+        <Card tone={active ? 'danger' : 'default'} aria-labelledby="config-suspensao-titulo">
+          <CardHeader
+            titleId="config-suspensao-titulo"
+            flush
+            icon="power"
+            iconTone={active ? 'danger' : 'ava'}
+            title={active ? 'Suspender agente' : 'Reativar agente'}
+            subtitle={
+              active
+                ? 'O agente para de atender em todos os canais, mas mantém documentos, conversas, configurações e membros. Agentes não são excluídos.'
+                : 'O agente volta a atender em todos os canais, com os mesmos dados de antes.'
+            }
+            actions={
+              <Button
+                variant={active ? 'danger' : 'primary'}
+                icon="power"
+                onClick={() => toggleSuspension(selectedAgent)}
+                loading={busyId === selectedAgent.agentId}
+              >
+                {active ? 'Suspender' : 'Reativar'}
+              </Button>
+            }
+          />
+        </Card>
+      )}
       {confirmDialog}
     </div>
   )

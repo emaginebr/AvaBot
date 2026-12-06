@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuthStore } from '../../stores/useAuthStore'
 import AuthLayout from '../../components/auth/AuthLayout'
@@ -11,6 +11,7 @@ import PasswordInput from '../../components/auth/PasswordInput'
 import AuthSubmitButton from '../../components/auth/AuthSubmitButton'
 import { AuthCardFooter, AuthTextLink } from '../../components/auth/AuthCardFooter'
 import { MailIcon, UserIcon } from '../../components/auth/AuthIcons'
+import { redirectQuery, safeRedirect } from '../../utils/safeRedirect'
 
 const MIN_PASSWORD = 8
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -38,8 +39,12 @@ interface FieldErrors {
 }
 
 const RegisterPage = () => {
+  const [searchParams] = useSearchParams()
+  // Vindo de um convite (feature 023): volta a ele e já traz o email convidado.
+  const redirect = searchParams.get('redirect')
+  const target = safeRedirect(redirect)
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => searchParams.get('email') ?? '')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -60,7 +65,7 @@ const RegisterPage = () => {
 
   // Edge case da spec: criar conta já autenticado leva direto ao painel.
   if (isAuthenticated) {
-    return <Navigate to="/admin" replace />
+    return <Navigate to={target} replace />
   }
 
   const showApiError = (message: string) => {
@@ -90,7 +95,7 @@ const RegisterPage = () => {
       const result = await register({ name: name.trim(), email: email.trim(), password })
       if (result.sucesso) {
         toast.success('Conta criada com sucesso')
-        navigate('/admin', { replace: true })
+        navigate(target, { replace: true })
       } else {
         showApiError(result.mensagem || 'Não foi possível criar a conta.')
       }
@@ -213,7 +218,7 @@ const RegisterPage = () => {
 
       <AuthCardFooter>
         <p className="m-0">
-          Já tem conta? <AuthTextLink to="/login">Entrar</AuthTextLink>
+          Já tem conta? <AuthTextLink to={`/login${redirectQuery(redirect)}`}>Entrar</AuthTextLink>
         </p>
       </AuthCardFooter>
     </AuthLayout>

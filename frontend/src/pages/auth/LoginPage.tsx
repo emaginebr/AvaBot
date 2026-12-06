@@ -11,6 +11,7 @@ import PasswordInput from '../../components/auth/PasswordInput'
 import AuthSubmitButton from '../../components/auth/AuthSubmitButton'
 import { AuthCardFooter, AuthTextLink } from '../../components/auth/AuthCardFooter'
 import { MailIcon } from '../../components/auth/AuthIcons'
+import { redirectQuery, safeRedirect } from '../../utils/safeRedirect'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -43,9 +44,12 @@ const LoginPage = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const expired = searchParams.get('expired') === '1'
+  // Volta ao convite depois de entrar (feature 023); só caminhos internos.
+  const redirect = searchParams.get('redirect')
+  const target = safeRedirect(redirect)
 
   if (isAuthenticated) {
-    return <Navigate to="/admin" replace />
+    return <Navigate to={target} replace />
   }
 
   const showApiError = (message: string) => {
@@ -74,7 +78,7 @@ const LoginPage = () => {
       const result = await login({ email: email.trim(), password })
       if (result.sucesso) {
         toast.success('Login realizado com sucesso')
-        navigate('/admin', { replace: true })
+        navigate(target, { replace: true })
       } else {
         // A API nunca diz se foi o e-mail ou a senha (FR-006); o aviso de bloqueio vem na mesma mensagem.
         showApiError(result.mensagem || 'Credenciais inválidas.')
@@ -154,7 +158,7 @@ const LoginPage = () => {
 
       <AuthCardFooter>
         <p className="m-0">
-          Não tem conta? <AuthTextLink to="/register">Criar conta</AuthTextLink>
+          Não tem conta? <AuthTextLink to={`/register${redirectQuery(redirect)}`}>Criar conta</AuthTextLink>
         </p>
         {/* FR-017: sem recuperação automática nesta versão */}
         <p className="m-0 text-[13px] text-[#5d6683]">Esqueceu a senha? Fale com o suporte.</p>

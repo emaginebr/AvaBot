@@ -52,9 +52,9 @@ public class PowerBIService
     }
 
     // Filtrado pelo dono: agente de outro usuario responde como inexistente (FR-011).
-    private async Task<Agent> GetAgentBySlugOrThrowAsync(string slug, long ownerUserId)
+    private async Task<Agent> GetAgentBySlugOrThrowAsync(string slug, long userId)
     {
-        var agent = await _agentRepository.GetBySlugAsync(slug, ownerUserId);
+        var agent = await _agentRepository.GetBySlugAsync(slug, userId);
         if (agent == null)
             throw new KeyNotFoundException("Agente nao encontrado");
 
@@ -82,9 +82,9 @@ public class PowerBIService
 
     // ---------- Credenciais e flag ----------
 
-    public async Task<PowerBIConfigInfo> GetConfigAsync(string slug, long ownerUserId)
+    public async Task<PowerBIConfigInfo> GetConfigAsync(string slug, long userId)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var config = await _configRepository.GetByAgentIdAsync(agent.AgentId);
 
         if (config == null)
@@ -101,9 +101,9 @@ public class PowerBIService
         return MapConfigInfo(agent, config);
     }
 
-    public async Task<PowerBIConfigInfo> SaveConfigAsync(string slug, long ownerUserId, PowerBIConfigUpdateInfo info)
+    public async Task<PowerBIConfigInfo> SaveConfigAsync(string slug, long userId, PowerBIConfigUpdateInfo info)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var existing = await _configRepository.GetByAgentIdAsync(agent.AgentId);
 
         var plainSecret = info.ClientSecret?.Trim();
@@ -158,9 +158,9 @@ public class PowerBIService
         return MapConfigInfo(agent, config);
     }
 
-    public async Task<PowerBIConnectionTestInfo> TestConnectionAsync(string slug, long ownerUserId)
+    public async Task<PowerBIConnectionTestInfo> TestConnectionAsync(string slug, long userId)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var config = await RequireConfigAsync(agent);
         var credentials = GetCredentials(config);
 
@@ -231,9 +231,9 @@ public class PowerBIService
         return new PowerBIConnectionTestInfo { Success = success, Steps = steps };
     }
 
-    public async Task<PowerBIConfigInfo> SetEnabledAsync(string slug, long ownerUserId, bool enabled)
+    public async Task<PowerBIConfigInfo> SetEnabledAsync(string slug, long userId, bool enabled)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
 
         if (enabled)
         {
@@ -252,14 +252,14 @@ public class PowerBIService
         _logger.LogInformation("Power BI {State} para o agente {AgentId}",
             enabled ? "ativado" : "desativado", agent.AgentId);
 
-        return await GetConfigAsync(slug, ownerUserId);
+        return await GetConfigAsync(slug, userId);
     }
 
     // ---------- Descoberta ----------
 
-    public async Task<List<PowerBIWorkspaceInfo>> ListWorkspacesAsync(string slug, long ownerUserId)
+    public async Task<List<PowerBIWorkspaceInfo>> ListWorkspacesAsync(string slug, long userId)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var config = await RequireConfigAsync(agent);
         var credentials = GetCredentials(config);
 
@@ -279,17 +279,17 @@ public class PowerBIService
 
     // ---------- Datasets ----------
 
-    public async Task<List<PowerBIDatasetInfo>> GetDatasetsAsync(string slug, long ownerUserId)
+    public async Task<List<PowerBIDatasetInfo>> GetDatasetsAsync(string slug, long userId)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var datasets = await _datasetRepository.GetByAgentIdAsync(agent.AgentId);
 
         return datasets.Select(MapDatasetInfo).ToList();
     }
 
-    public async Task<PowerBIDatasetInfo> CreateDatasetAsync(string slug, long ownerUserId, PowerBIDatasetInsertInfo info)
+    public async Task<PowerBIDatasetInfo> CreateDatasetAsync(string slug, long userId, PowerBIDatasetInsertInfo info)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
 
         if (await _datasetRepository.ExistsAsync(agent.AgentId, info.DatasetId.Trim()))
             throw new InvalidOperationException("Este dataset ja esta vinculado a este agente");
@@ -310,9 +310,9 @@ public class PowerBIService
         return MapDatasetInfo(dataset);
     }
 
-    public async Task<PowerBIDatasetInfo> UpdateDatasetAsync(string slug, long ownerUserId, long datasetId, PowerBIDatasetInsertInfo info)
+    public async Task<PowerBIDatasetInfo> UpdateDatasetAsync(string slug, long userId, long datasetId, PowerBIDatasetInsertInfo info)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var dataset = await _datasetRepository.GetByIdAsync(agent.AgentId, datasetId)
             ?? throw new KeyNotFoundException("Dataset nao encontrado");
 
@@ -349,9 +349,9 @@ public class PowerBIService
         return MapDatasetInfo(dataset);
     }
 
-    public async Task<string> DeleteDatasetAsync(string slug, long ownerUserId, long datasetId)
+    public async Task<string> DeleteDatasetAsync(string slug, long userId, long datasetId)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var dataset = await _datasetRepository.GetByIdAsync(agent.AgentId, datasetId)
             ?? throw new KeyNotFoundException("Dataset nao encontrado");
 
@@ -375,9 +375,9 @@ public class PowerBIService
 
     // ---------- Schema ----------
 
-    public async Task<PowerBIDatasetSchemaInfo> GenerateSchemaAsync(string slug, long ownerUserId, long datasetId)
+    public async Task<PowerBIDatasetSchemaInfo> GenerateSchemaAsync(string slug, long userId, long datasetId)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var dataset = await _datasetRepository.GetByIdAsync(agent.AgentId, datasetId)
             ?? throw new KeyNotFoundException("Dataset nao encontrado");
 
@@ -427,18 +427,18 @@ public class PowerBIService
         }
     }
 
-    public async Task<PowerBIDatasetSchemaInfo> GetSchemaAsync(string slug, long ownerUserId, long datasetId)
+    public async Task<PowerBIDatasetSchemaInfo> GetSchemaAsync(string slug, long userId, long datasetId)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var dataset = await _datasetRepository.GetByIdAsync(agent.AgentId, datasetId)
             ?? throw new KeyNotFoundException("Dataset nao encontrado");
 
         return MapSchemaInfo(dataset, PowerBISchema.Deserialize(dataset.SchemaJson) ?? new PowerBISchema());
     }
 
-    public async Task<PowerBIDatasetSchemaInfo> UpdateSchemaDescriptionsAsync(string slug, long ownerUserId, long datasetId, PowerBISchemaDescriptionUpdateInfo info)
+    public async Task<PowerBIDatasetSchemaInfo> UpdateSchemaDescriptionsAsync(string slug, long userId, long datasetId, PowerBISchemaDescriptionUpdateInfo info)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
         var dataset = await _datasetRepository.GetByIdAsync(agent.AgentId, datasetId)
             ?? throw new KeyNotFoundException("Dataset nao encontrado");
 
@@ -493,9 +493,9 @@ public class PowerBIService
     // ---------- Histórico ----------
 
     // status filtra por situacao (success, error, timeout); nulo traz tudo (feature 017, FR-012).
-    public async Task<PowerBIQueryLogPageInfo> GetQueryLogsAsync(string slug, long ownerUserId, int page, int pageSize, PowerBIQueryStatus? status = null)
+    public async Task<PowerBIQueryLogPageInfo> GetQueryLogsAsync(string slug, long userId, int page, int pageSize, PowerBIQueryStatus? status = null)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, ownerUserId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
 
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 20;

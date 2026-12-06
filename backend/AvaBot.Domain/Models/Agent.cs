@@ -26,12 +26,14 @@ public class Agent
     public string? WhatsappWaitingMessage { get; set; }
     public string? WhatsappDeclinedMessage { get; set; }
     public bool PowerBIEnabled { get; set; }
+    // Dono do agente: so ele suspende/reativa e remove membros (feature 023); sempre e membro.
     // Nulo so entre a migracao de schema e o bootstrap da conta do administrador (feature 016).
     public long? OwnerUserId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
     public User? Owner { get; set; }
+    public ICollection<AgentMember> Members { get; set; } = new List<AgentMember>();
     public ICollection<KnowledgeFile> KnowledgeFiles { get; set; } = new List<KnowledgeFile>();
     public ICollection<ChatSession> ChatSessions { get; set; } = new List<ChatSession>();
     public ICollection<PowerBIDataset> PowerBIDatasets { get; set; } = new List<PowerBIDataset>();

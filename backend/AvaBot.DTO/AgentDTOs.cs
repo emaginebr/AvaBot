@@ -52,6 +52,13 @@ public class AgentInfo
     [JsonPropertyName("powerBIEnabled")]
     public bool PowerBIEnabled { get; set; }
 
+    // Papel de quem pediu (feature 023): so o dono suspende/reativa e remove membros.
+    [JsonPropertyName("isOwner")]
+    public bool IsOwner { get; set; }
+
+    [JsonPropertyName("ownerName")]
+    public string? OwnerName { get; set; }
+
     [JsonPropertyName("createdAt")]
     public DateTime CreatedAt { get; set; }
 

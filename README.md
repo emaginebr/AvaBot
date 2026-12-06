@@ -22,6 +22,7 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 ## 🚀 Features
 
 - 🤖 **Multi-Agent Support** - Create unlimited agents with custom system prompts and knowledge bases
+- 👥 **Shared Agents** - Invite other users to an agent with a copyable link; every member has full access, only the owner suspends the agent (agents are never deleted)
 - 📚 **RAG Pipeline** - Upload `.md` documents, auto-chunked and indexed with embeddings for retrieval
 - 🔍 **Text Search** - PostgreSQL full-text search (Portuguese stemming, accent-insensitive), with no embedding call at query time
 - 💬 **Real-Time Chat** - WebSocket streaming with token-by-token response delivery
@@ -150,10 +151,24 @@ APP_PORT=5000
 The admin panel uses **user accounts stored in the database** (`avabot_users`). Anyone can
 create an account at `/register` (name, e-mail, password with at least 8 characters) and is
 logged in right away; there is no e-mail confirmation and no password recovery in this version
-(the login page tells users to contact support). Every agent belongs to exactly one account:
-the panel only lists and edits the agents of the logged-in user, and any attempt to reach
-another user's agent answers `404 "Agente nao encontrado"`, exactly like a non-existent one.
-Public channels (chat page, widget, Telegram and WhatsApp webhooks) keep working without login.
+(the login page tells users to contact support). Every agent has an **owner** and a set of
+**members** (feature 023; the owner is always a member): the panel and the MCP keys only reach the
+agents the logged-in user is a member of, and any attempt to reach another agent answers
+`404 "Agente nao encontrado"`, exactly like a non-existent one. Public channels (chat page,
+widget, Telegram and WhatsApp webhooks) keep working without login.
+
+**Members, invites and suspension (feature 023):**
+
+- Any member invites someone in **Agentes › Membros** by typing the e-mail: the panel shows a
+  link (`/convite/<token>`) to copy and send by any channel. **No e-mail is sent.** The link is
+  valid for 7 days, works once and only for an account with the invited e-mail (people without
+  an account create one from the invite page and come back to it).
+- Every member has full access (settings, documents, conversations, channels, Power BI, invites).
+  Only the **owner** suspends/reactivates the agent and removes members; other members can leave.
+- **Agents are never deleted.** Suspending stops the agent on every channel (site, widget,
+  Telegram, WhatsApp) and keeps all its data and members; the owner can reactivate it any time.
+- The `AddAgentMembersAndInvites` migration makes the current owner of each existing agent its
+  only member, so nobody gains or loses access.
 
 Login issues a JWT (HS256, `AVABOT_JWT_SECRET`) valid for **30 days**
 (`Auth__TokenExpirationMinutes`, default `43200`). After five failed logins for the same e-mail,
@@ -338,13 +353,21 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 | GET | `/api/auth/me` | Current account |
 | PUT | `/api/auth/me` | Change the account name |
 | PUT | `/api/auth/me/password` | Change the password (requires the current one) |
-| GET | `/api/agents` | List the agents of the logged-in user |
+| GET | `/api/agents` | List the agents the logged-in user is a member of (`isOwner`, `ownerName`) |
 | GET | `/api/agents/{slug}` | Get agent by slug |
 | GET | `/api/agents/{slug}/chat-config` | Get chat configuration |
 | POST | `/api/agents` | Create agent (slug auto-generated) |
 | PUT | `/api/agents/{id}` | Update agent |
-| DELETE | `/api/agents/{id}` | Delete agent |
-| PATCH | `/api/agents/{id}/status` | Toggle agent status |
+| POST | `/api/agents/{id}/suspend` | Suspend the agent (owner only; data is kept) |
+| POST | `/api/agents/{id}/reactivate` | Reactivate the agent (owner only) |
+| GET | `/api/agents/{id}/members` | List the members of the agent |
+| DELETE | `/api/agents/{id}/members/{userId}` | Remove a member (owner only) |
+| DELETE | `/api/agents/{id}/members/me` | Leave the agent (members other than the owner) |
+| GET | `/api/agents/{id}/invites` | List pending invites (with the link token) |
+| POST | `/api/agents/{id}/invites` | Create an invite for an e-mail (no e-mail is sent) |
+| DELETE | `/api/agents/{id}/invites/{inviteId}` | Cancel a pending invite |
+| GET | `/api/invites/{token}` | Invite summary (public; any invalid invite answers the same 404) |
+| POST | `/api/invites/{token}/accept` | Accept the invite with the invited e-mail's account |
 | POST | `/api/agents/{slug}/sessions` | Start chat session |
 | GET | `/api/agents/{agentId}/sessions` | List sessions (paginated) |
 | GET | `/api/sessions/{sessionId}/messages` | List messages (paginated) |
@@ -379,7 +402,7 @@ Import the collection from `bruno/AvaBot API/` in [Bruno](https://www.usebruno.c
 
 O AvaBot expõe um servidor **MCP** (Model Context Protocol) em `/api/mcp`. Um assistente compatível (Claude Code, Claude Desktop/claude.ai, Cursor, VS Code, ChatGPT) conectado a ele opera a sua conta: cria e edita agentes, lê conversas e logs de consulta Power BI, faz perguntas de teste, configura datasets e schema do Power BI, registra o webhook do Telegram e mantém a base de conhecimento. A autenticação é por **chave de acesso** criada em "Minha conta" (`avabot_mcp_...`), exibida uma única vez e revogável a qualquer momento.
 
-Regras de segurança, por construção: **nenhuma ferramenta exclui um agente** e **nenhuma ferramenta lê ou grava credenciais** (chave de API do modelo, Directory ID, App ID e segredo do Power BI, tokens do Telegram e do WhatsApp); uma chamada com um desses campos é recusada inteira. Em produção o proxy precisa repassar `/api/mcp` sem buffer e com timeout de leitura de 120 s. Passo a passo, lista das 28 ferramentas e depuração em [docs/MCP_SETUP.md](docs/MCP_SETUP.md).
+Regras de segurança, por construção: **agentes não são excluídos** (só o dono suspende, via `definir_agente_ativo`), a chave enxerga os agentes de que o usuário é membro e **nenhuma ferramenta lê ou grava credenciais** (chave de API do modelo, Directory ID, App ID e segredo do Power BI, tokens do Telegram e do WhatsApp); uma chamada com um desses campos é recusada inteira. Em produção o proxy precisa repassar `/api/mcp` sem buffer e com timeout de leitura de 120 s. Passo a passo, lista das 28 ferramentas e depuração em [docs/MCP_SETUP.md](docs/MCP_SETUP.md).
 
 ---
 

@@ -56,7 +56,7 @@ public sealed class WhatsappAccessTools
     }
 
     private async Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
-        await _agentService.GetOwnedByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+        await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
 
     private static async Task ValidateAsync<T>(IValidator<T> validator, T info)
     {

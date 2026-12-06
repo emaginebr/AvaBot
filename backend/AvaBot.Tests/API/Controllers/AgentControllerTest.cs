@@ -32,7 +32,7 @@ public class AgentControllerTest
         _mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
         var chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
         var openAIMock = new Mock<IOpenAIService>();
-        _agentService = new AgentService(_repositoryMock.Object, chunkRepositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper);
+        _agentService = new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper);
         _searchService = new SearchService(chunkRepositoryMock.Object);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
         var powerBIToolProvider = new PowerBIToolProvider(
@@ -60,7 +60,7 @@ public class AgentControllerTest
         {
             new() { AgentId = 1, Name = "Agent 1", Slug = "agent-1", SystemPrompt = "Prompt" }
         };
-        _repositoryMock.Setup(r => r.GetAllByOwnerAsync(OwnerId)).ReturnsAsync(agents);
+        _repositoryMock.Setup(r => r.GetAllByMemberAsync(OwnerId)).ReturnsAsync(agents);
 
         var result = await _sut.GetAll();
 
@@ -68,6 +68,25 @@ public class AgentControllerTest
         var response = Assert.IsType<Result<List<AgentInfo>>>(okResult.Value);
         Assert.True(response.Sucesso);
         Assert.Single(response.Dados!);
+    }
+
+    [Fact]
+    public async Task GetAll_ShouldMarkOwnedAndSharedAgents()
+    {
+        var owner = new User { UserId = 99, Name = "Ana" };
+        var agents = new List<Agent>
+        {
+            new() { AgentId = 1, Name = "Meu", Slug = "meu", SystemPrompt = "P", OwnerUserId = OwnerId },
+            new() { AgentId = 2, Name = "Compartilhado", Slug = "comp", SystemPrompt = "P", OwnerUserId = 99, Owner = owner }
+        };
+        _repositoryMock.Setup(r => r.GetAllByMemberAsync(OwnerId)).ReturnsAsync(agents);
+
+        var result = await _sut.GetAll();
+
+        var response = Assert.IsType<Result<List<AgentInfo>>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.True(response.Dados![0].IsOwner);
+        Assert.False(response.Dados[1].IsOwner);
+        Assert.Equal("Ana", response.Dados[1].OwnerName);
     }
 
     [Fact]
@@ -175,44 +194,6 @@ public class AgentControllerTest
     }
 
     [Fact]
-    public async Task Delete_ShouldReturnNotFound_WhenAgentNotExists()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(999, OwnerId)).ReturnsAsync((Agent?)null);
-        Assert.IsType<NotFoundObjectResult>(await _sut.Delete(999));
-    }
-
-    [Fact]
-    public async Task Delete_ShouldReturnOk_WhenAgentExists()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(new Agent { AgentId = 1 });
-
-        var result = await _sut.Delete(1);
-
-        var okResult = Assert.IsType<OkObjectResult>(result);
-        Assert.IsType<Result<object>>(okResult.Value);
-    }
-
-    [Fact]
-    public async Task ToggleStatus_ShouldReturnNotFound_WhenAgentNotExists()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(999, OwnerId)).ReturnsAsync((Agent?)null);
-        Assert.IsType<NotFoundObjectResult>(await _sut.ToggleStatus(999));
-    }
-
-    [Fact]
-    public async Task ToggleStatus_ShouldReturnOk_WhenAgentExists()
-    {
-        var agent = new Agent { AgentId = 1, Status = 1, Name = "A", Slug = "a" };
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(agent);
-        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
-
-        var result = await _sut.ToggleStatus(1);
-
-        var okResult = Assert.IsType<OkObjectResult>(result);
-        var response = Assert.IsType<Result<AgentInfo>>(okResult.Value);
-        Assert.True(response.Sucesso);
-    }
-    [Fact]
     public async Task Create_ShouldStoreTheOwnerFromTheToken()
     {
         Agent? created = null;
@@ -255,5 +236,48 @@ public class AgentControllerTest
         var result = await _sut.WithoutUser().GetAll();
 
         Assert.IsType<UnauthorizedObjectResult>(result);
+    }
+
+    // --- Suspensao so pelo dono; exclusao removida (feature 023) ---
+
+    [Fact]
+    public async Task Suspend_ShouldReturnOk_ForOwner()
+    {
+        var agent = new Agent { AgentId = 1, Status = 1, Name = "A", Slug = "a", OwnerUserId = OwnerId };
+        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var response = Assert.IsType<Result<AgentInfo>>(Assert.IsType<OkObjectResult>(await _sut.Suspend(1)).Value);
+        Assert.Equal(0, response.Dados!.Status);
+
+        response = Assert.IsType<Result<AgentInfo>>(Assert.IsType<OkObjectResult>(await _sut.Reactivate(1)).Value);
+        Assert.Equal(1, response.Dados!.Status);
+    }
+
+    [Fact]
+    public async Task Suspend_ShouldReturnForbidden_ForMemberWhoIsNotOwner()
+    {
+        var agent = new Agent { AgentId = 1, Status = 1, Name = "A", Slug = "a", OwnerUserId = 99 };
+        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(agent);
+
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await _sut.Suspend(1)).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await _sut.Reactivate(1)).StatusCode);
+        Assert.Equal(1, agent.Status);
+    }
+
+    [Fact]
+    public async Task Suspend_ShouldReturnNotFound_ForNonMember()
+    {
+        _repositoryMock.Setup(r => r.GetByIdAsync(999, OwnerId)).ReturnsAsync((Agent?)null);
+
+        Assert.IsType<NotFoundObjectResult>(await _sut.Suspend(999));
+    }
+
+    [Fact]
+    public void AgentController_ShouldNotExposeAnyDeleteEndpoint()
+    {
+        var deletes = typeof(AgentController).GetMethods()
+            .Where(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpDeleteAttribute), false).Length > 0);
+        Assert.Empty(deletes);
     }
 }

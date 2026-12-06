@@ -42,9 +42,9 @@ public class SessionQueryService
     }
 
     /// <summary>Pagina de sessoes (entidades) para o painel; agente de outro dono responde como inexistente.</summary>
-    public async Task<SessionPage> GetSessionPageAsync(long agentId, long ownerUserId, int page, int pageSize)
+    public async Task<SessionPage> GetSessionPageAsync(long agentId, long userId, int page, int pageSize)
     {
-        if (await _agentRepository.GetByIdAsync(agentId, ownerUserId) == null)
+        if (await _agentRepository.GetByIdAsync(agentId, userId) == null)
             throw new KeyNotFoundException(AgentNotFoundMessage);
 
         page = Math.Max(page, 1);
@@ -61,10 +61,10 @@ public class SessionQueryService
     }
 
     /// <summary>Pagina de mensagens (entidades) para o painel; sessao de agente alheio responde como inexistente.</summary>
-    public async Task<MessagePage> GetMessagePageAsync(long sessionId, long ownerUserId, int page, int pageSize)
+    public async Task<MessagePage> GetMessagePageAsync(long sessionId, long userId, int page, int pageSize)
     {
         var session = await _sessionRepository.GetByIdAsync(sessionId);
-        if (session?.AgentId == null || await _agentRepository.GetByIdAsync(session.AgentId.Value, ownerUserId) == null)
+        if (session?.AgentId == null || await _agentRepository.GetByIdAsync(session.AgentId.Value, userId) == null)
             throw new KeyNotFoundException(SessionNotFoundMessage);
 
         page = Math.Max(page, 1);
@@ -77,9 +77,9 @@ public class SessionQueryService
     }
 
     /// <summary>MCP: sessoes mais recentes primeiro, com canal (telegram ou web) e quantidade de mensagens.</summary>
-    public async Task<PaginatedResult<ChatSessionMcpInfo>> GetSessionsAsync(long agentId, long ownerUserId, int page, int pageSize)
+    public async Task<PaginatedResult<ChatSessionMcpInfo>> GetSessionsAsync(long agentId, long userId, int page, int pageSize)
     {
-        var data = await GetSessionPageAsync(agentId, ownerUserId, page, pageSize);
+        var data = await GetSessionPageAsync(agentId, userId, page, pageSize);
         var telegramSessions = await _telegramChatRepository.GetSessionIdsAsync(data.Items.Select(s => s.ChatSessionId));
 
         var items = data.Items.Select(s =>
@@ -100,9 +100,9 @@ public class SessionQueryService
     }
 
     /// <summary>MCP: mensagens em ordem cronologica com papel visitante/agente.</summary>
-    public async Task<PaginatedResult<ChatMessageMcpInfo>> GetMessagesAsync(long sessionId, long ownerUserId, int page, int pageSize)
+    public async Task<PaginatedResult<ChatMessageMcpInfo>> GetMessagesAsync(long sessionId, long userId, int page, int pageSize)
     {
-        var data = await GetMessagePageAsync(sessionId, ownerUserId, page, pageSize);
+        var data = await GetMessagePageAsync(sessionId, userId, page, pageSize);
 
         return new PaginatedResult<ChatMessageMcpInfo>
         {

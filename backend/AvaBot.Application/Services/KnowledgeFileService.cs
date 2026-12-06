@@ -43,15 +43,15 @@ public class KnowledgeFileService
         _scopeFactory = scopeFactory;
     }
 
-    private async Task EnsureOwnedAsync(long agentId, long ownerUserId)
+    private async Task EnsureOwnedAsync(long agentId, long userId)
     {
-        if (await _agentRepository.GetByIdAsync(agentId, ownerUserId) == null)
+        if (await _agentRepository.GetByIdAsync(agentId, userId) == null)
             throw new KeyNotFoundException(AgentNotFoundMessage);
     }
 
-    private async Task<KnowledgeFile> GetOwnedFileAsync(long agentId, long ownerUserId, long fileId)
+    private async Task<KnowledgeFile> GetOwnedFileAsync(long agentId, long userId, long fileId)
     {
-        await EnsureOwnedAsync(agentId, ownerUserId);
+        await EnsureOwnedAsync(agentId, userId);
 
         var file = await _fileRepository.GetByIdAsync(fileId);
         if (file == null || file.AgentId != agentId)
@@ -60,16 +60,16 @@ public class KnowledgeFileService
         return file;
     }
 
-    public async Task<List<KnowledgeFile>> ListAsync(long agentId, long ownerUserId)
+    public async Task<List<KnowledgeFile>> ListAsync(long agentId, long userId)
     {
-        await EnsureOwnedAsync(agentId, ownerUserId);
+        await EnsureOwnedAsync(agentId, userId);
         return await _fileRepository.GetByAgentIdAsync(agentId);
     }
 
     /// <summary>Cria o documento a partir de texto (.md acrescentado se faltar) e dispara a ingestao em segundo plano.</summary>
-    public async Task<KnowledgeFile> AddTextAsync(long agentId, long ownerUserId, string fileName, string content)
+    public async Task<KnowledgeFile> AddTextAsync(long agentId, long userId, string fileName, string content)
     {
-        await EnsureOwnedAsync(agentId, ownerUserId);
+        await EnsureOwnedAsync(agentId, userId);
 
         var name = (fileName ?? string.Empty).Trim();
         if (name.Length == 0)
@@ -98,17 +98,17 @@ public class KnowledgeFileService
         return knowledgeFile;
     }
 
-    public async Task DeleteAsync(long agentId, long ownerUserId, long fileId)
+    public async Task DeleteAsync(long agentId, long userId, long fileId)
     {
-        var file = await GetOwnedFileAsync(agentId, ownerUserId, fileId);
+        var file = await GetOwnedFileAsync(agentId, userId, fileId);
 
         await _chunkRepository.DeleteChunksByFileIdAsync(file.KnowledgeFileId);
         await _fileRepository.DeleteAsync(file.KnowledgeFileId);
     }
 
-    public async Task<KnowledgeFile> ReprocessAsync(long agentId, long ownerUserId, long fileId)
+    public async Task<KnowledgeFile> ReprocessAsync(long agentId, long userId, long fileId)
     {
-        var file = await GetOwnedFileAsync(agentId, ownerUserId, fileId);
+        var file = await GetOwnedFileAsync(agentId, userId, fileId);
 
         file.ProcessingStatus = ProcessingStatus.Processing;
         file.ErrorMessage = null;

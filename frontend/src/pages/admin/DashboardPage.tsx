@@ -161,7 +161,7 @@ const DashboardPage = () => {
           loading={!data && loading}
           value={fmtInt(activeCount)}
           suffix={`de ${fmtInt(agents.length)}`}
-          meta={`${plural(agents.length - activeCount, 'inativo', 'inativos')} · ${fmtInt(powerBICount)} com Power BI`}
+          meta={`${plural(agents.length - activeCount, 'suspenso', 'suspensos')} · ${fmtInt(powerBICount)} com Power BI`}
         />
         <KpiCard
           icon="chat"
