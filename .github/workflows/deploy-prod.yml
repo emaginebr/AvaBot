@@ -13,10 +13,7 @@ name: Deploy Production
 # *_IMAGE, o rollout e as referências no diagnóstico/resumo.
 
 on:
-  # Cada merge na main publica a API e o frontend; também dá para disparar à mão (rollback).
-  push:
-    branches:
-      - main
+  # Só à mão (Actions → Deploy Production, ou gh workflow run): merge na main não publica sozinho.
   workflow_dispatch:
     inputs:
       ref:
