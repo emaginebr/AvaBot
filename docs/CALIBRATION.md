@@ -13,6 +13,7 @@ O programa **não usa a API nem o banco**:
 Copie o exemplo e preencha. O arquivo `appsettings.json` **fica fora do git**:
 
 ```powershell
+cd backend
 Copy-Item AvaBot.Calibration/appsettings.Example.json AvaBot.Calibration/appsettings.json
 ```
 
@@ -68,9 +69,9 @@ Os datasets são **descobertos no Power BI**, pela mesma listagem que o painel u
 |---|---|
 | `ToolKey` | Gerada do nome, como no painel (`abipesca_comercio_internacional`) |
 | `Description` | Vazia. No painel ela é escrita pelo administrador e aparece no catálogo de datasets do prompt |
-| `SchemaFile` | `calibration/schemas/<ToolKey>.json` |
+| `SchemaFile` | `calibration/schemas/<ToolKey>.json` (relativo a `backend/`) |
 
-Para ver o que o aplicativo enxerga:
+Para ver o que o aplicativo enxerga (de dentro de `backend/`):
 
 ```powershell
 dotnet run --project AvaBot.Calibration -- --list-datasets
@@ -84,11 +85,11 @@ dotnet run --project AvaBot.Calibration -- --list-datasets
 - **O arquivo não existe:** o schema é **gerado no Power BI**, com fórmulas, relacionamentos e valores, e gravado nesse caminho para você editar.
 - **Com `--refresh-schema`:** o schema é gerado de novo, e as descrições escritas no arquivo são mantidas.
 
-Os arquivos em `calibration/schemas/` ficam fora do git, porque podem conter valores reais do modelo.
+Os arquivos em `backend/calibration/schemas/` ficam fora do git, porque podem conter valores reais do modelo.
 
 ### Secrets necessários
 
-Todos ficam em `AvaBot.Calibration/appsettings.json`, que é local e ignorado pelo git:
+Todos ficam em `backend/AvaBot.Calibration/appsettings.json`, que é local e ignorado pelo git:
 
 | Chave | Secret | Para quê |
 |---|---|---|
@@ -100,6 +101,8 @@ Todos ficam em `AvaBot.Calibration/appsettings.json`, que é local e ignorado pe
 Os IDs de workspace e dataset não precisam ser informados, porque são descobertos no Power BI. Também não é preciso chave de criptografia, banco nem login na API. As credenciais são as mesmas cadastradas no painel do agente. O aplicativo precisa ter as mesmas permissões descritas em [POWERBI_INTEGRATION.md](POWERBI_INTEGRATION.md): papel Contributor no workspace ou permissão Build no dataset.
 
 ## Execução
+
+Rode os comandos de dentro de `backend/`: os caminhos `calibration/...` são relativos a essa pasta.
 
 ```powershell
 # pergunta padrão da configuração

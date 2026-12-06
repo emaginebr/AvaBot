@@ -57,12 +57,12 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      # Só os testes unitários: AvaBot.Tests.API precisa de uma API no ar.
+      # Só os testes unitários (backend/AvaBot.Tests): backend/AvaBot.Tests.API precisa de uma API no ar.
       - name: Backend — build e testes unitários
         run: |
-          dotnet restore AvaBot.Tests/AvaBot.Tests.csproj
-          dotnet build AvaBot.Tests/AvaBot.Tests.csproj --configuration Release --no-restore
-          dotnet test AvaBot.Tests/AvaBot.Tests.csproj --configuration Release --no-build
+          dotnet restore backend/AvaBot.Tests/AvaBot.Tests.csproj
+          dotnet build backend/AvaBot.Tests/AvaBot.Tests.csproj --configuration Release --no-restore
+          dotnet test backend/AvaBot.Tests/AvaBot.Tests.csproj --configuration Release --no-build
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -199,8 +199,8 @@ jobs:
         if: ${{ steps.exists.outputs.api != 'true' }}
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile
+          context: backend
+          file: backend/Dockerfile
           push: true
           tags: |
             ${{ env.API_IMAGE }}:sha-${{ steps.meta.outputs.sha }}

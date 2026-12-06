@@ -1,37 +1,20 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 1.0.0 -> 2.0.0 (MAJOR: princípios redefinidos de forma incompatível)
+  Version change: 2.0.0 -> 2.0.1 (PATCH: fecha o TODO de transição, sem mudar princípios)
   Modified principles:
-    - I. Skills Obrigatorias -> I. Skills Obrigatórias (+ dotnet-auth, k8s-deploy, avabot-deploy)
-    - II. Stack Tecnologica -> V. Backend e VI. Frontend (.NET 9, React 19, Vite 8, Tailwind 4
-      no lugar de Bootstrap, Zustand no lugar de Context API, sem i18next, sem Axios,
-      sem NAuth/zTools, sem Elasticsearch)
-    - III. Case Sensitivity de Diretorios -> VI. Frontend › Case Sensitivity (stores/ no lugar
-      de Contexts/)
-    - IV. Convencoes de Codigo -> V. Backend e VI. Frontend › Convenções de Código
-    - V. Convencoes de Banco de Dados -> V. Backend › Banco de Dados (prefixo avabot_, jsonb)
-    - VI. Autenticacao e Seguranca -> V. Backend › Autenticação (JWT próprio no lugar de NAuth
-      Basic; chave de acesso MCP; isolamento por dono) e VI. Frontend › Autenticação
-    - VII. Variaveis de Ambiente -> V. Backend e VI. Frontend › Variáveis de Ambiente
-    - VIII. Padroes de Tratamento de Erros -> V. Backend › Tratamento de Erros
-  Added sections:
-    - II. Regras Gerais (Docker no WSL2, secrets, GitVersion, commits com fix:, docs/)
-    - III. Estrutura do Repositório (backend/ + frontend/)
-    - IV. Responsabilidades dos Agentes (+ regras de colaboração)
-    - VII. Infraestrutura e Deploy (cluster Kubernetes, deploy só manual)
-    - Checklists por componente (substituem o Checklist para Novos Contribuidores)
-  Removed sections:
-    - Checklist para Novos Contribuidores (incorporado aos checklists de Backend e Frontend)
+    - III. Estrutura do Repositório: remove o TODO(layout-backend) (backend já em backend/,
+      feature 022) e registra que os comandos .NET rodam de dentro de backend/
+    - IV. Responsabilidades dos Agentes: remove a ressalva de transição do dotnet-developer
+  Added sections: nenhuma
+  Removed sections: nenhuma
   Templates requiring updates:
-    - .specify/templates/plan-template.md ✅ no update needed (Constitution Check dinâmico)
+    - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - .specify/templates/commands/ ✅ diretório não existe
-    - README.md ✅ seção de deploy atualizada (deploy só manual)
-    - CLAUDE.md ✅ referência à constitution adicionada
-  Follow-up TODOs:
-    - TODO(layout-backend): mover os projetos .NET da raiz para backend/ (ver Princípio III)
+    - CLAUDE.md ✅ ressalva do TODO removida e Project Structure com backend/
+    - README.md, docs/CALIBRATION.md, docs/POWERBI_INTEGRATION.md ✅ caminhos em backend/
+  Follow-up TODOs: nenhum
 -->
 
 # AvaBot Constitution
@@ -91,12 +74,8 @@ ficar fora da sua pasta, e a raiz contém só arquivos de repositório, document
 - Os contratos entre componentes (DTOs ↔ types TypeScript) DEVEM usar os mesmos nomes de
   propriedades em camelCase no JSON.
 - Cada componente tem build, testes e Dockerfile próprios dentro da sua pasta.
-- **TODO(layout-backend)**: hoje os projetos .NET (`AvaBot.sln`, `AvaBot.*`, `Dockerfile`,
-  `docker-compose*.yml`) estão na raiz. A migração para `backend/` é pendente e DEVE ser feita numa
-  mudança própria, ajustando juntos: caminhos da solution, `Dockerfile`, `docker-compose*.yml`,
-  `.github/workflows/deploy-prod.yml` (build/teste da imagem `avabot-api`), `deploy/k8s/` se
-  necessário, `bruno/` e a documentação. Até lá, código backend novo segue nos projetos existentes;
-  **NÃO** criar novos projetos .NET na raiz.
+- Comandos .NET (`dotnet build/test/run/ef`) rodam de dentro de `backend/`; caminhos relativos
+  das ferramentas (`calibration/schemas`, `../agent_input`) dependem disso.
 
 ### IV. Responsabilidades dos Agentes
 
@@ -107,7 +86,7 @@ escopo DEVE declarar que ela está fora do escopo, indicar o agente responsável
 |---|---|---|
 | `analyst` | Documentação, README, diagramas Mermaid; especificações e análise de requisitos | `docs/`, `specs/`, `README.md` |
 | `ux-designer` | Direção visual, design tokens, mockups HTML/CSS, specs de componentes, ícones/banners — **nunca** código `.tsx` | `docs/design/` (propostas HTML atuais em `docs/*_PROPOSTA.html`) |
-| `dotnet-developer` | API .NET: Clean Architecture, EF Core, migrations, validação, autenticação JWT, configuração (`IOptions`) | `backend/` (enquanto o TODO(layout-backend) estiver aberto: projetos `AvaBot.*` da raiz) |
+| `dotnet-developer` | API .NET: Clean Architecture, EF Core, migrations, validação, autenticação JWT, configuração (`IOptions`) | `backend/` |
 | `frontend-react-developer` | Frontend React + TypeScript: types, services, stores, hooks, páginas, widget, implementação dos designs do `ux-designer` | `frontend/` |
 | `qa-developer` | Testes unitários (`AvaBot.Tests`) e testes de API (`AvaBot.Tests.API`) — só testes | projetos de teste em `backend/` |
 | `devops-engineer` | Infraestrutura: Dockerfiles, ambientes .NET (`dotnet-env`: `appsettings.{Ambiente}.json`, `docker-compose`, `.env`), deploy em produção no cluster Kubernetes (`k8s-deploy`, `avabot-deploy`), operação do cluster, DNS/Cloudflare | `deploy/`, `.github/workflows/`, `Dockerfile`s, `docker-compose*.yml`, `appsettings.*.json`, `.env.example`, `.env.prod.example` |
@@ -354,4 +333,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.0.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06
+**Version**: 2.0.1 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06

@@ -1,0 +1,13 @@
+# Contexto de build da imagem avabot-api (docker build backend/).
+**/bin/
+**/obj/
+*.md
+.env
+.env.*
+# Configurações locais com segredos (ignoradas pelo git) — nunca vão para a imagem.
+# Não usar **/appsettings.json: tiraria o appsettings.json da API.
+AvaBot.Tests.API/appsettings.json
+AvaBot.Calibration/appsettings.json
+calibration/
+scripts/
+avabot.sql
