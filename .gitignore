@@ -43,7 +43,7 @@ data/
 !.env.prod.example
 
 # Integration test settings (contains credentials)
-AvaBot.Tests.API/appsettings.json
+backend/AvaBot.Tests.API/appsettings.json
 
 # SSL certificates
 nginx/certs/
@@ -53,8 +53,8 @@ nginx/certs/
 *.crt
 
 # Calibracao de perguntas: configuracao local (chaves OpenAI e Power BI) e schemas gerados
-AvaBot.Calibration/appsettings.json
-calibration/schemas/
+backend/AvaBot.Calibration/appsettings.json
+backend/calibration/schemas/
 
 # Kubernetes: kubeconfigs nunca vão para o repositório
 *.kubeconfig
