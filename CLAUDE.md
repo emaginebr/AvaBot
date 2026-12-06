@@ -2,6 +2,18 @@
 
 Auto-generated from all feature plans. Last updated: 2026-11-25 (unified 2026-11-25)
 
+## Constitution
+
+A constitution do projeto está em [`.specify/memory/constitution.md`](.specify/memory/constitution.md)
+e é **inegociável**: leia-a antes de planejar ou implementar qualquer mudança e siga suas regras de
+stack, convenções, estrutura de pastas e responsabilidades dos agentes.
+
+- Componentes: backend (`backend/`; hoje os projetos `AvaBot.*` ainda estão na raiz, ver TODO(layout-backend)) + frontend (`frontend/`)
+- Agentes: `analyst` → `docs/`, `specs/`, `README.md`; `ux-designer` → design; `dotnet-developer` → backend; `frontend-react-developer` → `frontend/`; `qa-developer` → `AvaBot.Tests`/`AvaBot.Tests.API`; `devops-engineer` → `deploy/`, `.github/workflows/`, Dockerfiles, `appsettings.*.json`
+- Alterações na constitution só via `/speckit.constitution` (ou `/generate-constitution`).
+- Commits com prefixo `fix:` por padrão (GitVersion); outro prefixo (`feat:`, `major:`...) só quando o
+  usuário pedir.
+
 ## Active Technologies
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, OpenAI SDK 2.10 (já instalado; usa `ChatTool`/`ToolChatMessage`), `HttpClient` nativo (Entra ID + Power BI REST), `IMemoryCache` (cache de token), `System.Security.Cryptography.AesGcm`, AutoMapper; frontend com React Router 7, Zustand 5, Tailwind 4 e sonner 2. **Nenhuma dependência nova.** (011-powerbi-agent-tools)
 - PostgreSQL. Uma coluna nova em `avabot_agents` e três tabelas novas, com o schema em `jsonb`. O Elasticsearch não é afetado. (011-powerbi-agent-tools)
