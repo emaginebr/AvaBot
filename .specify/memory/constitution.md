@@ -1,240 +1,357 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 0.0.0 (template) -> 1.0.0
-  Modified principles: N/A (initial ratification)
+  Version change: 1.0.0 -> 2.0.0 (MAJOR: princípios redefinidos de forma incompatível)
+  Modified principles:
+    - I. Skills Obrigatorias -> I. Skills Obrigatórias (+ dotnet-auth, k8s-deploy, avabot-deploy)
+    - II. Stack Tecnologica -> V. Backend e VI. Frontend (.NET 9, React 19, Vite 8, Tailwind 4
+      no lugar de Bootstrap, Zustand no lugar de Context API, sem i18next, sem Axios,
+      sem NAuth/zTools, sem Elasticsearch)
+    - III. Case Sensitivity de Diretorios -> VI. Frontend › Case Sensitivity (stores/ no lugar
+      de Contexts/)
+    - IV. Convencoes de Codigo -> V. Backend e VI. Frontend › Convenções de Código
+    - V. Convencoes de Banco de Dados -> V. Backend › Banco de Dados (prefixo avabot_, jsonb)
+    - VI. Autenticacao e Seguranca -> V. Backend › Autenticação (JWT próprio no lugar de NAuth
+      Basic; chave de acesso MCP; isolamento por dono) e VI. Frontend › Autenticação
+    - VII. Variaveis de Ambiente -> V. Backend e VI. Frontend › Variáveis de Ambiente
+    - VIII. Padroes de Tratamento de Erros -> V. Backend › Tratamento de Erros
   Added sections:
-    - Principle I: Skills Obrigatorias
-    - Principle II: Stack Tecnologica
-    - Principle III: Case Sensitivity de Diretorios
-    - Principle IV: Convencoes de Codigo
-    - Principle V: Convencoes de Banco de Dados
-    - Principle VI: Autenticacao e Seguranca
-    - Principle VII: Variaveis de Ambiente
-    - Principle VIII: Padroes de Tratamento de Erros
-    - Section: Checklist para Novos Contribuidores
-    - Section: Governance
-  Removed sections: N/A (initial)
+    - II. Regras Gerais (Docker no WSL2, secrets, GitVersion, commits com fix:, docs/)
+    - III. Estrutura do Repositório (backend/ + frontend/)
+    - IV. Responsabilidades dos Agentes (+ regras de colaboração)
+    - VII. Infraestrutura e Deploy (cluster Kubernetes, deploy só manual)
+    - Checklists por componente (substituem o Checklist para Novos Contribuidores)
+  Removed sections:
+    - Checklist para Novos Contribuidores (incorporado aos checklists de Backend e Frontend)
   Templates requiring updates:
-    - .specify/templates/plan-template.md ✅ no update needed
-      (Constitution Check section uses dynamic gates)
+    - .specify/templates/plan-template.md ✅ no update needed (Constitution Check dinâmico)
     - .specify/templates/spec-template.md ✅ no update needed
-      (Generic placeholders, compatible with all principles)
     - .specify/templates/tasks-template.md ✅ no update needed
-      (Phase structure is compatible; no principle-specific task types)
-    - .specify/templates/commands/ ✅ directory does not exist
-  Follow-up TODOs: none
+    - .specify/templates/commands/ ✅ diretório não existe
+    - README.md ✅ seção de deploy atualizada (deploy só manual)
+    - CLAUDE.md ✅ referência à constitution adicionada
+  Follow-up TODOs:
+    - TODO(layout-backend): mover os projetos .NET da raiz para backend/ (ver Princípio III)
 -->
 
 # AvaBot Constitution
 
+O AvaBot é um webapp (backend + frontend): agentes de IA com base de conhecimento (PostgreSQL),
+chat web/widget, Telegram, WhatsApp (WPP Connect), consultas Power BI e servidor MCP para gestão
+dos agentes.
+
 ## Core Principles
 
-### I. Skills Obrigatorias
+### I. Skills Obrigatórias
 
-Para implementacao de novas entidades e funcionalidades, as seguintes
-skills **DEVEM** ser utilizadas:
+Para implementação de novas entidades e funcionalidades, as seguintes skills **DEVEM** ser utilizadas:
 
-| Skill | Quando usar | Invocacao |
+| Skill | Quando usar | Invocação |
 |---|---|---|
 | **dotnet-architecture** | Criar/modificar entidades, services, repositories, DTOs, migrations, DI no backend | `/dotnet-architecture` |
-| **react-architecture** | Criar Types, Service, Context, Hook e registrar Provider no frontend | `/react-architecture` |
+| **dotnet-auth** | Referência para mudanças na autenticação de usuários (JWT Bearer, cadastro, login, `me`, hash de senha) — adaptada ao padrão já existente no AvaBot (ver Backend › Autenticação) | `/dotnet-auth` |
+| **react-architecture** | Criar Types, Service, store e hook no frontend (adaptado: estado em stores Zustand, ver Frontend) | `/react-architecture` |
+| **k8s-deploy** | Configurar e operar o deploy no cluster Kubernetes | `/k8s-deploy` |
+| **avabot-deploy** | Subir, fazer rollback, reiniciar ou ver logs do AvaBot em produção | `/avabot-deploy` |
 
-Estas skills cobrem em detalhe:
+**NÃO** reimplemente esses padrões manualmente — siga as skills.
 
-- Estrutura de projetos e fluxo de dependencia (Clean Architecture backend)
-- Regras de repositorios genericos, mapeamento manual, DI centralizado
-- Configuracao de DbContext, Fluent API e migracoes via `dotnet ef`
-- Padroes de arquivos frontend (Types, Services, Contexts, Hooks)
-- Provider chain e registro de novos providers
-- Padroes de tratamento de erros no frontend (handleError, clearError,
-  loading state)
-- Convencoes de nomeacao de DTOs (`Info`, `InsertInfo`, `Result`) e
-  chaves portuguesas (`sucesso`, `mensagem`, `erros`)
+### II. Regras Gerais
 
-**NAO** reimplemente esses padroes manualmente — siga as skills.
+- **Docker** roda apenas dentro do WSL2 (skill `wsl-docker`) — **NÃO** existe `docker` no Windows;
+  não tente executá-lo diretamente no PowerShell/Git Bash.
+- **Secrets** (connection strings, tokens, chaves) **NUNCA** entram no Git, em logs ou no código
+  cliente (frontend).
+- **Versionamento** com GitVersion (`GitVersion.yml` + workflows `version-tag.yml` e
+  `create-release.yml`, gerados pela skill `gitversion`).
+- **Commits** usam o prefixo **`fix:`** (patch) por padrão. Outro prefixo — `feat:` (minor),
+  `major:`/`breaking:`/`!` (major) — **somente** quando o usuário pedir explicitamente. Escopo
+  opcional: `fix(api): ...`. Só commitar/push quando solicitado.
+- **Documentação** em `docs/`, mantida pelo agente `analyst`, em pt-BR, com nomes em
+  `UPPER_SNAKE_CASE` (padrão atual do repositório, ex.: `MCP_SETUP.md`, `POWERBI_INTEGRATION.md`).
+- Cada agente só altera as pastas sob sua responsabilidade (seção **Responsabilidades dos Agentes**).
 
-### II. Stack Tecnologica
+### III. Estrutura do Repositório
 
-#### Backend
+O projeto é dividido em componentes, **cada um na sua pasta**. Nenhum código de um componente pode
+ficar fora da sua pasta, e a raiz contém só arquivos de repositório, documentação e infraestrutura.
 
-| Tecnologia | Versao | Finalidade |
+```text
+/
+├── backend/              # API .NET: AvaBot.sln, AvaBot.API, AvaBot.Application, AvaBot.Domain,
+│                         #   AvaBot.DTO, AvaBot.Infra, AvaBot.Infra.Interfaces, AvaBot.Console,
+│                         #   AvaBot.Tests, AvaBot.Tests.API, Dockerfile (dotnet-developer)
+├── frontend/             # aplicação web React (frontend-react-developer)
+├── docs/                 # documentação (analyst)
+├── specs/                # especificações do Spec Kit (analyst)
+├── deploy/k8s/           # manifestos Kubernetes (devops-engineer)
+└── .github/workflows/    # pipelines (devops-engineer)
+```
+
+- Os contratos entre componentes (DTOs ↔ types TypeScript) DEVEM usar os mesmos nomes de
+  propriedades em camelCase no JSON.
+- Cada componente tem build, testes e Dockerfile próprios dentro da sua pasta.
+- **TODO(layout-backend)**: hoje os projetos .NET (`AvaBot.sln`, `AvaBot.*`, `Dockerfile`,
+  `docker-compose*.yml`) estão na raiz. A migração para `backend/` é pendente e DEVE ser feita numa
+  mudança própria, ajustando juntos: caminhos da solution, `Dockerfile`, `docker-compose*.yml`,
+  `.github/workflows/deploy-prod.yml` (build/teste da imagem `avabot-api`), `deploy/k8s/` se
+  necessário, `bruno/` e a documentação. Até lá, código backend novo segue nos projetos existentes;
+  **NÃO** criar novos projetos .NET na raiz.
+
+### IV. Responsabilidades dos Agentes
+
+Toda tarefa DEVE ser executada pelo agente responsável. Um agente que receber uma tarefa fora do seu
+escopo DEVE declarar que ela está fora do escopo, indicar o agente responsável e parar.
+
+| Agente | Responsabilidade | Pastas |
 |---|---|---|
-| .NET | 8.0 | Runtime e framework principal |
-| Entity Framework Core | 9.x | ORM e migracoes |
-| PostgreSQL | Latest | Banco de dados relacional |
-| NAuth | Latest | Autenticacao (Basic token) |
-| zTools | Latest | Upload S3, e-mail (MailerSend), slugs |
-| Swashbuckle | 8.x | Swagger / OpenAPI |
+| `analyst` | Documentação, README, diagramas Mermaid; especificações e análise de requisitos | `docs/`, `specs/`, `README.md` |
+| `ux-designer` | Direção visual, design tokens, mockups HTML/CSS, specs de componentes, ícones/banners — **nunca** código `.tsx` | `docs/design/` (propostas HTML atuais em `docs/*_PROPOSTA.html`) |
+| `dotnet-developer` | API .NET: Clean Architecture, EF Core, migrations, validação, autenticação JWT, configuração (`IOptions`) | `backend/` (enquanto o TODO(layout-backend) estiver aberto: projetos `AvaBot.*` da raiz) |
+| `frontend-react-developer` | Frontend React + TypeScript: types, services, stores, hooks, páginas, widget, implementação dos designs do `ux-designer` | `frontend/` |
+| `qa-developer` | Testes unitários (`AvaBot.Tests`) e testes de API (`AvaBot.Tests.API`) — só testes | projetos de teste em `backend/` |
+| `devops-engineer` | Infraestrutura: Dockerfiles, ambientes .NET (`dotnet-env`: `appsettings.{Ambiente}.json`, `docker-compose`, `.env`), deploy em produção no cluster Kubernetes (`k8s-deploy`, `avabot-deploy`), operação do cluster, DNS/Cloudflare | `deploy/`, `.github/workflows/`, `Dockerfile`s, `docker-compose*.yml`, `appsettings.*.json`, `.env.example`, `.env.prod.example` |
 
-#### Frontend
+#### Regras de colaboração
 
-| Tecnologia | Versao | Finalidade |
+- **Fluxo de uma funcionalidade**: `analyst` (especificação) → `ux-designer` (design, se houver UI)
+  → desenvolvedor(es) do componente → `qa-developer` (testes) → `devops-engineer` (deploy).
+- Mudança que atravessa componentes (ex.: novo endpoint + tela) é dividida por agente; nenhum agente
+  implementa a parte do outro.
+- Ajustes de aplicação exigidos pelo deploy (endpoint `/health`, forwarded headers, variáveis de
+  ambiente) são feitos pelo desenvolvedor do componente, a pedido do `devops-engineer`.
+- O `ux-designer` entrega especificações; quem converte em código é o `frontend-react-developer`.
+
+### V. Backend (`backend/`)
+
+Responsável: `dotnet-developer` (testes: `qa-developer`).
+
+#### Stack Tecnológica
+
+| Tecnologia | Versão | Finalidade |
 |---|---|---|
-| React | 18.x | Framework UI |
-| TypeScript | 5.x | Tipagem estatica |
-| React Router | 6.x | Roteamento SPA |
-| Vite | 6.x | Build toolchain |
-| Bootstrap | 5.x | Sistema de grid e componentes base |
-| i18next | 25.x | Internacionalizacao |
-| Axios | 1.x | HTTP client (legado) |
-| Fetch API | Nativo | HTTP client (novos servicos) |
+| .NET / ASP.NET Core | 9.0 | Runtime e framework principal (REST + WebSocket) |
+| Entity Framework Core + Npgsql | 9.x | ORM e migrações |
+| PostgreSQL | 17 | Banco relacional e base de conhecimento (`tsvector` + GIN, feature 021) |
+| Swashbuckle | 7.x | Swagger / OpenAPI |
+| FluentValidation | 11.x | Validação de DTOs |
+| AutoMapper | 16.x | Mapeamento |
+| OpenAI SDK | 2.10 | Chat, embeddings e tool calling |
+| Telegram.Bot | 22.x | Bot do Telegram |
+| ModelContextProtocol.AspNetCore | 2.2.0 | Servidor MCP de gestão dos agentes |
+| xUnit + Moq + FluentAssertions + Flurl.Http | — | Testes unitários e de API |
 
-#### Regras de Stack
+- **NÃO** introduzir ORMs alternativos (Dapper, etc.) — EF Core é o único ORM permitido.
+- **NÃO** usar Elasticsearch: a busca na base de conhecimento é no PostgreSQL (feature 021).
+- **NÃO** usar NAuth nem zTools (legados).
+- Skills de apoio: `dotnet-env` (ambientes Development/Docker/Production — arquivos de ambiente
+  pelo `devops-engineer`, classes `IOptions` pelo `dotnet-developer`),
+  `dotnet-fluent-validation` (validação),
+  `dotnet-test` / `dotnet-test-api` (testes, via `qa-developer`).
 
-- Vite e o bundler obrigatorio — NAO usar CRA, Webpack manual, ou
-  outros bundlers.
-- NAO introduzir ORMs alternativos (Dapper, etc.) — EF Core e o unico
-  ORM permitido.
-- NAO adicionar bibliotecas de state management (Redux, Zustand, MobX)
-  — Context API e o padrao.
-- NAO executar comandos `docker` ou `docker compose` no ambiente local
-  — Docker nao esta acessivel.
-- Variaveis de ambiente frontend usam prefixo `VITE_` (padrao Vite).
-  NAO usar `REACT_APP_`.
+#### Convenções de Código (.NET)
 
-### III. Case Sensitivity de Diretorios (Inviolavel)
-
-| Diretorio | Casing | Motivo |
+| Elemento | Convenção | Exemplo |
 |---|---|---|
-| `Contexts/` | Uppercase C | Compatibilidade Docker/Linux |
-| `Services/` | Uppercase S | Compatibilidade Docker/Linux |
-| `hooks/` | Lowercase h | Convencao React |
-| `types/` | Lowercase t | Convencao TypeScript |
-
-Todos os imports DEVEM corresponder exatamente ao casing no disco.
-
-### IV. Convencoes de Codigo
-
-#### Backend (.NET)
-
-| Elemento | Convencao | Exemplo |
-|---|---|---|
-| Namespaces | PascalCase | `AvaBot.Domain.Services` |
-| Classes / Interfaces | PascalCase | `CampaignService`, `ICampaignRepository` |
-| Metodos | PascalCase | `GetById()`, `MapToDto()` |
-| Propriedades | PascalCase | `CampaignId`, `CreatedAt` |
+| Namespaces | PascalCase, file-scoped | `namespace AvaBot.Domain.Services;` |
+| Classes / Interfaces | PascalCase | `AgentService`, `IAgentRepository` |
+| Métodos | PascalCase | `GetById()`, `MapToDto()` |
+| Propriedades | PascalCase | `AgentId`, `CreatedAt` |
 | Campos privados | _camelCase | `_repository`, `_context` |
 | Constantes | UPPER_CASE | `BUCKET_NAME` |
-| Namespaces | File-scoped | `namespace AvaBot.API;` |
 
-#### Frontend (TypeScript/React)
+- `[JsonPropertyName("camelCase")]` em todas as propriedades de DTOs.
+- DTOs seguem `Info`, `InsertInfo`, `Result` e as chaves `sucesso`, `mensagem`, `erros`
+  (detalhes na skill `dotnet-architecture`).
 
-| Elemento | Convencao | Exemplo |
+#### Banco de Dados (PostgreSQL)
+
+| Elemento | Convenção | Exemplo |
 |---|---|---|
-| Componentes | PascalCase | `LoginPage`, `CampaignCard` |
-| Interfaces | PascalCase | `CampaignContextType` |
-| Variaveis / Funcoes | camelCase | `getHeaders`, `loadCampaigns` |
-| Constantes | UPPER_CASE | `AUTH_STORAGE_KEY` |
-| Tipos | `interface` (nao `type`) | `interface CampaignInfo {}` |
-| Funcoes | Arrow functions | `const fn = () => {}` |
-| Variaveis | `const` por padrao | `const campaigns = []` |
-
-#### JSON Property Names
-
-- Backend: `[JsonPropertyName("camelCase")]` em todas as propriedades
-  de DTOs.
-- Frontend: Acesso direto via camelCase nos tipos TypeScript.
-
-### V. Convencoes de Banco de Dados (PostgreSQL)
-
-| Elemento | Convencao | Exemplo |
-|---|---|---|
-| Tabelas | snake_case plural | `campaigns`, `campaign_entries` |
-| Colunas | snake_case | `campaign_id`, `created_at` |
-| Primary Keys | `{entidade}_id`, bigint identity | `campaign_id bigint PK` |
-| Constraint PK | `{tabela}_pkey` | `campaigns_pkey` |
-| Foreign Keys | `fk_{pai}_{filho}` | `fk_campaign_entry` |
+| Tabelas | snake_case plural, prefixo `avabot_` | `avabot_agents`, `avabot_knowledge_chunks` |
+| Colunas | snake_case | `agent_id`, `created_at` |
+| Primary Keys | `{entidade}_id`, bigint identity | `agent_id bigint PK` |
+| Constraint PK | `{tabela}_pkey` | `avabot_agents_pkey` |
+| Foreign Keys | `fk_{pai}_{filho}` | `fk_agent_session` |
 | Delete behavior | `ClientSetNull` | Nunca Cascade |
 | Timestamps | `timestamp without time zone` | Sem timezone |
 | Strings | `varchar` com MaxLength | `varchar(260)` |
 | Booleans | `boolean` com default | `DEFAULT true` |
 | Status/Enums | `integer` | `DEFAULT 1` |
+| Dados semiestruturados | `jsonb` | schema do Power BI |
 
-Configuracao de DbContext, Fluent API e comandos de migracao sao
-detalhados na skill `dotnet-architecture`.
+> DbContext, Fluent API e migrações (`dotnet ef`) são detalhados na skill `dotnet-architecture`.
+> A API aplica as migrações na subida quando `Database:MigrateOnStartup` = `true`.
 
-### VI. Autenticacao e Seguranca
+#### Autenticação e Segurança
 
-| Aspecto | Padrao |
+O AvaBot tem autenticação JWT própria (feature 016), que é o padrão do projeto. Mudanças nela usam
+a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração e rotas abaixo.
+**NÃO** criar outros esquemas de login de usuário e **NÃO** usar NAuth (legado).
+
+| Aspecto | Padrão |
 |---|---|
-| Esquema | Basic Authentication via NAuth |
-| Header | `Authorization: Basic {token}` |
-| Storage (frontend) | localStorage key `"login-with-metamask:auth"` |
-| Handler | `NAuthHandler` registrado no DI |
-| Protecao de rotas | Atributo `[Authorize]` nos controllers |
+| Esquema | JWT Bearer (`JwtBearerDefaults.AuthenticationScheme`), HS256 — emitido por `JwtTokenIssuer` |
+| Header | `Authorization: Bearer {token}` |
+| Expiração | **30 dias** por padrão (`Auth:TokenExpirationMinutes` = `43200`), configurável por ambiente |
+| Secret | `Auth:JwtSecret` com ≥ 32 bytes; a API não sobe sem ele |
+| Claims | `sub` (userId), `email`, `name` |
+| Senha | PBKDF2 com salt (`System.Security.Cryptography`) |
+| Endpoints | `POST auth/register`, `POST auth/login`, `GET auth/me` |
+| Usuário logado | `User.GetUserId()` (`ClaimsPrincipalExtensions`) — nunca do body/query |
+| Proteção de rotas | `[Authorize]` na classe do controller, `[AllowAnonymous]` explícito nos públicos |
+| MCP | esquema próprio por chave de acesso (`McpAccessKeyAuthenticationHandler`, tabela `avabot_mcp_access_keys`, hash SHA-256) e policy dedicada; a chave age em nome do usuário dono |
+| Isolamento | todo dado de agente é da conta do dono (`owner_user_id`); agente de outra conta responde "não encontrado" |
 
-#### Regras de Seguranca
+- **NUNCA** logar senha, hash, token ou chave de acesso, nem expor connection strings ou secrets em
+  respostas da API.
+- Credenciais de integrações (chave OpenAI, Power BI, Telegram, WhatsApp) nunca são devolvidas pela
+  API nem pelo MCP — só "configurado"/"não configurado". Segredos novos guardados no banco DEVEM ser
+  cifrados com o `ISecretProtector` (AES-GCM, `PowerBI:SecretEncryptionKey`), como já são a chave
+  OpenAI e o segredo do Power BI.
+- Login inválido devolve sempre a mesma mensagem genérica (não revelar se o email existe).
+- Controllers com dados sensíveis DEVEM ter `[Authorize]`.
+- CORS `AllowAnyOrigin` apenas em Development.
+- A API confia em forwarded headers (`X-Forwarded-For`/`X-Forwarded-Proto`) e expõe `/health`.
 
-- NUNCA armazenar tokens em cookies — usar localStorage.
-- NUNCA expor connection strings ou secrets no frontend.
-- Controllers com dados sensiveis DEVEM ter `[Authorize]`.
-- CORS configurado como `AllowAnyOrigin` apenas em Development.
+#### Variáveis de Ambiente
 
-### VII. Variaveis de Ambiente
-
-#### Backend
-
-| Variavel | Obrigatoria | Descricao |
+| Variável | Obrigatória | Descrição |
 |---|---|---|
-| `ConnectionStrings__AvaBotContext` | Sim | Connection string PostgreSQL |
+| `ConnectionStrings__AvaBotContext` | Sim | Connection string PostgreSQL do AvaBot |
 | `ASPNETCORE_ENVIRONMENT` | Sim | Development, Docker, Production |
+| `Auth__JwtSecret` | Sim | Secret de assinatura do JWT (≥ 32 bytes; só em secrets, nunca no Git) |
+| `Auth__TokenExpirationMinutes` | Não | Expiração do token em minutos (padrão `43200` = 30 dias) |
+| `Auth__Username` / `Auth__Password` | Não | Credenciais do usuário administrador inicial |
+| `PowerBI__SecretEncryptionKey` | Sim | Chave de cifragem das credenciais de integrações |
+| `WppConnect__SecretKey` | Não | Chave do WPP Connect (WhatsApp; desligado em produção) |
+| `Database__MigrateOnStartup` | Não | Aplica migrações na subida (padrão `true`) |
 
-#### Frontend
-
-| Variavel | Obrigatoria | Descricao |
-|---|---|---|
-| `VITE_API_URL` | Sim | URL base da API backend |
-| `VITE_SITE_BASENAME` | Nao | Base path do React Router |
-
-Prefixo obrigatorio `VITE_` — padrao Vite. Acessar via
-`import.meta.env.VITE_*`.
-
-### VIII. Padroes de Tratamento de Erros
-
-#### Backend
+#### Tratamento de Erros
 
 ```csharp
-try { /* logica */ }
+try { /* lógica */ }
 catch (Exception ex) { return StatusCode(500, ex.Message); }
 ```
 
-#### Frontend
+#### Checklist do Backend
 
-Padroes de tratamento de erros no frontend (handleError, clearError,
-loading state) sao cobertos pela skill `react-architecture`.
+- [ ] Utilizou a skill `dotnet-architecture` para novas entidades
+- [ ] Tabelas e colunas seguem snake_case (prefixo `avabot_`) no PostgreSQL
+- [ ] Autenticação segue o padrão JWT do projeto (sem NAuth, sem esquema novo)
+- [ ] Controllers com dados sensíveis possuem `[Authorize]`; dados filtrados pelo dono
+- [ ] Nenhuma credencial de integração é devolvida pela API ou pelo MCP
+- [ ] Testes criados/atualizados pelo `qa-developer`
 
-## Checklist para Novos Contribuidores
+### VI. Frontend (`frontend/`)
 
-Antes de submeter qualquer codigo, verifique:
+Responsável: `frontend-react-developer` (design: `ux-designer`).
 
-- [ ] Utilizou a skill `dotnet-architecture` para novas entidades backend
-- [ ] Utilizou a skill `react-architecture` para novas entidades frontend
-- [ ] Tabelas e colunas seguem snake_case no PostgreSQL
-- [ ] Imports respeitam o casing exato dos diretorios
-- [ ] Variaveis de ambiente frontend usam prefixo `VITE_`
-- [ ] Controllers com dados sensiveis possuem `[Authorize]`
+#### Stack Tecnológica
+
+| Tecnologia | Versão | Finalidade |
+|---|---|---|
+| React | 19.x | Framework UI |
+| TypeScript | 6.x | Tipagem estática |
+| React Router | 7.x | Roteamento SPA |
+| Vite | 8.x | Build toolchain |
+| Tailwind CSS | 4.x | Estilização utility-first (layout, grid e componentes) |
+| Zustand | 5.x | Estado global (stores em `src/stores/`) |
+| sonner | 2.x | Toasts / alertas |
+| react-markdown | 10.x | Renderização das respostas do chat |
+| react-dropzone | 15.x | Upload de documentos da base |
+| Fetch API | Nativo | HTTP client |
+
+- **Vite é o bundler obrigatório** — NÃO usar CRA, Webpack manual ou outros bundlers.
+- **Tailwind CSS é obrigatório** — NÃO usar Bootstrap, React-Bootstrap, Material UI ou outros
+  frameworks CSS de componentes.
+- **Zustand é o padrão de estado global** — um store por domínio em `src/stores/use<Dominio>Store.ts`.
+  **NÃO** adicionar Redux, MobX ou outro state management; Context API só para estado local de
+  árvore de componentes.
+- **UI só em pt-BR**, sem biblioteca de i18n (i18next não faz parte da stack). Adotar i18n exige
+  emenda desta constitution.
+- **NÃO** usar Axios — HTTP via Fetch API nos `Services/`.
+- Skills de apoio: `react-modal`, `react-alert` (sonner), `frontend-design`.
+
+#### Case Sensitivity de Diretórios (Inviolável)
+
+| Diretório | Casing | Motivo |
+|---|---|---|
+| `Services/` | Uppercase S | Compatibilidade Docker/Linux |
+| `stores/` | Lowercase s | Convenção Zustand do projeto |
+| `hooks/` | Lowercase h | Convenção React |
+| `types/` | Lowercase t | Convenção TypeScript |
+| `components/`, `pages/`, `widget/` | Lowercase | Convenção do projeto |
+
+**Todos os imports DEVEM corresponder exatamente ao casing no disco.**
+
+#### Convenções de Código (TypeScript/React)
+
+| Elemento | Convenção | Exemplo |
+|---|---|---|
+| Componentes | PascalCase | `LoginPage`, `AgentCard` |
+| Interfaces | PascalCase | `AgentInfo` |
+| Stores | `use<Dominio>Store` | `useAgentStore` |
+| Variáveis / Funções | camelCase | `getHeaders`, `loadAgents` |
+| Constantes | UPPER_CASE | `AUTH_STORAGE_KEY` |
+| Tipos | `interface` (não `type`) | `interface AgentInfo {}` |
+| Funções | Arrow functions | `const fn = () => {}` |
+| Variáveis | `const` por padrão | `const agents = []` |
+
+#### Autenticação e Segurança
+
+- Header `Authorization: Bearer {token}` em toda chamada autenticada (JWT do backend).
+- Token e usuário guardados no localStorage (`AuthService`); ao receber **401**, limpar a sessão e
+  redirecionar para o login.
+- **NUNCA** armazenar o token de autenticação em cookies — usar localStorage. Cookies só para dados
+  de sessão do chat por agente (feature 008).
+- **NUNCA** expor connection strings ou secrets no frontend.
+
+#### Variáveis de Ambiente
+
+| Variável | Obrigatória | Descrição |
+|---|---|---|
+| `VITE_API_URL` | Sim | URL base da API (vazio = mesma origem, atrás do mesmo Ingress) |
+| `VITE_WS_URL` | Não | URL do WebSocket do chat |
+| `VITE_SITE_BASENAME` | Não | Base path do React Router |
+
+**Prefixo obrigatório `VITE_`** — acessar via `import.meta.env.VITE_*`. **NÃO** usar `REACT_APP_`.
+
+#### Checklist do Frontend
+
+- [ ] Utilizou a skill `react-architecture` (adaptada a stores Zustand) para novas entidades
+- [ ] Imports respeitam o casing exato dos diretórios
+- [ ] Variáveis de ambiente usam prefixo `VITE_`
+- [ ] Telas novas seguem a especificação do `ux-designer`
+- [ ] `npm test` e `npm run lint` passam
+
+### VII. Infraestrutura e Deploy
+
+Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
+
+- Produção roda no cluster Kubernetes compartilhado da emagine (`do-nyc2-emagine-k8s`), atrás do
+  Cloudflare Tunnel `emagine-k8s` e do `ingress-nginx`. Namespace do projeto: `avabot`.
+- Manifestos em `deploy/k8s/` (Kustomize), gerados a partir dos templates da skill `k8s-deploy`;
+  pipeline em `.github/workflows/deploy-prod.yml` (imagens no GHCR + `kubectl apply -k`).
+- **O deploy é só manual** (`workflow_dispatch`): merge na `main` **não** publica. Disparar pelo
+  Actions → Deploy Production ou `gh workflow run deploy-prod.yml`, sempre com confirmação do usuário.
+- Imagens: `avabot-api` (backend) e `avabot-web` (frontend), tag `sha-<commit>`.
+- Secrets exclusivos do projeto no GitHub com prefixo `AVABOT_` (ex.: `AVABOT_CONNECTION_STRING` →
+  `ConnectionStrings__AvaBotContext`, `AVABOT_JWT_SECRET` → `Auth__JwtSecret`; também
+  `POWERBI_SECRET_ENCRYPTION_KEY` → `PowerBI__SecretEncryptionKey`); a pipeline usa só o kubeconfig
+  da ServiceAccount do projeto (`avabot-deployer`), **nunca** o kubeconfig de admin.
+- Sem TLS no Ingress (HTTPS termina na Cloudflare); a aplicação confia em forwarded headers.
+- Sem Elasticsearch e sem WPP Connect no cluster (WhatsApp desligado em produção).
+- Toda alteração no cluster ou nos secrets exige confirmação explícita do usuário.
 
 ## Governance
 
-### Procedimento de Emenda
+- Esta constitution prevalece sobre qualquer outra prática ou preferência individual.
+- Emendas só via `/speckit.constitution` (ou `/generate-constitution`), com incremento de versão
+  semântico: MAJOR (remoção/redefinição de princípio), MINOR (princípio ou seção nova), PATCH
+  (clarificação/redação).
+- Todo plano (`/speckit.plan`) e toda revisão de código DEVEM verificar conformidade com estes
+  princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
+- Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-1. Qualquer alteracao a esta constituicao DEVE ser documentada com
-   justificativa explicita.
-2. Emendas DEVEM incluir um plano de migracao para codigo existente
-   que viole os novos principios.
-3. A versao DEVE ser incrementada seguindo semantic versioning:
-   - **MAJOR**: Remocao ou redefinicao incompativel de principios.
-   - **MINOR**: Novo principio/secao adicionado ou expansao material.
-   - **PATCH**: Correcoes de escrita, clarificacoes sem impacto semantico.
-
-### Conformidade
-
-- Todos os PRs e reviews DEVEM verificar conformidade com esta
-  constituicao.
-- Complexidade adicional DEVE ser justificada na secao Complexity
-  Tracking do plano de implementacao.
-- Skills `dotnet-architecture` e `react-architecture` sao a fonte
-  autoritativa para padroes de implementacao detalhados.
-
-**Version**: 1.0.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-04-08
+**Version**: 2.0.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06
