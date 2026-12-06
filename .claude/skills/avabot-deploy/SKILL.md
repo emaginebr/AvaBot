@@ -16,7 +16,7 @@ Toda mensagem ao usuário em português, com acentos.
 | Item | Valor |
 |---|---|
 | Pipeline | `.github/workflows/deploy-prod.yml` (**Deploy Production**), environment `production` |
-| Disparo | automático em push/merge na `main`; manual com `ref` e `skip_tests` |
+| Disparo | só manual, com `ref` e `skip_tests` (merge na `main` não publica) |
 | Imagens | `ghcr.io/emaginebr/avabot-api` e `ghcr.io/emaginebr/avabot-web`, tag `sha-<commit7>` |
 | Manifestos | `deploy/k8s/avabot` (Kustomize) |
 | Banco | PostgreSQL gerenciado (fora do cluster); migrações aplicadas pela API na subida |
@@ -35,8 +35,7 @@ Código ainda não mergeado: peça o merge ou confirme o disparo a partir do bra
 
 ## 2. Deploy
 
-- Normal: merge na `main` (dispara sozinho).
-- Manual (confirmar antes, é produção):
+- Merge na `main` não publica: o deploy é sempre manual (confirmar antes, é produção):
 
   ```bash
   gh workflow run deploy-prod.yml --ref main -f ref=main

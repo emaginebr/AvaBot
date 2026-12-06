@@ -12,8 +12,8 @@ PostgreSQL é externo ao cluster e guarda também a base de conhecimento (tabela
 Connect voltar (ver [WhatsApp](#whatsapp)). Chat web, widget, Telegram, Power BI e MCP funcionam.
 
 O deploy antigo (SSH + `docker compose` no servidor Docker, mais o build do frontend no
-`emagine-deploy`) foi substituído por esta pipeline: cada merge na `main` publica a API e o
-frontend no cluster.
+`emagine-deploy`) foi substituído por esta pipeline, disparada à mão, que publica a API e o frontend no
+cluster.
 
 | Pasta | Conteúdo | Quem aplica |
 |---|---|---|
@@ -96,7 +96,7 @@ nunca vai para o GitHub nem para o repositório.
 
 ## Deploy
 
-Automático a cada push/merge na `main`. À mão: Actions → **Deploy Production** → `ref` = `main`
+Só à mão (merge na `main` não publica sozinho): Actions → **Deploy Production** → `ref` = `main`
 (ou uma tag). A pipeline roda os testes unitários e o build do frontend, publica as imagens
 `ghcr.io/emaginebr/avabot-api` e `avabot-web` com a tag `sha-<commit>`, cria os Secrets do
 cluster, aplica `deploy/k8s/avabot` e espera o rollout da API e do frontend. As migrações do
@@ -203,7 +203,7 @@ Troca feita em 2026-11-26 (tráfego de `avabot.net` confirmado no ingress do clu
 
 | Ação | Como |
 |---|---|
-| Deploy | merge na `main`, ou Actions → Deploy Production (`ref`) |
+| Deploy | Actions → Deploy Production (`ref`) |
 | Rollback rápido | Deploy Production com a tag anterior e `skip_tests=true` (a imagem já existe, o build é pulado) |
 | Rollback de emergência | `kubectl -n avabot rollout undo deployment/avabot-api` (e `avabot-web`) |
 | Logs | `kubectl -n avabot logs deploy/avabot-api --tail=200 -f` |

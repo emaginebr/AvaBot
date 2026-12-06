@@ -55,7 +55,7 @@ specs/                       # Specs compartilhadas (backend 001-004, frontend 0
 
 ## Deploy de produção
 
-**Sempre** que o usuário pedir para subir/publicar/fazer deploy, rollback, reiniciar ou ver logs do AvaBot em produção, use a skill `avabot-deploy`. API e frontend rodam no cluster Kubernetes `do-nyc2-emagine-k8s` (namespace `avabot`), publicados pela pipeline `.github/workflows/deploy-prod.yml` a cada merge na `main`. Detalhes em `deploy/k8s/README.md`.
+**Sempre** que o usuário pedir para subir/publicar/fazer deploy, rollback, reiniciar ou ver logs do AvaBot em produção, use a skill `avabot-deploy`. API e frontend rodam no cluster Kubernetes `do-nyc2-emagine-k8s` (namespace `avabot`), publicados pela pipeline `.github/workflows/deploy-prod.yml`, disparada só à mão (merge na `main` não publica sozinho). Detalhes em `deploy/k8s/README.md`.
 
 - O `emagine-deploy` não publica mais o AvaBot (o build do frontend e o vhost de `avabot.net` saíram de lá).
 - Não há Elasticsearch: a base de conhecimento fica no PostgreSQL (feature 021).
