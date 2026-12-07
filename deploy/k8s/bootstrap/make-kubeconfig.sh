@@ -9,15 +9,19 @@
 #   #   gh secret set KUBECONFIG --env production < "$TMPDIR_FORA_DO_REPO/avabot-deployer.kubeconfig"
 #   rm "$TMPDIR_FORA_DO_REPO/avabot-deployer.kubeconfig"
 #
+# Homologação (depois de `kubectl apply -f deploy/k8s/bootstrap-homolog/`):
+#   NAMESPACE=avabot-homolog deploy/k8s/bootstrap/make-kubeconfig.sh > "$TMPDIR_FORA_DO_REPO/h.kubeconfig"
+#   gh secret set KUBECONFIG --env homolog < "$TMPDIR_FORA_DO_REPO/h.kubeconfig"
+#
 # O arquivo gerado contém um token: não faça commit (o .gitignore cobre *.kubeconfig e
 # kubeconfig*) e apague-o assim que cadastrar o secret.
 set -euo pipefail
 
-NAMESPACE="avabot"
+NAMESPACE="${NAMESPACE:-avabot}"
 SECRET="avabot-deployer-token"
 CLUSTER_NAME="do-nyc2-emagine-k8s"
 USER_NAME="avabot-deployer"
-CONTEXT_NAME="avabot"
+CONTEXT_NAME="${NAMESPACE}"
 
 if ! command -v kubectl >/dev/null 2>&1; then
   echo "Erro: 'kubectl' não encontrado no PATH." >&2

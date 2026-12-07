@@ -1,0 +1,9 @@
+# Namespace do ambiente de homologação (https://homolog.avabot.net). Criado uma única vez pelo
+# admin (kubectl apply -f deploy/k8s/bootstrap-homolog/); a pipeline não cria nem apaga namespaces.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: avabot-homolog
+  labels:
+    app.kubernetes.io/part-of: avabot
+    app.kubernetes.io/environment: homolog

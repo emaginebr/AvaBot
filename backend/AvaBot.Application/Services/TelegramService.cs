@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.Repository;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Telegram.Bot;
 using Telegram.Bot.Types;
@@ -11,13 +12,15 @@ namespace AvaBot.Application.Services;
 
 public class TelegramService
 {
-    private const string WEBHOOK_BASE_URL = "https://avabot.net/api/telegram";
+    /// <summary>Endereço padrão (produção) quando Telegram:WebhookBaseUrl não está configurado.</summary>
+    public const string DefaultWebhookBaseUrl = "https://avabot.net/api/telegram";
 
     private readonly ITelegramChatRepository<TelegramChat> _telegramChatRepo;
     private readonly IChatSessionRepository<ChatSession> _sessionRepo;
     private readonly IAgentRepository<Agent> _agentRepo;
     private readonly ChatService _chatService;
     private readonly AgentService _agentService;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<TelegramService> _logger;
 
     public TelegramService(
@@ -26,6 +29,7 @@ public class TelegramService
         IAgentRepository<Agent> agentRepo,
         ChatService chatService,
         AgentService agentService,
+        IConfiguration configuration,
         ILogger<TelegramService> logger)
     {
         _telegramChatRepo = telegramChatRepo;
@@ -33,6 +37,7 @@ public class TelegramService
         _agentRepo = agentRepo;
         _chatService = chatService;
         _agentService = agentService;
+        _configuration = configuration;
         _logger = logger;
     }
 
@@ -149,6 +154,17 @@ public class TelegramService
         }
     }
 
+    /// <summary>
+    /// URL do webhook do agente no ambiente atual (Telegram:WebhookBaseUrl; feature 024). Em
+    /// homologação aponta para homolog.avabot.net, para não registrar o bot em produção.
+    /// </summary>
+    public static string BuildWebhookUrl(IConfiguration configuration, string slug)
+    {
+        var configured = configuration["Telegram:WebhookBaseUrl"];
+        var baseUrl = string.IsNullOrWhiteSpace(configured) ? DefaultWebhookBaseUrl : configured;
+        return $"{baseUrl.TrimEnd('/')}/{slug}/webhook";
+    }
+
     public async Task<TelegramWebhookInfo> SetupWebhookAsync(long agentId, long userId)
     {
         var agent = await _agentRepo.GetByIdAsync(agentId, userId)
@@ -158,7 +174,7 @@ public class TelegramService
             throw new InvalidOperationException("Agente nao possui TelegramBotToken configurado");
 
         var botClient = CreateBotClient(agent.TelegramBotToken);
-        var webhookUrl = $"{WEBHOOK_BASE_URL}/{agent.Slug}/webhook";
+        var webhookUrl = BuildWebhookUrl(_configuration, agent.Slug);
 
         await botClient.SetWebhook(
             url: webhookUrl,

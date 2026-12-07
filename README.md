@@ -432,6 +432,21 @@ The CLI will:
 
 ## 🚀 Deployment
 
+### Environments
+
+| Environment | `ASPNETCORE_ENVIRONMENT` | Where | Settings / secrets | How it is published |
+|---|---|---|---|---|
+| Development | `Development` | local machine | `appsettings.Development.json` | — |
+| Docker | `Docker` | local `docker compose` | `appsettings.Docker.json` + `.env` | — |
+| **Homolog** | `Homolog` | cluster, namespace `avabot-homolog`, **https://homolog.avabot.net** | `appsettings.Homolog.json` + GitHub environment `homolog` (`AVABOT_HOMOLOG_*`, see `.env.homolog.example`) | **automatically on every push to `env/homolog`** (`deploy-homolog.yml`), or manually |
+| Production | `Production` | cluster, namespace `avabot`, https://avabot.net | `appsettings.Production.json` + GitHub secrets `AVABOT_*` | manual only (`deploy-prod.yml`) |
+
+Homolog has its own database, JWT secret and encryption key; the pipeline refuses values equal to
+production's. Its frontend is built with `VITE_APP_ENV=homolog` (a "Homologação" banner and
+`noindex`), and the Telegram webhook goes to `Telegram__WebhookBaseUrl`
+(`https://homolog.avabot.net/api/telegram`). Bootstrap, secrets and operations:
+[`deploy/k8s/README.md`](deploy/k8s/README.md#homologação-avabot-homolog).
+
 ### Production
 
 Production runs on the shared DigitalOcean Kubernetes cluster (`do-nyc2-emagine-k8s`, namespace `avabot`), behind Cloudflare Tunnel and ingress-nginx. Deploys are manual only (merging to `main` does not publish): Actions → **Deploy Production** (`ref`, `skip_tests`) runs `.github/workflows/deploy-prod.yml`, which tests, publishes the `avabot-api` and `avabot-web` images to GHCR and applies `deploy/k8s/avabot`. See [`deploy/k8s/README.md`](deploy/k8s/README.md) for architecture, bootstrap, rollback and operations.

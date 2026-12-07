@@ -43,7 +43,7 @@ public class ChannelToolsTest
         var chatService = new ChatService(new SearchService(chunkRepositoryMock.Object), new Mock<IOpenAIService>().Object, sessionRepoMock.Object,
             messageRepoMock.Object, _agentRepoMock.Object, toolProvider, config, NullLogger<ChatService>.Instance);
         var telegramService = new TelegramService(new Mock<ITelegramChatRepository<TelegramChat>>().Object, sessionRepoMock.Object,
-            _agentRepoMock.Object, chatService, agentService, NullLogger<TelegramService>.Instance);
+            _agentRepoMock.Object, chatService, agentService, config, NullLogger<TelegramService>.Instance);
         var whatsappService = new WhatsappService(_wppMock.Object, _agentRepoMock.Object, agentService, chatService,
             new AvaBot.Tests.Application.Services.WhatsappAccessTestContext().Service, config, NullLogger<WhatsappService>.Instance);
 

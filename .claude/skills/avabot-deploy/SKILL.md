@@ -88,6 +88,23 @@ Regras:
 - Secrets da API (`avabot-api-secrets`) são recriados pela pipeline a partir dos secrets do
   environment `production`; não edite à mão. Configuração não secreta: `deploy/k8s/avabot/api-configmap.yaml`.
 
+## Homologação (`https://homolog.avabot.net`)
+
+Ambiente de testes no mesmo cluster, namespace **`avabot-homolog`** (feature 024). Detalhes em
+`deploy/k8s/README.md`, seção "Homologação".
+
+- Pipeline: `.github/workflows/deploy-homolog.yml` (**Deploy Homolog**), environment `homolog`.
+  **Publica sozinha a cada push em `env/homolog`**. Disparo manual:
+  `gh workflow run deploy-homolog.yml --ref env/homolog -f ref=<ref>` (rollback: ref anterior e
+  `-f skip_tests=true`).
+- Manifestos: `deploy/k8s/avabot-homolog` (overlay sobre `deploy/k8s/avabot`).
+- Logs e status: os mesmos comandos de produção, com `-n avabot-homolog`.
+- Segredos `AVABOT_HOMOLOG_*` no environment `homolog`. A pipeline recusa valores iguais aos de
+  produção.
+- Pedido de "deploy em homologação" = merge no `env/homolog` ou disparo manual dessa pipeline, que
+  **nunca** toca em produção. Pedido de "deploy" sem ambiente = produção, com confirmação, como
+  acima.
+
 ## Relatório final
 
 Diga o que foi publicado (commit/ref), o resultado do workflow (com o link do run) e a verificação

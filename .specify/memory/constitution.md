@@ -1,21 +1,24 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 2.0.1 -> 2.1.0 (MINOR: guia de acesso a agentes ampliado, feature 023)
+  Version change: 2.1.0 -> 2.2.0 (MINOR: ambiente Homolog, feature 024)
   Modified principles:
-    - V. Backend › Autenticação e Segurança: isolamento passa de "conta do dono" para "membros do
-      agente" (avabot_agent_members); o dono só é exclusivo para suspender/reativar e remover membros;
-      a chave MCP age em nome do usuário dono da chave e enxerga os agentes de que ele é membro
-  Added rules (mesma seção): agentes não são excluídos (máximo: suspender); token de convite só como
-    hash SHA-256 + cópia cifrada com ISecretProtector, nunca logado
+    - VII. Infraestrutura e Deploy: "deploy só manual" passa a valer para produção; novas regras do
+      ambiente Homolog (namespace avabot-homolog, homolog.avabot.net, overlay
+      deploy/k8s/avabot-homolog, deploy-homolog.yml automático só no push em env/homolog, SA
+      própria, secrets AVABOT_HOMOLOG_* nunca iguais aos de produção, banco próprio, tags de imagem)
+    - V. Backend: ASPNETCORE_ENVIRONMENT ganha Homolog; nova variável Telegram__WebhookBaseUrl;
+      dotnet-env com quatro ambientes
+    - VI. Frontend: nova variável VITE_APP_ENV
+    - IV. Responsabilidades dos Agentes: devops-engineer inclui .env.homolog.example
   Added sections: nenhuma
   Removed sections: nenhuma
   Templates requiring updates:
     - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - CLAUDE.md ✅ no update needed (só referencia a constitution)
-    - README.md ⚠ pending: seção de membros/convites/suspensão (tarefa T055 da feature 023)
+    - CLAUDE.md ✅ linha de homologação na seção de deploy
+    - README.md, deploy/k8s/README.md, .claude/skills/avabot-deploy/SKILL.md ✅ ambiente Homolog
   Follow-up TODOs: nenhum
 -->
 
@@ -91,7 +94,7 @@ escopo DEVE declarar que ela está fora do escopo, indicar o agente responsável
 | `dotnet-developer` | API .NET: Clean Architecture, EF Core, migrations, validação, autenticação JWT, configuração (`IOptions`) | `backend/` |
 | `frontend-react-developer` | Frontend React + TypeScript: types, services, stores, hooks, páginas, widget, implementação dos designs do `ux-designer` | `frontend/` |
 | `qa-developer` | Testes unitários (`AvaBot.Tests`) e testes de API (`AvaBot.Tests.API`) — só testes | projetos de teste em `backend/` |
-| `devops-engineer` | Infraestrutura: Dockerfiles, ambientes .NET (`dotnet-env`: `appsettings.{Ambiente}.json`, `docker-compose`, `.env`), deploy em produção no cluster Kubernetes (`k8s-deploy`, `avabot-deploy`), operação do cluster, DNS/Cloudflare | `deploy/`, `.github/workflows/`, `Dockerfile`s, `docker-compose*.yml`, `appsettings.*.json`, `.env.example`, `.env.prod.example` |
+| `devops-engineer` | Infraestrutura: Dockerfiles, ambientes .NET (`dotnet-env`: `appsettings.{Ambiente}.json`, `docker-compose`, `.env`), deploy em produção no cluster Kubernetes (`k8s-deploy`, `avabot-deploy`), operação do cluster, DNS/Cloudflare | `deploy/`, `.github/workflows/`, `Dockerfile`s, `docker-compose*.yml`, `appsettings.*.json`, `.env.example`, `.env.prod.example`, `.env.homolog.example` |
 
 #### Regras de colaboração
 
@@ -125,7 +128,7 @@ Responsável: `dotnet-developer` (testes: `qa-developer`).
 - **NÃO** introduzir ORMs alternativos (Dapper, etc.) — EF Core é o único ORM permitido.
 - **NÃO** usar Elasticsearch: a busca na base de conhecimento é no PostgreSQL (feature 021).
 - **NÃO** usar NAuth nem zTools (legados).
-- Skills de apoio: `dotnet-env` (ambientes Development/Docker/Production — arquivos de ambiente
+- Skills de apoio: `dotnet-env` (ambientes Development/Docker/Homolog/Production — arquivos de ambiente
   pelo `devops-engineer`, classes `IOptions` pelo `dotnet-developer`),
   `dotnet-fluent-validation` (validação),
   `dotnet-test` / `dotnet-test-api` (testes, via `qa-developer`).
@@ -204,13 +207,14 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
 | Variável | Obrigatória | Descrição |
 |---|---|---|
 | `ConnectionStrings__AvaBotContext` | Sim | Connection string PostgreSQL do AvaBot |
-| `ASPNETCORE_ENVIRONMENT` | Sim | Development, Docker, Production |
+| `ASPNETCORE_ENVIRONMENT` | Sim | Development, Docker, Homolog, Production |
 | `Auth__JwtSecret` | Sim | Secret de assinatura do JWT (≥ 32 bytes; só em secrets, nunca no Git) |
 | `Auth__TokenExpirationMinutes` | Não | Expiração do token em minutos (padrão `43200` = 30 dias) |
 | `Auth__Username` / `Auth__Password` | Não | Credenciais do usuário administrador inicial |
 | `PowerBI__SecretEncryptionKey` | Sim | Chave de cifragem das credenciais de integrações |
 | `WppConnect__SecretKey` | Não | Chave do WPP Connect (WhatsApp; desligado em produção) |
 | `Database__MigrateOnStartup` | Não | Aplica migrações na subida (padrão `true`) |
+| `Telegram__WebhookBaseUrl` | Não | Base do webhook do Telegram (padrão `https://avabot.net/api/telegram`) |
 
 #### Tratamento de Erros
 
@@ -299,6 +303,7 @@ Responsável: `frontend-react-developer` (design: `ux-designer`).
 | `VITE_API_URL` | Sim | URL base da API (vazio = mesma origem, atrás do mesmo Ingress) |
 | `VITE_WS_URL` | Não | URL do WebSocket do chat |
 | `VITE_SITE_BASENAME` | Não | Base path do React Router |
+| `VITE_APP_ENV` | Não | `homolog` no build de homologação (faixa "Homologação" e `noindex`) |
 
 **Prefixo obrigatório `VITE_`** — acessar via `import.meta.env.VITE_*`. **NÃO** usar `REACT_APP_`.
 
@@ -318,7 +323,7 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   Cloudflare Tunnel `emagine-k8s` e do `ingress-nginx`. Namespace do projeto: `avabot`.
 - Manifestos em `deploy/k8s/` (Kustomize), gerados a partir dos templates da skill `k8s-deploy`;
   pipeline em `.github/workflows/deploy-prod.yml` (imagens no GHCR + `kubectl apply -k`).
-- **O deploy é só manual** (`workflow_dispatch`): merge na `main` **não** publica. Disparar pelo
+- **O deploy de produção é só manual** (`workflow_dispatch`): merge na `main` **não** publica. Disparar pelo
   Actions → Deploy Production ou `gh workflow run deploy-prod.yml`, sempre com confirmação do usuário.
 - Imagens: `avabot-api` (backend) e `avabot-web` (frontend), tag `sha-<commit>`.
 - Secrets exclusivos do projeto no GitHub com prefixo `AVABOT_` (ex.: `AVABOT_CONNECTION_STRING` →
@@ -327,6 +332,16 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   da ServiceAccount do projeto (`avabot-deployer`), **nunca** o kubeconfig de admin.
 - Sem TLS no Ingress (HTTPS termina na Cloudflare); a aplicação confia em forwarded headers.
 - Sem Elasticsearch e sem WPP Connect no cluster (WhatsApp desligado em produção).
+- **Homologação** (`https://homolog.avabot.net`, namespace `avabot-homolog`):
+  - manifestos em `deploy/k8s/avabot-homolog` (overlay sobre `deploy/k8s/avabot`, que não é
+    alterado por causa de homologação);
+  - pipeline `.github/workflows/deploy-homolog.yml`, que publica automaticamente **só** a cada push
+    no branch `env/homolog` (ou à mão) e **nunca** toca no namespace `avabot`;
+  - credencial própria: SA `avabot-deployer` do namespace `avabot-homolog`, sem acesso a `avabot`;
+  - secrets `AVABOT_HOMOLOG_*` no environment `homolog` do GitHub, **nunca** iguais aos de produção
+    (a pipeline recusa); banco próprio, sem cópia de dados de produção;
+  - imagem da API compartilhada com produção (`sha-<commit>`); frontend com tag
+    `sha-<commit>-homolog` (URLs de homologação no build).
 - Toda alteração no cluster ou nos secrets exige confirmação explícita do usuário.
 
 ## Governance
@@ -339,4 +354,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.1.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06
+**Version**: 2.2.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06

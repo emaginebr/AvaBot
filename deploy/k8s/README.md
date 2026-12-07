@@ -211,3 +211,106 @@ Troca feita em 2026-11-26 (tráfego de `avabot.net` confirmado no ingress do clu
 | Status | `kubectl -n avabot get deploy,pods,ingress -o wide` |
 | Túnel | `kubectl -n cloudflared logs deploy/cloudflared --tail=50` (erro 1033 na Cloudflare = túnel sem conector) |
 | Rotacionar a credencial da pipeline | apagar o Secret `avabot-deployer-token`, reaplicar `bootstrap/deployer-rbac.yaml`, gerar outro kubeconfig e atualizar o secret `KUBECONFIG` |
+
+## Homologação (`avabot-homolog`)
+
+Ambiente de testes em **`https://homolog.avabot.net`** (feature 024). Fica no mesmo cluster, mas
+isolado de produção em quatro pontos:
+
+| | Produção | Homologação |
+|---|---|---|
+| Namespace | `avabot` | `avabot-homolog` |
+| Manifestos | `deploy/k8s/avabot` | `deploy/k8s/avabot-homolog` (overlay sobre `../avabot`: só namespace, host e `ASPNETCORE_ENVIRONMENT=Homolog`) |
+| Pipeline | `deploy-prod.yml`, só manual | `deploy-homolog.yml`: **sozinha a cada push em `env/homolog`**, ou manual |
+| Credencial | SA `avabot-deployer` em `avabot` | SA `avabot-deployer` em `avabot-homolog` (sem acesso a `avabot`) |
+| Segredos | `AVABOT_*` (repositório/`production`) | `AVABOT_HOMOLOG_*` no environment `homolog` |
+| Banco | produção | `avabot_homolog` (próprio, começa vazio) |
+| Imagens | API `sha-<c>`, web `sha-<c>` | API `sha-<c>` (a **mesma** de produção), web `sha-<c>-homolog` (URLs de homologação no build) |
+
+Os demais pontos:
+
+- O tráfego passa pelo mesmo túnel `emagine-k8s` e pelo mesmo ingress-nginx. Os Ingress de
+  homologação respondem só ao host `homolog.avabot.net`.
+- O painel mostra a faixa **"Homologação"**, e o site sai com `noindex` e
+  `robots.txt Disallow: /` (`VITE_APP_ENV=homolog`).
+- A API roda como `Homolog` (`backend/AvaBot.API/appsettings.Homolog.json`). O webhook do
+  Telegram vai para `https://homolog.avabot.net/api/telegram` (`Telegram:WebhookBaseUrl`).
+
+### Secrets do environment `homolog`
+
+| Nome | Obrigatório | Uso |
+|---|---|---|
+| `KUBECONFIG` | sim | kubeconfig da SA `avabot-deployer` de `avabot-homolog` |
+| `AVABOT_HOMOLOG_CONNECTION_STRING` | sim | `ConnectionStrings__AvaBotContext` do banco `avabot_homolog` |
+| `AVABOT_HOMOLOG_JWT_SECRET` | sim | `Auth__JwtSecret` (≥ 32 bytes) |
+| `AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY` | sim | `PowerBI__SecretEncryptionKey` |
+| `AVABOT_HOMOLOG_USERNAME` / `AVABOT_HOMOLOG_PASSWORD` | não | administrador inicial |
+| `GHCR_PULL_USER` / `GHCR_PULL_TOKEN` | sim | reaproveitados (só leitura de pacotes) |
+
+**Por que nomes próprios:** os secrets `AVABOT_*` de produção estão no nível do **repositório**.
+Se homologação usasse os mesmos nomes e um faltasse no environment, o GitHub entregaria o valor de
+produção sem avisar. Com nomes próprios isso não acontece. Além disso, o passo "Validar secrets"
+**falha** se a connection string, o JWT ou a chave de cifragem de homologação forem iguais aos de
+produção. *Recomendado:* mover os `AVABOT_*` de produção para o environment `production`.
+
+O modelo está em [`.env.homolog.example`](../../.env.homolog.example), na raiz do repositório.
+Preencha uma cópia **fora do repositório** e rode `gh secret set --env homolog -f <cópia>`.
+
+### Bootstrap (admin, uma vez)
+
+1. **Banco**: criar o banco `avabot_homolog` e um usuário só dele no PostgreSQL. Pode ser o mesmo
+   servidor gerenciado de produção, cujo firewall já libera o cluster. **Não** copie dados de
+   produção. A API aplica as migrações na primeira subida.
+2. **Cloudflare**:
+   - no túnel `emagine-k8s` (Zero Trust → Networks → Tunnels → Public hostnames), adicionar
+     `homolog.avabot.net` → `http://ingress-nginx-controller.ingress-nginx.svc.cluster.local:80`;
+   - o DNS fica como CNAME proxied para o túnel. O HTTPS público é o da Cloudflare, como em
+     produção.
+3. **Namespace e credencial**:
+
+   ```bash
+   kubectl apply -f deploy/k8s/bootstrap-homolog/
+   umask 077
+   NAMESPACE=avabot-homolog deploy/k8s/bootstrap/make-kubeconfig.sh > "$TMP/avabot-homolog.kubeconfig"
+   KUBECONFIG="$TMP/avabot-homolog.kubeconfig" kubectl auth can-i create deployments -n avabot-homolog   # yes
+   KUBECONFIG="$TMP/avabot-homolog.kubeconfig" kubectl auth can-i get pods -n avabot                    # no
+   gh secret set KUBECONFIG --env homolog < "$TMP/avabot-homolog.kubeconfig"
+   rm -f "$TMP/avabot-homolog.kubeconfig"
+   ```
+4. **Environment `homolog` no GitHub**: Settings → Environments → `homolog`, com deployment
+   branches restritos a `env/homolog` (e às refs usadas no disparo manual, se quiser). Cadastrar
+   os segredos da tabela acima.
+5. **Capacidade**: homologação pede mais 256Mi para a API e 32Mi para o frontend. Sem folga nos
+   nós, os pods ficam `Pending`, e produção não é afetada.
+
+### Deploy e rollback
+
+- **Automático**: todo push em `env/homolog` (merge de PR) roda **Deploy Homolog**. A primeira
+  vez só passa depois do bootstrap. Antes disso, a pipeline falha em "Validar secrets", sem tocar
+  no cluster.
+- **Manual** (inclusive de um branch ainda não mergeado):
+  `gh workflow run deploy-homolog.yml --ref env/homolog -f ref=<branch-ou-tag>`.
+- **Rollback**: o mesmo disparo com a ref anterior e `-f skip_tests=true`. Se as imagens já
+  existem, o build é pulado.
+- Homologação não cria tag nem release: o GitVersion só reage à `main`.
+
+### Operação
+
+| Ação | Como |
+|---|---|
+| Status | `kubectl -n avabot-homolog get deploy,pods,ingress -o wide` |
+| Logs | `kubectl -n avabot-homolog logs deploy/avabot-api --tail=200` (a primeira linha mostra `Ambiente: Homolog`) |
+| Reiniciar | `kubectl -n avabot-homolog rollout restart deployment/avabot-api` |
+| Rollback de emergência | `kubectl -n avabot-homolog rollout undo deployment/avabot-api` (e `avabot-web`) |
+| Saúde | `curl -fsS https://homolog.avabot.net/api/health` |
+
+### Cuidados
+
+- **Telegram**: o Telegram guarda **um** webhook por bot, e vale o último registrado. Configure
+  em homologação só **bots de teste**. Se usar o bot de produção, ele passa a responder em
+  homologação até alguém registrar o webhook de novo em produção.
+- **WhatsApp**: desligado, como em produção.
+- **Banco vazio**: o primeiro acesso é pelo cadastro aberto (`/register`) ou pelo administrador de
+  `AVABOT_HOMOLOG_USERNAME`/`PASSWORD`.
+- **Dados**: logins, chaves MCP e convites de um ambiente não valem no outro (JWT e banco
+  próprios).

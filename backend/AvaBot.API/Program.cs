@@ -130,6 +130,9 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Ambiente em execução (Development, Docker, Homolog ou Production; feature 024).
+app.Logger.LogInformation("Ambiente: {Environment}", app.Environment.EnvironmentName);
+
 // Banco de dados: aplica as migracoes EF pendentes antes de qualquer outro acesso (a partir de
 // AddUsersAndAgentOwner). Bancos anteriores precisam de scripts/seed-ef-migrations-history.sql
 // uma vez; sem ele a API nao sobe e o erro explica. Desliga-se com Database:MigrateOnStartup=false.
