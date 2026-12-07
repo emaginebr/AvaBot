@@ -17,6 +17,7 @@ services:
       PowerBI__SecretEncryptionKey: ${POWERBI_SECRET_ENCRYPTION_KEY}
       # Opcional (feature 025): vazio desliga o envio de email.
       MailerSend__ApiToken: ${AVABOT_MAILERSEND_API_TOKEN:-}
+      AvaBotModels__ApiKey: ${AVABOT_AI_API_KEY:-}
     networks:
       - emagine-network
 

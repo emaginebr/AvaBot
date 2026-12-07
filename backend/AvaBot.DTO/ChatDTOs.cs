@@ -13,6 +13,8 @@ public class ChatSessionInfo
     [JsonPropertyName("endedAt")] public DateTime? EndedAt { get; set; }
     [JsonPropertyName("resumeToken")] public string ResumeToken { get; set; } = string.Empty;
     [JsonPropertyName("messageCount")] public int MessageCount { get; set; }
+    /// <summary>Canal de origem (feature 027): web, widget, telegram, whatsapp, panel ou null nas antigas.</summary>
+    [JsonPropertyName("channel")] public string? Channel { get; set; }
 }
 
 public class ChatSessionResumeInfo
@@ -43,6 +45,8 @@ public class ChatSessionStartInfo
     [JsonPropertyName("userName")] public string? UserName { get; set; }
     [JsonPropertyName("userEmail")] public string? UserEmail { get; set; }
     [JsonPropertyName("userPhone")] public string? UserPhone { get; set; }
+    /// <summary>"panel" (com JWT de membro) ou "widget"; vazio vale "web" (feature 027).</summary>
+    [JsonPropertyName("channel")] public string? Channel { get; set; }
 }
 
 public class PaginatedResult<T>

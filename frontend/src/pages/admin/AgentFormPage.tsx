@@ -10,7 +10,6 @@ const AgentFormPage = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [initialData, setInitialData] = useState<AgentInsertInfo | undefined>()
-  const [hasSavedOpenAIApiKey, setHasSavedOpenAIApiKey] = useState(false)
   const [loading, setLoading] = useState(false)
   // Muda a cada carga do agente; remonta o formulário para ele partir dos dados recebidos.
   const [formVersion, setFormVersion] = useState(0)
@@ -25,19 +24,12 @@ const AgentFormPage = () => {
             setInitialData({
               name: agent.name,
               description: agent.description,
-              systemPrompt: agent.systemPrompt,
               collectName: agent.collectName,
               collectEmail: agent.collectEmail,
               collectPhone: agent.collectPhone,
-              chatModel: agent.chatModel || 'gpt-4o',
               telegramBotName: agent.telegramBotName,
               telegramBotToken: agent.telegramBotToken,
-              // A chave salva nunca volta para o cliente: o campo começa vazio e
-              // deixar em branco preserva o que está no banco.
-              openAIApiKey: null,
-              removeOpenAIApiKey: false,
             })
-            setHasSavedOpenAIApiKey(agent.hasOpenAIApiKey)
             setFormVersion((v) => v + 1)
           } else {
             toast.error('Agente não encontrado')
@@ -76,7 +68,11 @@ const AgentFormPage = () => {
       <PageHeader
         backTo={{ to: '/admin/agents', label: 'Meus agentes' }}
         title={isEditing ? 'Editar agente' : 'Novo agente'}
-        description={isEditing ? 'Atualize as informações do agente.' : 'Preencha os dados para criar um novo agente.'}
+        description={
+          isEditing
+            ? 'Atualize as informações do agente.'
+            : 'Preencha os dados para criar um novo agente. Ele começa com os modelos da AvaBot e um prompt padrão, que você ajusta em Modelos de IA.'
+        }
       />
 
       <div className="w-full max-w-[960px]">
@@ -85,8 +81,7 @@ const AgentFormPage = () => {
           initialData={initialData}
           onSubmit={handleSubmit}
           loading={loading}
-          agentId={isEditing ? Number(id) : undefined}
-          hasSavedOpenAIApiKey={hasSavedOpenAIApiKey}
+          isEditing={isEditing}
         />
       </div>
     </div>

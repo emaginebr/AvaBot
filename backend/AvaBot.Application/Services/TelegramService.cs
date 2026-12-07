@@ -1,3 +1,4 @@
+using AvaBot.Infra.Interfaces.AppServices;
 using System.Security.Cryptography;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
@@ -71,7 +72,8 @@ public class TelegramService
                 agent.AgentId,
                 message.From?.FirstName,
                 null,
-                null);
+                null,
+                AiUsageChannel.Telegram);
 
             var existingChat = await _telegramChatRepo.GetByChatIdAsync(message.Chat.Id);
             if (existingChat != null)
@@ -126,7 +128,6 @@ public class TelegramService
             await foreach (var token in _chatService.ProcessMessageAsync(
                 agent.AgentId,
                 telegramChat.ChatSessionId,
-                agent.ChatModel,
                 agent.SystemPrompt,
                 message.Text!,
                 AiUsageChannel.Telegram))
@@ -135,6 +136,12 @@ public class TelegramService
             }
 
             await SendMessageAsync(botClient, message.Chat.Id, fullResponse);
+        }
+        catch (Exception ex) when (AiServiceUnavailable.Is(ex))
+        {
+            // Feature 027: sem saldo ou sem modelos configurados, a mesma frase de todos os canais.
+            _logger.LogWarning("IA indisponivel para o agente {AgentId} no Telegram: {Reason}", agent.AgentId, AiServiceUnavailable.ErrorCode(ex));
+            await SendMessageAsync(botClient, message.Chat.Id, AiServiceUnavailable.Message);
         }
         catch (Exception ex)
         {

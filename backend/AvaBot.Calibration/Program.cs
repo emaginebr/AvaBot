@@ -99,7 +99,10 @@ async Task<int> RunAsync()
         Slug = options.Agent.Slug,
         SystemPrompt = systemPrompt,
         ChatModel = options.OpenAI.ChatModel,
-        OpenAIApiKeyEncrypted = options.OpenAI.ApiKey,
+        AiApiKeyEncrypted = options.OpenAI.ApiKey,
+        // Feature 027: a calibracao usa a OpenAI com a chave do proprio usuario (modelos proprios).
+        AiMode = AiMode.Own,
+        AiProvider = AiProvider.OpenAI,
         PowerBIEnabled = options.PowerBI.Enabled && HasPowerBICredentials()
     };
 
@@ -135,7 +138,13 @@ async Task<int> RunAsync()
 
     services.AddSingleton<IPowerBIClient, PowerBIClient>();
     services.AddSingleton<IAiUsageRecorder<AiUsageRecord>, NullAiUsageRecorder>();
-    services.AddSingleton<IOpenAIService, OpenAIService>();
+    services.Configure<AvaBot.DTO.Settings.AiModelsSettings>(configuration.GetSection(AvaBot.DTO.Settings.AiModelsSettings.SectionName));
+    services.Configure<AvaBot.DTO.Settings.AvaBotModelsSettings>(configuration.GetSection(AvaBot.DTO.Settings.AvaBotModelsSettings.SectionName));
+    services.AddSingleton<IAiProtocolClient, OpenAICompatibleClient>();
+    services.AddSingleton<IAiProtocolClient, AnthropicCompatibleClient>();
+    services.AddSingleton<IAiConnectionResolver, AiConnectionResolver>();
+    services.AddSingleton<ITokenQuotaService, NullTokenQuotaService>();
+    services.AddSingleton<IAiService, AiService>();
     services.AddSingleton<SearchService>();
     services.AddSingleton<PowerBISchemaBuilder>();
     services.AddSingleton<PowerBIToolProvider>();
@@ -392,7 +401,7 @@ async Task<CalibrationConversation> RunConversationAsync(ChatService chatService
         try
         {
             turn.Result = await chatService.TestMessageAsync(
-                agent.AgentId, agent.ChatModel, agent.SystemPrompt, turn.Question, AiUsageChannel.Panel, turn.History);
+                agent.AgentId, agent.SystemPrompt, turn.Question, AiUsageChannel.Panel, turn.History);
             turn.Status = CalibrationTurnStatus.Concluida;
 
             history.Add(new AgentTestMessageInfo { Role = "user", Content = turn.Question });

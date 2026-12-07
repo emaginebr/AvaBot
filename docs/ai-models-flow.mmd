@@ -1,0 +1,25 @@
+%% Diagram: Roteamento de uma consulta de IA no AiService (feature 027)
+%% Type: Flowchart
+%% Generated: 2026-12-07
+
+flowchart TD
+    call([Consulta do agente: Chat, SearchRewrite, AgentTest]) --> resolve[IAiConnectionResolver monta a AiConnection]
+    resolve --> mode{Modo do agente}
+    mode -->|AvaBot| configured{AvaBotModels:ApiKey configurada?}
+    configured -->|Não| notconf[AvaBotModelsNotConfiguredException]
+    configured -->|Sim| metered{Tipo sujeito à cota?}
+    metered -->|Sim| balance{used_tokens menor que quota_tokens?}
+    balance -->|Não| blocked[blocked_messages + 1 e TokenQuotaExceededException]
+    balance -->|Sim| format
+    metered -->|Não| format
+    mode -->|Próprio| format{Formato da API}
+    format -->|OpenAICompatible| openai[Adaptador OpenAI SDK]
+    format -->|AnthropicCompatible| anthropic[Adaptador Anthropic SDK]
+    openai --> round[Cada rodada: grava avabot_ai_usage]
+    anthropic --> round
+    round --> debit{Modo AvaBot e tipo sujeito à cota?}
+    debit -->|Sim| update[Debita entrada + saída em avabot_agent_token_balances]
+    debit -->|Não| done([Resposta entregue])
+    update --> done
+    notconf --> unavailable([Sistema não disponível no momento. Tente novamente mais tarde.])
+    blocked --> unavailable

@@ -24,6 +24,8 @@ public static class McpErrorMapper
 
     public static string ToMessage(Exception ex, string toolName) => ex switch
     {
+        // Feature 027: sem saldo ou sem modelos da AvaBot, a mesma frase de todos os canais.
+        _ when AiServiceUnavailable.Is(ex) => AiServiceUnavailable.Message,
         ValidationException validation => string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)),
         KeyNotFoundException or InvalidOperationException or ArgumentException or PowerBIApiException
             or AgentTestFailedException or McpException => ex.Message,

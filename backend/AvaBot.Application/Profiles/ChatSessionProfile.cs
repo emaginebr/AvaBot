@@ -9,7 +9,8 @@ public class ChatSessionProfile : Profile
     public ChatSessionProfile()
     {
         CreateMap<ChatSession, ChatSessionInfo>()
-            .ForMember(d => d.MessageCount, opt => opt.Ignore());
+            .ForMember(d => d.MessageCount, opt => opt.Ignore())
+            .ForMember(d => d.Channel, opt => opt.MapFrom(s => AiUsageChannelNames.ToKey(s.Channel)));
 
         CreateMap<ChatSession, ChatSessionResumeInfo>()
             .ForMember(d => d.MessageCount, opt => opt.Ignore())

@@ -14,15 +14,14 @@ public class IngestionServiceTest
 {
     private readonly Mock<IKnowledgeFileRepository<KnowledgeFile>> _fileRepoMock;
     private readonly Mock<IKnowledgeChunkRepository> _chunkRepositoryMock;
-    private readonly Mock<IOpenAIService> _openAIServiceMock;
     private readonly IngestionService _sut;
 
     public IngestionServiceTest()
     {
         _fileRepoMock = new Mock<IKnowledgeFileRepository<KnowledgeFile>>();
         _chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
-        _openAIServiceMock = new Mock<IOpenAIService>();
-        _sut = new IngestionService(_fileRepoMock.Object, _chunkRepositoryMock.Object, _openAIServiceMock.Object, NullLogger<IngestionService>.Instance);
+        // Feature 027 (research R4): a ingestao nao depende mais de provedor de IA.
+        _sut = new IngestionService(_fileRepoMock.Object, _chunkRepositoryMock.Object, NullLogger<IngestionService>.Instance);
     }
 
     [Fact]
@@ -51,7 +50,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
 
         // Act
         await _sut.ProcessFileAsync(1);
@@ -63,28 +61,15 @@ public class IngestionServiceTest
     }
 
     [Fact]
-    public async Task ProcessFileAsync_ShouldTagEmbeddingsAsKnowledgeIngestion()
+    public void Constructor_ShouldNotDependOnAnyAiProvider()
     {
-        // Arrange (feature 026)
-        var file = new KnowledgeFile
-        {
-            KnowledgeFileId = 1,
-            AgentId = 10,
-            FileContent = "Simple content",
-            ProcessingStatus = ProcessingStatus.Processing
-        };
-        _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
-        _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
+        // Feature 027 (research R4): sem embeddings, a ingestao nao chama provedor, nao exige chave
+        // e nao consome cota. Nenhum construtor recebe o servico de IA.
+        var parameters = typeof(IngestionService).GetConstructors()
+            .SelectMany(c => c.GetParameters())
+            .Select(p => p.ParameterType);
 
-        // Act
-        await _sut.ProcessFileAsync(1);
-
-        // Assert
-        _openAIServiceMock.Verify(s => s.GenerateEmbeddingAsync(
-            10,
-            It.Is<AiUsageContext>(u => u.Type == AiUsageType.KnowledgeIngestion && u.Channel == null && u.ChatSessionId == null),
-            It.IsAny<string>()), Times.AtLeastOnce);
+        Assert.DoesNotContain(typeof(IAiService), parameters);
     }
 
     [Fact]
@@ -123,7 +108,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(5)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f, 0.2f });
 
         await _sut.ProcessFileAsync(5);
 
@@ -146,7 +130,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.5f });
 
         List<ChunkData>? capturedChunks = null;
         _chunkRepositoryMock.Setup(s => s.IndexChunksAsync(10, 1, It.IsAny<List<ChunkData>>()))
@@ -160,9 +143,8 @@ public class IngestionServiceTest
     }
 
     [Fact]
-    public async Task ProcessFileAsync_ShouldSendChunksWithEmbeddings()
+    public async Task ProcessFileAsync_ShouldSendChunksWithoutEmbedding()
     {
-        var embedding = new float[] { 0.1f, 0.2f, 0.3f };
         var file = new KnowledgeFile
         {
             KnowledgeFileId = 1, AgentId = 10, FileContent = "Conteudo simples",
@@ -170,7 +152,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(embedding);
 
         List<ChunkData>? capturedChunks = null;
         _chunkRepositoryMock.Setup(s => s.IndexChunksAsync(10, 1, It.IsAny<List<ChunkData>>()))
@@ -179,7 +160,8 @@ public class IngestionServiceTest
         await _sut.ProcessFileAsync(1);
 
         Assert.NotNull(capturedChunks);
-        Assert.All(capturedChunks, c => Assert.Equal(embedding, c.Embedding));
+        Assert.NotEmpty(capturedChunks);
+        Assert.All(capturedChunks, c => Assert.Empty(c.Embedding));
     }
 
     [Fact]
@@ -193,7 +175,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
 
         List<ChunkData>? capturedChunks = null;
         _chunkRepositoryMock.Setup(s => s.IndexChunksAsync(10, 1, It.IsAny<List<ChunkData>>()))
@@ -209,25 +190,6 @@ public class IngestionServiceTest
     }
 
     [Fact]
-    public async Task ProcessFileAsync_ShouldGenerateEmbeddingForEachChunk()
-    {
-        var content = "Paragrafo A.\n\nParagrafo B.\n\nParagrafo C.";
-        var expectedChunks = IngestionService.ChunkText(content, 2000, 200);
-        var file = new KnowledgeFile
-        {
-            KnowledgeFileId = 1, AgentId = 10, FileContent = content,
-            ProcessingStatus = ProcessingStatus.Processing
-        };
-        _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
-        _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
-
-        await _sut.ProcessFileAsync(1);
-
-        _openAIServiceMock.Verify(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()), Times.Exactly(expectedChunks.Count));
-    }
-
-    [Fact]
     public async Task ProcessFileAsync_ShouldDeleteOldChunks_BeforeIndexingNew()
     {
         var callOrder = new List<string>();
@@ -238,7 +200,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
 
         _chunkRepositoryMock.Setup(s => s.DeleteChunksByFileIdAsync(1))
             .Callback(() => callOrder.Add("delete"));
@@ -262,7 +223,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(42)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
 
         await _sut.ProcessFileAsync(42);
 
@@ -282,7 +242,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(7)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
 
         await _sut.ProcessFileAsync(7);
 
@@ -317,7 +276,6 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
         _chunkRepositoryMock.Setup(s => s.IndexChunksAsync(10, 1, It.IsAny<List<ChunkData>>()))
             .ThrowsAsync(new Exception("Index failed"));
 
@@ -340,13 +298,11 @@ public class IngestionServiceTest
         };
         _fileRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(file);
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>())).ReturnsAsync((KnowledgeFile f) => f);
-        _openAIServiceMock.Setup(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>())).ReturnsAsync(new float[] { 0.1f });
 
         await _sut.ProcessFileAsync(1);
 
         _chunkRepositoryMock.Verify(s => s.IndexChunksAsync(10, 1,
             It.Is<List<ChunkData>>(list => list.Count == expectedChunks.Count)), Times.Once);
-        _openAIServiceMock.Verify(s => s.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()), Times.Exactly(expectedChunks.Count));
         Assert.Equal(ProcessingStatus.Ready, file.ProcessingStatus);
     }
 

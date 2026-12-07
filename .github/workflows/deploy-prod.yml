@@ -308,6 +308,8 @@ jobs:
           POWERBI_SECRET_ENCRYPTION_KEY: ${{ secrets.POWERBI_SECRET_ENCRYPTION_KEY }}
           # Opcional (feature 025): sem ele o envio de email fica desligado.
           AVABOT_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_MAILERSEND_API_TOKEN }}
+          # Opcional (feature 027): sem ele os agentes no modo AvaBot respondem "Sistema não disponível".
+          AVABOT_AI_API_KEY: ${{ secrets.AVABOT_AI_API_KEY }}
           GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER || vars.GHCR_PULL_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
@@ -320,7 +322,8 @@ jobs:
             ConnectionStrings__AvaBotContext:AVABOT_CONNECTION_STRING \
             Auth__JwtSecret:AVABOT_JWT_SECRET \
             PowerBI__SecretEncryptionKey:POWERBI_SECRET_ENCRYPTION_KEY \
-            MailerSend__ApiToken:AVABOT_MAILERSEND_API_TOKEN; do
+            MailerSend__ApiToken:AVABOT_MAILERSEND_API_TOKEN \
+            AvaBotModels__ApiKey:AVABOT_AI_API_KEY; do
             key="${pair%%:*}"
             var="${pair#*:}"
             [[ -n "${!var:-}" ]] || continue

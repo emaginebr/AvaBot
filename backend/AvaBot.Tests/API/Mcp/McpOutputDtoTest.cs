@@ -53,7 +53,7 @@ public class McpOutputDtoTest
             foreach (var fragment in ForbiddenFragments)
                 Assert.False(lower.Contains(fragment), $"{type.Name}.{name} contem '{fragment}'");
 
-            // "apikey" so e aceito como indicador de presenca (hasOpenAIApiKey), nunca como valor.
+            // "apikey" so e aceito como indicador de presenca (hasAiApiKey), nunca como valor.
             if (lower.Contains("apikey"))
                 Assert.StartsWith("has", lower);
         }
@@ -74,7 +74,7 @@ public class McpOutputDtoTest
             SystemPrompt = "prompt",
             ChatModel = "gpt-4o",
             Status = 1,
-            OpenAIApiKeyEncrypted = "ENC-sk-live-12345",
+            AiApiKeyEncrypted = "ENC-sk-live-12345",
             TelegramBotName = "suporte_bot",
             TelegramBotToken = "123456:ABC-TOKEN-TELEGRAM",
             TelegramWebhookSecret = "WEBHOOK-SECRET-XYZ",
@@ -84,13 +84,13 @@ public class McpOutputDtoTest
 
         var json = JsonSerializer.Serialize(mapper.Map<AgentMcpInfo>(agent), McpJson.Options);
 
-        Assert.Contains("\"hasOpenAIApiKey\":true", json);
+        Assert.Contains("\"hasAiApiKey\":true", json);
         Assert.Contains("\"telegramBotConfigured\":true", json);
         Assert.Contains("\"whatsappConfigured\":true", json);
         Assert.Contains("\"active\":true", json);
         foreach (var secret in new[] { "ENC-sk-live-12345", "123456:ABC-TOKEN-TELEGRAM", "WEBHOOK-SECRET-XYZ", "WPP-TOKEN-987" })
             Assert.DoesNotContain(secret, json);
-        foreach (var key in new[] { "\"openAIApiKey\"", "\"telegramBotToken\"", "\"telegramWebhookSecret\"", "\"whatsappToken\"" })
+        foreach (var key in new[] { "\"openAIApiKey\"", "\"apiKey\"", "\"aiApiKeyEncrypted\"", "\"telegramBotToken\"", "\"telegramWebhookSecret\"", "\"whatsappToken\"" })
             Assert.DoesNotContain(key, json);
 
         var summaryJson = JsonSerializer.Serialize(mapper.Map<AgentMcpSummaryInfo>(agent), McpJson.Options);

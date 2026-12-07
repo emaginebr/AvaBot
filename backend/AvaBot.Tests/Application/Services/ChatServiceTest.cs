@@ -18,7 +18,7 @@ public class ChatServiceTest
 
     private readonly Mock<SearchService> _searchServiceMock;
     private readonly Mock<IKnowledgeChunkRepository> _chunkRepositoryMock;
-    private readonly Mock<IOpenAIService> _openAIServiceMock;
+    private readonly Mock<IAiService> _aiServiceMock;
     private readonly Mock<IChatSessionRepository<ChatSession>> _sessionRepoMock;
     private readonly Mock<IChatMessageRepository<ChatMessage>> _messageRepoMock;
     private readonly Mock<IAgentRepository<Agent>> _agentRepoMock;
@@ -33,7 +33,7 @@ public class ChatServiceTest
     public ChatServiceTest()
     {
         _chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
-        _openAIServiceMock = new Mock<IOpenAIService>();
+        _aiServiceMock = new Mock<IAiService>();
         _searchServiceMock = new Mock<SearchService>(_chunkRepositoryMock.Object);
         _sessionRepoMock = new Mock<IChatSessionRepository<ChatSession>>();
         _messageRepoMock = new Mock<IChatMessageRepository<ChatMessage>>();
@@ -67,7 +67,7 @@ public class ChatServiceTest
 
         _sut = new ChatService(
             _searchServiceMock.Object,
-            _openAIServiceMock.Object,
+            _aiServiceMock.Object,
             _sessionRepoMock.Object,
             _messageRepoMock.Object,
             _agentRepoMock.Object,
@@ -148,19 +148,19 @@ public class ChatServiceTest
         _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
 
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.StreamChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
             .Returns(NoTokens);
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quanto exportamos?", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Quanto exportamos?", AiUsageChannel.Web));
 
         // Assert (SC-005: sem a flag, o caminho executado e o atual)
-        _openAIServiceMock.Verify(o => o.StreamChatCompletionAsync(
-            AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()), Times.Once);
-        _openAIServiceMock.Verify(o => o.StreamChatCompletionWithToolsAsync(
-            It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+        _aiServiceMock.Verify(o => o.StreamChatCompletionAsync(
+            AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _aiServiceMock.Verify(o => o.StreamChatCompletionWithToolsAsync(
+            It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
             It.IsAny<IReadOnlyList<ChatToolDefinition>>(), It.IsAny<Func<ChatToolCall, CancellationToken, Task<string>>>(),
             It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -175,12 +175,12 @@ public class ChatServiceTest
         string? capturedPrompt = null;
         long capturedAgentId = 0;
 
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.StreamChatCompletionWithToolsAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<IReadOnlyList<ChatToolDefinition>>(), It.IsAny<Func<ChatToolCall, CancellationToken, Task<string>>>(),
                 It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Returns((long agentId, AiUsageContext _, string model, string systemPrompt, List<ChatCompletionMessage> messages,
+            .Returns((long agentId, AiUsageContext _, string systemPrompt, List<ChatCompletionMessage> messages,
                 IReadOnlyList<ChatToolDefinition> tools, Func<ChatToolCall, CancellationToken, Task<string>> executor,
                 int maxToolCalls, CancellationToken token) =>
             {
@@ -193,11 +193,11 @@ public class ChatServiceTest
             });
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quanto exportamos de tilapia em 2025?", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Quanto exportamos de tilapia em 2025?", AiUsageChannel.Web));
 
         // Assert
-        _openAIServiceMock.Verify(o => o.StreamChatCompletionAsync(
-            It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _aiServiceMock.Verify(o => o.StreamChatCompletionAsync(
+            It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()), Times.Never);
 
         Assert.Equal(AgentId, capturedAgentId);
 
@@ -211,12 +211,12 @@ public class ChatServiceTest
 
     private void SetupToolCompletion(Func<ChatCompletionTrace?, string> behavior)
     {
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionWithToolsAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<IReadOnlyList<ChatToolDefinition>>(), It.IsAny<Func<ChatToolCall, CancellationToken, Task<string>>>(),
                 It.IsAny<int>(), It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
-            .ReturnsAsync((long _, AiUsageContext _, string _, string _, List<ChatCompletionMessage> _,
+            .ReturnsAsync((long _, AiUsageContext _, string _, List<ChatCompletionMessage> _,
                 IReadOnlyList<ChatToolDefinition> _, Func<ChatToolCall, CancellationToken, Task<string>> _,
                 int _, CancellationToken _, ChatCompletionTrace? trace) => behavior(trace));
     }
@@ -254,6 +254,8 @@ public class ChatServiceTest
         SetupToolCompletion(trace =>
         {
             Assert.NotNull(trace);
+            // Feature 027: o AiService preenche o modelo efetivo no trace; o resultado o repassa.
+            trace!.Model = "qwen-plus";
             AddRound(trace!, "tool_calls", new ChatTraceToolCall
             {
                 Id = "call_1",
@@ -268,11 +270,11 @@ public class ChatServiceTest
         });
 
         // Act
-        var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Quanto exportamos?", AiUsageChannel.Panel);
+        var result = await _sut.TestMessageAsync(AgentId, "Prompt", "Quanto exportamos?", AiUsageChannel.Panel);
 
         // Assert
         Assert.Equal("resposta", result.AssistantResponse);
-        Assert.Equal("gpt-4o", result.ChatModel);
+        Assert.Equal("qwen-plus", result.ChatModel);
         Assert.True(result.PowerBIAvailable);
         Assert.Equal(new[] { "Comercio Internacional" }, result.PowerBIDatasets);
         Assert.Equal(5, result.MaxQueryAttempts);
@@ -298,14 +300,14 @@ public class ChatServiceTest
         _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
 
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
             .ReturnsAsync("ok");
 
         // Act
-        var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Oi", AiUsageChannel.Panel);
+        var result = await _sut.TestMessageAsync(AgentId, "Prompt", "Oi", AiUsageChannel.Panel);
 
         // Assert
         Assert.Contains($"DATA DE HOJE: {DateTime.Now:yyyy-MM-dd}", result.SystemPrompt);
@@ -319,18 +321,18 @@ public class ChatServiceTest
         _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
 
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
-            .ReturnsAsync((long _, AiUsageContext _, string _, string _, List<ChatCompletionMessage> _, CancellationToken _, ChatCompletionTrace? trace) =>
+            .ReturnsAsync((long _, AiUsageContext _, string _, List<ChatCompletionMessage> _, CancellationToken _, ChatCompletionTrace? trace) =>
             {
                 AddRound(trace!, "stop");
                 return "ok";
             });
 
         // Act
-        var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Oi", AiUsageChannel.Panel);
+        var result = await _sut.TestMessageAsync(AgentId, "Prompt", "Oi", AiUsageChannel.Panel);
 
         // Assert
         Assert.False(result.PowerBIAvailable);
@@ -354,7 +356,7 @@ public class ChatServiceTest
 
         // Act
         var ex = await Assert.ThrowsAsync<AgentTestFailedException>(
-            () => _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Quanto exportamos?", AiUsageChannel.Panel));
+            () => _sut.TestMessageAsync(AgentId, "Prompt", "Quanto exportamos?", AiUsageChannel.Panel));
 
         // Assert (research R5)
         Assert.Equal("rate limit da OpenAI", ex.Message);
@@ -366,16 +368,95 @@ public class ChatServiceTest
     [Fact]
     public async Task TestMessageAsync_ShouldRethrowOriginal_WhenModelFailsBeforeAnyRound()
     {
-        // Arrange: falha antes da primeira chamada (ex.: agente sem chave OpenAI)
+        // Arrange: falha antes da primeira chamada (ex.: agente com modelos proprios sem chave)
         ArrangeChatPipeline();
         ArrangeAgentWithUsableDataset();
 
-        SetupToolCompletion(_ => throw new InvalidOperationException("Este agente ainda nao possui uma chave OpenAI configurada."));
+        SetupToolCompletion(_ => throw new MissingAiKeyException());
 
         // Act & Assert
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Quanto exportamos?", AiUsageChannel.Panel));
-        Assert.Contains("chave OpenAI", ex.Message);
+        var ex = await Assert.ThrowsAsync<MissingAiKeyException>(
+            () => _sut.TestMessageAsync(AgentId, "Prompt", "Quanto exportamos?", AiUsageChannel.Panel));
+        Assert.Equal(MissingAiKeyException.DefaultMessage, ex.Message);
+    }
+
+    // ---------- IA indisponivel (feature 027) ----------
+
+    [Fact]
+    public async Task TestMessageAsync_ShouldPropagateQuotaExceeded_InsteadOfAgentTestFailed_WhenARoundWasTraced()
+    {
+        // Arrange: mesmo com rodada registrada, sem saldo nao vira falha de teste com parcial
+        ArrangeChatPipeline();
+        ArrangeAgentWithUsableDataset();
+
+        SetupToolCompletion(trace =>
+        {
+            AddRound(trace!, "tool_calls");
+            throw new TokenQuotaExceededException(AgentId);
+        });
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<TokenQuotaExceededException>(
+            () => _sut.TestMessageAsync(AgentId, "Prompt", "Quanto exportamos?", AiUsageChannel.Panel));
+        Assert.True(AiServiceUnavailable.Is(ex));
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_ShouldPropagateQuotaExceeded_WhenTheSearchRewriteHasNoBalance()
+    {
+        // Arrange: a reescrita nao pode cair no plano B quando a IA esta indisponivel
+        ArrangeChatPipeline();
+        _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(FollowUpConversation());
+        CaptureStreamedMessages();
+        _aiServiceMock
+            .Setup(o => o.ChatCompletionAsync(
+                AgentId, It.IsAny<AiUsageContext>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+                It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
+            .ThrowsAsync(new TokenQuotaExceededException(AgentId));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<TokenQuotaExceededException>(
+            () => ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Quais são?", AiUsageChannel.Web)));
+        _chunkRepositoryMock.Verify(e => e.TextSearchAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+        _aiServiceMock.Verify(o => o.StreamChatCompletionAsync(
+            It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task TestMessageAsync_ShouldPropagateQuotaExceeded_WhenTheSearchRewriteHasNoBalance()
+    {
+        // Arrange
+        ArrangeChatPipeline();
+        _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
+            .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
+        _aiServiceMock
+            .Setup(o => o.ChatCompletionAsync(
+                AgentId, It.IsAny<AiUsageContext>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+                It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
+            .ThrowsAsync(new TokenQuotaExceededException(AgentId));
+        var history = new List<AgentTestMessageInfo>
+        {
+            new() { Role = "user", Content = "Quem é presidente" },
+            new() { Role = "assistant", Content = "Eduardo Lobo." }
+        };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<TokenQuotaExceededException>(
+            () => _sut.TestMessageAsync(AgentId, "Prompt", "Quais são?", AiUsageChannel.Panel, history));
+    }
+
+    [Fact]
+    public async Task CreateSessionAsync_ShouldStoreTheChannel_WhenInformed()
+    {
+        // Arrange
+        _sessionRepoMock.Setup(r => r.CreateAsync(It.IsAny<ChatSession>()))
+            .ReturnsAsync((ChatSession s) => s);
+
+        // Act
+        var result = await _sut.CreateSessionAsync(1, "John", null, null, AiUsageChannel.Panel);
+
+        // Assert
+        Assert.Equal(AiUsageChannel.Panel, result.Channel);
     }
 
     [Fact]
@@ -387,11 +468,11 @@ public class ChatServiceTest
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
 
         List<ChatCompletionMessage>? sent = null;
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
-            .ReturnsAsync((long _, AiUsageContext _, string _, string _, List<ChatCompletionMessage> messages, CancellationToken _, ChatCompletionTrace? _) =>
+            .ReturnsAsync((long _, AiUsageContext _, string _, List<ChatCompletionMessage> messages, CancellationToken _, ChatCompletionTrace? _) =>
             {
                 sent = messages;
                 return "ok";
@@ -404,7 +485,7 @@ public class ChatServiceTest
         };
 
         // Act
-        var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Todos os produtos", AiUsageChannel.Panel, history);
+        var result = await _sut.TestMessageAsync(AgentId, "Prompt", "Todos os produtos", AiUsageChannel.Panel, history);
 
         // Assert (FR-021)
         Assert.NotNull(sent);
@@ -424,11 +505,11 @@ public class ChatServiceTest
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
 
         List<ChatCompletionMessage>? sent = null;
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
-            .ReturnsAsync((long _, AiUsageContext _, string _, string _, List<ChatCompletionMessage> messages, CancellationToken _, ChatCompletionTrace? _) =>
+            .ReturnsAsync((long _, AiUsageContext _, string _, List<ChatCompletionMessage> messages, CancellationToken _, ChatCompletionTrace? _) =>
             {
                 sent = messages;
                 return "ok";
@@ -439,7 +520,7 @@ public class ChatServiceTest
             .ToList();
 
         // Act
-        var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "pergunta", AiUsageChannel.Panel, history);
+        var result = await _sut.TestMessageAsync(AgentId, "Prompt", "pergunta", AiUsageChannel.Panel, history);
 
         // Assert
         Assert.Equal(4, result.HistoryOmittedCount);
@@ -466,10 +547,10 @@ public class ChatServiceTest
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
 
         var captured = new List<ChatCompletionMessage>();
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.StreamChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
-            .Callback((long _, AiUsageContext _, string _, string _, List<ChatCompletionMessage> messages, CancellationToken _) => captured.AddRange(messages))
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
+            .Callback((long _, AiUsageContext _, string _, List<ChatCompletionMessage> messages, CancellationToken _) => captured.AddRange(messages))
             .Returns(NoTokens);
         return captured;
     }
@@ -483,7 +564,7 @@ public class ChatServiceTest
         var sent = CaptureStreamedMessages();
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quais são?", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Quais são?", AiUsageChannel.Web));
 
         // Assert: historico da sessao, na ordem, e a pergunta atual por ultimo
         Assert.Equal(new[] { "user", "assistant", "user" }, sent!.Select(m => m.Role));
@@ -512,11 +593,11 @@ public class ChatServiceTest
     private List<ChatCompletionMessage> ArrangeSearchRewrite(string rewritten)
     {
         var sent = new List<ChatCompletionMessage>();
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
-            .Callback((long _, AiUsageContext _, string _, string _, List<ChatCompletionMessage> messages, CancellationToken _, ChatCompletionTrace? _) => sent.AddRange(messages))
+            .Callback((long _, AiUsageContext _, string _, List<ChatCompletionMessage> messages, CancellationToken _, ChatCompletionTrace? _) => sent.AddRange(messages))
             .ReturnsAsync(rewritten);
         return sent;
     }
@@ -531,7 +612,7 @@ public class ChatServiceTest
         var rewriteRequest = ArrangeSearchRewrite(RewrittenQuestion);
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "1", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "1", AiUsageChannel.Web));
 
         // Assert: a reescrita recebe a conversa (com o menu de opcoes) e a busca usa a pergunta completa
         var request = Assert.Single(rewriteRequest);
@@ -550,7 +631,7 @@ public class ChatServiceTest
         ArrangeSearchRewrite(RewrittenQuestion);
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "1", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "1", AiUsageChannel.Web));
 
         // Assert: a reescrita so vale para a busca; o modelo recebe o historico e a mensagem original
         Assert.Equal(new[] { "user", "assistant", "user", "assistant", "user" }, sent.Select(m => m.Role));
@@ -564,14 +645,14 @@ public class ChatServiceTest
         ArrangeChatPipeline();
         _messageRepoMock.Setup(r => r.GetRecentBySessionIdAsync(SessionId, 10)).ReturnsAsync(FollowUpConversation());
         CaptureStreamedMessages();
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
             .ThrowsAsync(new InvalidOperationException("OpenAI fora do ar"));
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quais são?", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Quais são?", AiUsageChannel.Web));
 
         // Assert: a conversa segue, com a busca na pergunta anterior + a mensagem
         _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente Quais são?", It.IsAny<int>()), Times.Once);
@@ -585,12 +666,12 @@ public class ChatServiceTest
         CaptureStreamedMessages();
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quem é presidente", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Quem é presidente", AiUsageChannel.Web));
 
         // Assert: sem historico nao ha o que reescrever (nenhuma chamada extra ao modelo)
         _chunkRepositoryMock.Verify(e => e.TextSearchAsync(AgentId, "Quem é presidente", It.IsAny<int>()), Times.Once);
-        _openAIServiceMock.Verify(o => o.ChatCompletionAsync(
-            It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+        _aiServiceMock.Verify(o => o.ChatCompletionAsync(
+            It.IsAny<long>(), It.IsAny<AiUsageContext>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
             It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()), Times.Never);
     }
 
@@ -604,14 +685,14 @@ public class ChatServiceTest
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
 
         string? prompt = null;
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.StreamChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
-            .Callback((long _, AiUsageContext _, string _, string systemPrompt, List<ChatCompletionMessage> _, CancellationToken _) => prompt = systemPrompt)
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()))
+            .Callback((long _, AiUsageContext _, string systemPrompt, List<ChatCompletionMessage> _, CancellationToken _) => prompt = systemPrompt)
             .Returns(NoTokens);
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Quais são?", AiUsageChannel.Web));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Quais são?", AiUsageChannel.Web));
 
         // Assert
         Assert.NotNull(prompt);
@@ -626,9 +707,9 @@ public class ChatServiceTest
         ArrangeChatPipeline();
         _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
             .ReturnsAsync("ok");
         ArrangeSearchRewrite("\"Quem são os membros da estrutura institucional da ABIPESCA?\"\n");
@@ -640,7 +721,7 @@ public class ChatServiceTest
         };
 
         // Act
-        var result = await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Quais são?", AiUsageChannel.Panel, history);
+        var result = await _sut.TestMessageAsync(AgentId, "Prompt", "Quais são?", AiUsageChannel.Panel, history);
 
         // Assert: aspas e quebra de linha da reescrita saem; o teste mostra o texto pesquisado
         const string expected = "Quem são os membros da estrutura institucional da ABIPESCA?";
@@ -659,13 +740,13 @@ public class ChatServiceTest
         CaptureStreamedMessages();
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "Oi", AiUsageChannel.Telegram));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "Oi", AiUsageChannel.Telegram));
 
         // Assert
-        _openAIServiceMock.Verify(o => o.StreamChatCompletionAsync(
+        _aiServiceMock.Verify(o => o.StreamChatCompletionAsync(
             AgentId,
             It.Is<AiUsageContext>(u => u.Type == AiUsageType.Chat && u.Channel == AiUsageChannel.Telegram && u.ChatSessionId == SessionId),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -678,13 +759,13 @@ public class ChatServiceTest
         ArrangeSearchRewrite(RewrittenQuestion);
 
         // Act
-        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "gpt-4o", "Prompt", "1", AiUsageChannel.Widget));
+        await ConsumeAsync(_sut.ProcessMessageAsync(AgentId, SessionId, "Prompt", "1", AiUsageChannel.Widget));
 
         // Assert
-        _openAIServiceMock.Verify(o => o.ChatCompletionAsync(
+        _aiServiceMock.Verify(o => o.ChatCompletionAsync(
             AgentId,
             It.Is<AiUsageContext>(u => u.Type == AiUsageType.SearchRewrite && u.Channel == AiUsageChannel.Widget && u.ChatSessionId == SessionId),
-            It.IsAny<string>(), ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
+            ChatService.SearchRewritePrompt, It.IsAny<List<ChatCompletionMessage>>(),
             It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()), Times.Once);
     }
 
@@ -695,9 +776,9 @@ public class ChatServiceTest
         ArrangeChatPipeline();
         _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId))
             .ReturnsAsync(new Agent { AgentId = AgentId, PowerBIEnabled = false });
-        _openAIServiceMock
+        _aiServiceMock
             .Setup(o => o.ChatCompletionAsync(
-                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+                AgentId, It.IsAny<AiUsageContext>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
                 It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()))
             .ReturnsAsync("ok");
         var history = new List<AgentTestMessageInfo>
@@ -707,18 +788,18 @@ public class ChatServiceTest
         };
 
         // Act
-        await _sut.TestMessageAsync(AgentId, "gpt-4o", "Prompt", "Quais são?", AiUsageChannel.Mcp, history);
+        await _sut.TestMessageAsync(AgentId, "Prompt", "Quais são?", AiUsageChannel.Mcp, history);
 
         // Assert: reescrita + resposta, ambas como teste do agente pelo MCP
-        _openAIServiceMock.Verify(o => o.ChatCompletionAsync(
+        _aiServiceMock.Verify(o => o.ChatCompletionAsync(
             AgentId,
             It.Is<AiUsageContext>(u => u.Type == AiUsageType.AgentTest && u.Channel == AiUsageChannel.Mcp && u.ChatSessionId == null),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+            It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
             It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()), Times.Exactly(2));
-        _openAIServiceMock.Verify(o => o.ChatCompletionAsync(
+        _aiServiceMock.Verify(o => o.ChatCompletionAsync(
             It.IsAny<long>(),
             It.Is<AiUsageContext>(u => u.Type != AiUsageType.AgentTest),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
+            It.IsAny<string>(), It.IsAny<List<ChatCompletionMessage>>(),
             It.IsAny<CancellationToken>(), It.IsAny<ChatCompletionTrace?>()), Times.Never);
     }
 

@@ -1,7 +1,20 @@
 # Consumo de tokens
 
-A feature 026 grava o consumo de tokens de cada consulta que o AvaBot faz ao provedor de IA (hoje a
-OpenAI). No painel, o consumo aparece no cartão **Consumo de tokens** do dashboard.
+> Registro do consumo de tokens de cada consulta ao provedor de IA (feature 026, ajustado pela
+> feature 027).
+
+**Last Updated:** 2026-12-07
+
+---
+
+A feature 026 grava o consumo de tokens de cada consulta que o AvaBot faz ao provedor de IA. Desde a
+feature 027, o provedor pode ser OpenAI, Qwen ou Claude, nos modelos da AvaBot ou nos próprios do
+agente (veja [AI_MODELS.md](AI_MODELS.md)). No painel, o consumo aparece no cartão **Consumo de
+tokens** do dashboard.
+
+Este registro é a medição; a **cota mensal** dos modelos da AvaBot é outra tabela
+(`avabot_agent_token_balances`), debitada na hora pelas mesmas rodadas. Veja
+[AI_MODELS.md](AI_MODELS.md#cota-mensal-de-tokens).
 
 ## O que é registrado
 
@@ -13,12 +26,13 @@ gerar várias rodadas:
 
 | Campo | Conteúdo |
 |---|---|
-| `agent_id` | agente cuja chave fez a consulta |
+| `agent_id` | agente que fez a consulta |
 | `chat_session_id` | conversa, quando houver |
-| `usage_type` | 1 Conversa, 2 Reescrita da busca, 3 Teste do agente, 4 Base de conhecimento |
+| `usage_type` | 1 Conversa, 2 Reescrita da busca, 3 Teste do agente, 4 Base de conhecimento (sem registros novos desde a 027) |
 | `channel` | 1 Site, 2 Widget, 3 Telegram, 4 WhatsApp, 5 Painel, 6 MCP; vazio na base de conhecimento |
-| `provider` / `model` | ex.: `openai` / `gpt-4o-mini` (o modelo configurado no agente) |
-| `operation` | `chat` ou `embedding` |
+| `ai_mode` | 1 Modelos da AvaBot, 2 Modelos próprios (feature 027). Os registros anteriores à 027 ficaram como 2, porque todos usavam a chave do agente |
+| `provider` / `model` | provedor real e modelo usados na consulta: `openai`, `qwen` ou `claude`; ex.: `qwen` / `qwen3.7-plus` no modo AvaBot. Os registros anteriores à 027 são todos `openai` |
+| `operation` | `chat`; `embedding` só nos registros antigos |
 | `input_tokens` / `output_tokens` | tokens de entrada e de saída |
 | `cached_input_tokens` / `reasoning_tokens` | parte da entrada vinda do cache e tokens de raciocínio, quando o provedor informa |
 | `duration_ms` / `created_at` | duração da rodada e momento da consulta, em UTC |
@@ -32,10 +46,15 @@ gerar várias rodadas:
 - O relatório de calibração (`AvaBot.Calibration`) roda fora da API e não grava nada. O consumo dele
   continua no próprio relatório.
 
-### Site e widget
+### Site, widget e painel
 
-O site e o widget usam o mesmo WebSocket. O widget envia `channel=widget` na URL; sem esse parâmetro,
-a consulta conta como site.
+O site, o widget e o chat do dashboard usam o mesmo WebSocket. O widget envia `channel=widget` e o
+cartão "Converse com o agente" do dashboard envia `channel=panel` na URL; sem esse parâmetro, a
+consulta conta como site. O teste de conexão de **Modelos de IA** também é registrado no canal
+Painel, como Teste do agente.
+
+Desde a feature 027, a sessão também guarda o canal de origem (`avabot_chat_sessions.channel`, nulo
+nas sessões antigas), e a lista de Sessões mostra o selo do canal.
 
 ## Como a gravação funciona
 
@@ -72,7 +91,7 @@ O contrato completo está em
 Últimos registros:
 
 ```sql
-SELECT created_at, agent_id, usage_type, channel, model, operation,
+SELECT created_at, agent_id, usage_type, channel, ai_mode, provider, model, operation,
        input_tokens, output_tokens, cached_input_tokens, reasoning_tokens
 FROM avabot_ai_usage
 ORDER BY ai_usage_id DESC
@@ -93,6 +112,19 @@ GROUP BY 1, 2
 ORDER BY 1 DESC, 4 DESC;
 ```
 
+Consumo por modo e provedor nos últimos 30 dias:
+
+```sql
+SELECT ai_mode, provider, model,
+       SUM(COALESCE(input_tokens, 0))  AS entrada,
+       SUM(COALESCE(output_tokens, 0)) AS saida,
+       COUNT(*)                        AS consultas
+FROM avabot_ai_usage
+WHERE created_at >= now() at time zone 'utc' - interval '30 days'
+GROUP BY 1, 2, 3
+ORDER BY 1, 4 DESC;
+```
+
 Rodadas de uma conversa:
 
 ```sql
@@ -102,9 +134,12 @@ WHERE chat_session_id = :id
 ORDER BY ai_usage_id;
 ```
 
-## Observação: embeddings não usados
+## Embeddings desligados
 
-Desde a feature 021, a busca na base de conhecimento é por texto (PostgreSQL full-text). Mesmo assim,
-o processamento de documentos ainda gera um embedding por trecho, que é gravado e não é usado na
-busca. Esse gasto aparece no cartão como **Base de conhecimento**. Parar de gerar os embeddings fica
-para uma feature própria.
+Desde a feature 021, a busca na base de conhecimento é por texto (PostgreSQL full-text). Até a
+feature 026, o processamento de documentos ainda gerava um embedding por trecho, sem uso na busca.
+A feature 027 desligou essa geração: os trechos são gravados com o vetor vazio, e o processamento
+não chama nenhum provedor de IA. Por isso:
+- o tipo **Base de conhecimento** (`usage_type = 4`, `operation = 'embedding'`) não recebe
+  registros novos; os antigos continuam na tabela e no cartão, nos períodos em que existiram;
+- enviar documentos não consome a cota dos modelos da AvaBot.

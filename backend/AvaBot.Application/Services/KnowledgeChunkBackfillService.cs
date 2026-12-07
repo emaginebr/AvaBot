@@ -83,7 +83,7 @@ public class KnowledgeChunkBackfillService : BackgroundService
             var fileRepository = scope.ServiceProvider.GetRequiredService<IKnowledgeFileRepository<KnowledgeFile>>();
 
             // ProcessFileAsync nao lanca: em erro grava ProcessingStatus.Error no arquivo.
-            await ingestion.ProcessFileAsync(fileId, allowMissingEmbeddings: true);
+            await ingestion.ProcessFileAsync(fileId);
 
             var file = await fileRepository.GetByIdAsync(fileId);
             if (file == null)

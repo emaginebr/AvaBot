@@ -16,14 +16,15 @@ public class AgentInfo
     [JsonPropertyName("description")]
     public string? Description { get; set; }
 
-    [JsonPropertyName("systemPrompt")]
-    public string SystemPrompt { get; set; } = string.Empty;
+    // Feature 027: modelo efetivo (no modo AvaBot, o do sistema). Prompt e chave ficam em "Modelos de IA".
+    [JsonPropertyName("aiMode")]
+    public string AiMode { get; set; } = "avabot";
 
-    [JsonPropertyName("chatModel")]
-    public string ChatModel { get; set; } = string.Empty;
+    [JsonPropertyName("aiProvider")]
+    public string? AiProvider { get; set; }
 
-    [JsonPropertyName("hasOpenAIApiKey")]
-    public bool HasOpenAIApiKey { get; set; }
+    [JsonPropertyName("aiModel")]
+    public string? AiModel { get; set; }
 
     [JsonPropertyName("status")]
     public int Status { get; set; }
@@ -74,12 +75,6 @@ public class AgentInsertInfo
     [JsonPropertyName("description")]
     public string? Description { get; set; }
 
-    [JsonPropertyName("systemPrompt")]
-    public string SystemPrompt { get; set; } = string.Empty;
-
-    [JsonPropertyName("chatModel")]
-    public string ChatModel { get; set; } = "gpt-4o";
-
     [JsonPropertyName("collectName")]
     public bool CollectName { get; set; }
 
@@ -94,14 +89,6 @@ public class AgentInsertInfo
 
     [JsonPropertyName("telegramBotToken")]
     public string? TelegramBotToken { get; set; }
-
-    /// <summary>Chave nova em texto claro, aceita apenas na requisição. Nulo/vazio preserva a chave salva.</summary>
-    [JsonPropertyName("openAIApiKey")]
-    public string? OpenAIApiKey { get; set; }
-
-    /// <summary>Remoção explícita da credencial salva. Incompatível com openAIApiKey preenchida.</summary>
-    [JsonPropertyName("removeOpenAIApiKey")]
-    public bool RemoveOpenAIApiKey { get; set; }
 }
 
 public class TelegramWebhookInfo
@@ -294,22 +281,6 @@ public class WhatsappStatusInfo
     /// <summary>QR Code atual (data URL) enquanto a sessao aguarda o pareamento; null nos demais estados.</summary>
     [JsonPropertyName("qrCode")]
     public string? QrCode { get; set; }
-}
-
-public class AgentOpenAIDiagnoseInfo
-{
-    /// <summary>Chave atual do formulario. Opcional: vazio usa a credencial salva do agente.</summary>
-    [JsonPropertyName("apiKey")]
-    public string? ApiKey { get; set; }
-}
-
-public class AgentOpenAIDiagnoseResultInfo
-{
-    [JsonPropertyName("success")]
-    public bool Success { get; set; }
-
-    [JsonPropertyName("message")]
-    public string Message { get; set; } = string.Empty;
 }
 
 public class Result<T>

@@ -104,6 +104,7 @@ builder.Services.AddMcpServer(options =>
     .WithHttpTransport()
     .WithTools<AccountTools>(McpJson.Options)
     .WithTools<AgentTools>(McpJson.Options)
+    .WithTools<AiModelTools>(McpJson.Options)
     .WithTools<ConversationTools>(McpJson.Options)
     .WithTools<PowerBITools>(McpJson.Options)
     .WithTools<ChannelTools>(McpJson.Options)

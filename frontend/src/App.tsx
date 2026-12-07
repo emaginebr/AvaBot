@@ -11,6 +11,7 @@ import DashboardPage from './pages/admin/DashboardPage'
 import AgentListPage from './pages/admin/AgentListPage'
 import AgentFormPage from './pages/admin/AgentFormPage'
 import AgentSettingsPage from './pages/admin/AgentSettingsPage'
+import AiModelsPage from './pages/admin/AiModelsPage'
 import SessionListPage from './pages/admin/SessionListPage'
 import SessionDetailPage from './pages/admin/SessionDetailPage'
 import KnowledgeFilesPage from './pages/admin/KnowledgeFilesPage'
@@ -50,6 +51,7 @@ const App = () => {
           <Route path="/admin/agents/new" element={<AgentFormPage />} />
           <Route path="/admin/agents/:id/edit" element={<AgentFormPage />} />
           <Route path="/admin/settings" element={<AgentSettingsPage />} />
+          <Route path="/admin/ai-models" element={<AiModelsPage />} />
           <Route path="/admin/members" element={<AgentMembersPage />} />
           <Route path="/admin/telegram" element={<TelegramBotPage />} />
           <Route path="/admin/whatsapp" element={<WhatsappPage />} />

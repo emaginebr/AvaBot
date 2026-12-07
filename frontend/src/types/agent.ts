@@ -5,13 +5,14 @@ export interface AgentInfo {
   name: string;
   slug: string;
   description: string | null;
-  systemPrompt: string;
   status: number;
   collectName: boolean;
   collectEmail: boolean;
   collectPhone: boolean;
-  chatModel: string;
-  hasOpenAIApiKey: boolean;
+  /** Feature 027: modo e modelo efetivos (no modo AvaBot, os do sistema). */
+  aiMode: 'avabot' | 'own';
+  aiProvider: 'openai' | 'qwen' | 'claude' | null;
+  aiModel: string | null;
   telegramBotName: string | null;
   telegramBotToken: string | null;
   telegramWebhookSecret: string | null;
@@ -26,22 +27,11 @@ export interface AgentInfo {
 export interface AgentInsertInfo {
   name: string;
   description: string | null;
-  systemPrompt: string;
   collectName: boolean;
   collectEmail: boolean;
   collectPhone: boolean;
-  chatModel: string;
   telegramBotName: string | null;
   telegramBotToken: string | null;
-  /** Nova chave em texto claro; sai apenas na requisicao. Nulo/vazio preserva a salva. */
-  openAIApiKey: string | null;
-  /** Remocao explicita da credencial salva. */
-  removeOpenAIApiKey: boolean;
-}
-
-export interface AgentOpenAIDiagnoseResult {
-  success: boolean;
-  message: string;
 }
 
 export interface TelegramWebhookInfo {

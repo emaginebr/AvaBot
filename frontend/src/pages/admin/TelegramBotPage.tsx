@@ -73,16 +73,11 @@ const TelegramBotPage = () => {
       const result = await AgentService.update(selectedAgent.agentId, {
         name: selectedAgent.name,
         description: selectedAgent.description,
-        systemPrompt: selectedAgent.systemPrompt,
         collectName: selectedAgent.collectName,
         collectEmail: selectedAgent.collectEmail,
         collectPhone: selectedAgent.collectPhone,
-        chatModel: selectedAgent.chatModel,
         telegramBotName: botName.trim() || null,
         telegramBotToken: botToken.trim() || null,
-        // Esta tela não toca na credencial OpenAI: null + false preserva a chave salva.
-        openAIApiKey: null,
-        removeOpenAIApiKey: false,
       })
 
       if (result.sucesso) {

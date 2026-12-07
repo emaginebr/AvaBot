@@ -14,6 +14,15 @@ import StatusBadge from '../../components/admin/ui/StatusBadge'
 
 const pageSize = 20
 
+/** Canal da sessão (feature 027); sessões antigas não têm. */
+const CHANNEL_LABELS: Record<string, string> = {
+  panel: 'Painel',
+  web: 'Site',
+  widget: 'Widget',
+  telegram: 'Telegram',
+  whatsapp: 'WhatsApp',
+}
+
 const columns: DataColumn<ChatSessionInfo>[] = [
   {
     key: 'visitor',
@@ -24,6 +33,17 @@ const columns: DataColumn<ChatSessionInfo>[] = [
         <span className="block font-medium [overflow-wrap:anywhere] text-ink">{session.userName}</span>
       ) : (
         <span className="block text-ink-3">Anônimo</span>
+      ),
+  },
+  {
+    key: 'channel',
+    header: 'Canal',
+    nowrap: true,
+    cell: (session) =>
+      session.channel ? (
+        <StatusBadge tone={session.channel === 'panel' ? 'info' : 'idle'} label={CHANNEL_LABELS[session.channel] ?? session.channel} />
+      ) : (
+        '-'
       ),
   },
   { key: 'email', header: 'E-mail', cell: (session) => session.userEmail || '-' },

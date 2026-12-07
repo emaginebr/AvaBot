@@ -95,7 +95,7 @@ public sealed class ConversationTools
             var agent = await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId)
                 ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
 
-            return await _chatService.TestMessageAsync(agentId, agent.ChatModel, agent.SystemPrompt, question, AiUsageChannel.Mcp, history);
+            return await _chatService.TestMessageAsync(agentId, agent.SystemPrompt, question, AiUsageChannel.Mcp, history);
         });
 
     // Mesmas mensagens de AgentController.TestQuestion (FR-018).

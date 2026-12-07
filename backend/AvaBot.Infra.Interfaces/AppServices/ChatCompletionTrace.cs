@@ -9,6 +9,11 @@ public class ChatCompletionTrace
 {
     public List<ChatTraceRound> Rounds { get; } = new();
 
+    /// <summary>Provedor e modelo efetivos da chamada (feature 027).</summary>
+    public string? Provider { get; set; }
+
+    public string? Model { get; set; }
+
     /// <summary>Mensagem da excecao que interrompeu o loop; null quando concluiu.</summary>
     public string? Error { get; set; }
 }

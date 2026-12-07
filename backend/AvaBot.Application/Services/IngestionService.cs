@@ -9,32 +9,26 @@ namespace AvaBot.Application.Services;
 
 public class IngestionService
 {
-    // Feature 026: o embedding de cada trecho conta como uso da base de conhecimento.
-    private static readonly AiUsageContext KnowledgeUsage = new() { Type = AiUsageType.KnowledgeIngestion };
-
     private readonly IKnowledgeFileRepository<KnowledgeFile> _fileRepository;
     private readonly IKnowledgeChunkRepository _chunkRepository;
-    private readonly IOpenAIService _openAIService;
     private readonly ILogger<IngestionService> _logger;
 
     public IngestionService(
         IKnowledgeFileRepository<KnowledgeFile> fileRepository,
         IKnowledgeChunkRepository chunkRepository,
-        IOpenAIService openAIService,
         ILogger<IngestionService> logger)
     {
         _fileRepository = fileRepository;
         _chunkRepository = chunkRepository;
-        _openAIService = openAIService;
         _logger = logger;
     }
 
-    /// <param name="allowMissingEmbeddings">
-    /// Backfill (feature 021): se o agente nao tem chave OpenAI, grava os trechos sem embedding em vez
-    /// de falhar. A busca e so textual e nao usa o vetor. No upload normal continua falhando, para o
-    /// administrador saber que falta a chave.
-    /// </param>
-    public async Task ProcessFileAsync(long fileId, bool allowMissingEmbeddings = false)
+    /// <summary>
+    /// Divide o arquivo em trechos e grava no banco. Sem embeddings desde a feature 027 (research R4):
+    /// a busca e so textual (feature 021), entao a ingestao nao chama provedor de IA, nao precisa de
+    /// chave e nao consome cota.
+    /// </summary>
+    public async Task ProcessFileAsync(long fileId)
     {
         var file = await _fileRepository.GetByIdAsync(fileId);
         if (file == null)
@@ -63,55 +57,9 @@ public class IngestionService
                 "[Ingestion] Arquivo ID={FileId} dividido em {ChunkCount} chunk(s) (tamanho=2000, overlap=200)",
                 fileId, chunks.Count);
 
-            for (int i = 0; i < chunks.Count; i++)
-            {
-                var preview = chunks[i].Length > 150 ? chunks[i][..150] + "..." : chunks[i];
-                _logger.LogInformation(
-                    "[Ingestion] Chunk [{Index}/{Total}] ({Length} chars): {Preview}",
-                    i + 1, chunks.Count, chunks[i].Length, preview);
-            }
-
-            // Generate embeddings and index
-            var chunkDataList = new List<ChunkData>();
-            var withoutEmbeddings = false;
-            for (int i = 0; i < chunks.Count; i++)
-            {
-                if (withoutEmbeddings)
-                {
-                    chunkDataList.Add(new ChunkData { Content = chunks[i], Embedding = Array.Empty<float>(), ChunkIndex = i });
-                    continue;
-                }
-
-                _logger.LogInformation(
-                    "[Ingestion] Gerando embedding para chunk [{Index}/{Total}]...",
-                    i + 1, chunks.Count);
-
-                float[] embedding;
-                try
-                {
-                    embedding = await _openAIService.GenerateEmbeddingAsync(file.AgentId!.Value, KnowledgeUsage, chunks[i]);
-                }
-                catch (MissingOpenAIKeyException) when (allowMissingEmbeddings)
-                {
-                    _logger.LogWarning(
-                        "[Ingestion] Agente {AgentId} sem chave OpenAI: arquivo ID={FileId} indexado sem embeddings",
-                        file.AgentId, fileId);
-                    withoutEmbeddings = true;
-                    chunkDataList.Add(new ChunkData { Content = chunks[i], Embedding = Array.Empty<float>(), ChunkIndex = i });
-                    continue;
-                }
-
-                _logger.LogInformation(
-                    "[Ingestion] Embedding gerado para chunk [{Index}/{Total}] - {Dimensions} dimensoes",
-                    i + 1, chunks.Count, embedding.Length);
-
-                chunkDataList.Add(new ChunkData
-                {
-                    Content = chunks[i],
-                    Embedding = embedding,
-                    ChunkIndex = i
-                });
-            }
+            var chunkDataList = chunks
+                .Select((content, i) => new ChunkData { Content = content, Embedding = Array.Empty<float>(), ChunkIndex = i })
+                .ToList();
 
             _logger.LogInformation(
                 "[Ingestion] Indexando {ChunkCount} chunk(s) no banco para AgentId={AgentId}, FileId={FileId}",

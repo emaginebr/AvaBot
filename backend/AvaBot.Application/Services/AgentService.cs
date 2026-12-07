@@ -2,7 +2,10 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using AutoMapper;
+using AvaBot.Application.Services.AiConfig;
 using AvaBot.Application.Services.Email;
+using AvaBot.DTO.Settings;
+using Microsoft.Extensions.Options;
 using AvaBot.DTO;
 using AvaBot.Domain.Models;
 using AvaBot.Infra.Interfaces.AppServices;
@@ -16,17 +19,20 @@ public class AgentService
     private readonly ISecretProtector _secretProtector;
     private readonly IMapper _mapper;
     private readonly IEmailNotificationService _emails;
+    private readonly AvaBotModelsSettings _avabotModels;
 
     public AgentService(
         IAgentRepository<Agent> repository,
         ISecretProtector secretProtector,
         IMapper mapper,
-        IEmailNotificationService emails)
+        IEmailNotificationService emails,
+        IOptions<AvaBotModelsSettings> avabotModels)
     {
         _repository = repository;
         _secretProtector = secretProtector;
         _mapper = mapper;
         _emails = emails;
+        _avabotModels = avabotModels.Value;
     }
 
     // Painel: tudo filtrado pelos agentes de que o usuario do token e membro (features 016 e 023).
@@ -57,7 +63,10 @@ public class AgentService
         return await _repository.GetByIdAsync(id);
     }
 
-    public async Task<Agent> CreateAsync(AgentInsertInfo info, long userId)
+    private string DefaultPrompt => DefaultSystemPrompt.Resolve(_avabotModels.DefaultSystemPrompt);
+
+    /// <param name="systemPrompt">So o MCP informa; vazio usa o prompt padrao.</param>
+    public async Task<Agent> CreateAsync(AgentInsertInfo info, long userId, string? systemPrompt = null)
     {
         await ValidateTelegramBotTokenAsync(info.TelegramBotToken);
 
@@ -69,7 +78,10 @@ public class AgentService
         if (!string.IsNullOrEmpty(info.TelegramBotToken))
             agent.TelegramWebhookSecret = TelegramService.GenerateWebhookSecret();
 
-        ApplyOpenAIApiKey(agent, info);
+        // Feature 027: todo agente novo nasce nos modelos da AvaBot com o prompt padrao (FR-003/FR-004).
+        agent.AiMode = AiMode.AvaBot;
+        agent.SystemPrompt = string.IsNullOrWhiteSpace(systemPrompt) ? DefaultPrompt : systemPrompt.Trim();
+        agent.ChatModel = string.Empty;
 
         return await _repository.CreateAsync(agent);
     }
@@ -91,13 +103,12 @@ public class AgentService
         if (!string.IsNullOrEmpty(info.TelegramBotToken) && !hadToken)
             agent.TelegramWebhookSecret = TelegramService.GenerateWebhookSecret();
 
-        ApplyOpenAIApiKey(agent, info);
-
         return await _repository.UpdateAsync(agent);
     }
 
     /// <summary>
-    /// Atualizacao parcial usada pelo MCP (feature 017): so nome, descricao, prompt, modelo, coleta e nome do bot;
+    /// Atualizacao parcial usada pelo MCP (feature 017): so nome, descricao, coleta e nome do bot (prompt e
+    /// modelo ficam em atualizar_modelos_ia, feature 027);
     /// campo nulo mantem o valor. Nunca toca credenciais, tokens, Power BI, status ou dono.
     /// </summary>
     public async Task<Agent> UpdateProfileAsync(long id, AgentProfileUpdateInfo info, long userId)
@@ -113,9 +124,6 @@ public class AgentService
                 throw new ArgumentException("Nome deve ter no maximo 260 caracteres");
         }
 
-        if (info.SystemPrompt != null && string.IsNullOrWhiteSpace(info.SystemPrompt))
-            throw new ArgumentException("Prompt de sistema e obrigatorio");
-
         if (info.Name != null && !string.Equals(agent.Name, info.Name.Trim(), StringComparison.Ordinal))
         {
             agent.Name = info.Name.Trim();
@@ -123,8 +131,6 @@ public class AgentService
         }
 
         if (info.Description != null) agent.Description = info.Description;
-        if (info.SystemPrompt != null) agent.SystemPrompt = info.SystemPrompt;
-        if (!string.IsNullOrWhiteSpace(info.ChatModel)) agent.ChatModel = info.ChatModel.Trim();
         if (info.CollectName.HasValue) agent.CollectName = info.CollectName.Value;
         if (info.CollectEmail.HasValue) agent.CollectEmail = info.CollectEmail.Value;
         if (info.CollectPhone.HasValue) agent.CollectPhone = info.CollectPhone.Value;
@@ -162,37 +168,6 @@ public class AgentService
     public Task<Agent> SuspendAsync(long id, long userId) => SetActiveAsync(id, false, userId);
 
     public Task<Agent> ReactivateAsync(long id, long userId) => SetActiveAsync(id, true, userId);
-
-    // FR: campo em branco preserva a credencial salva; remocao e sempre explicita (D2).
-    private void ApplyOpenAIApiKey(Agent agent, AgentInsertInfo info)
-    {
-        var newKey = info.OpenAIApiKey?.Trim();
-        var hasNewKey = !string.IsNullOrEmpty(newKey);
-
-        if (info.RemoveOpenAIApiKey && hasNewKey)
-            throw new InvalidOperationException("Envie a nova chave ou a remocao, nao os dois");
-
-        if (info.RemoveOpenAIApiKey)
-        {
-            agent.OpenAIApiKeyEncrypted = null;
-            return;
-        }
-
-        if (hasNewKey)
-            agent.OpenAIApiKeyEncrypted = _secretProtector.Protect(newKey!);
-    }
-
-    /// <summary>Resolve a credencial salva do agente em texto claro. Somente para uso interno (diagnostico).</summary>
-    public async Task<string> GetOpenAIApiKeyAsync(long agentId, long userId)
-    {
-        var agent = await _repository.GetByIdAsync(agentId, userId)
-            ?? throw new KeyNotFoundException("Agente nao encontrado");
-
-        if (string.IsNullOrEmpty(agent.OpenAIApiKeyEncrypted))
-            throw new InvalidOperationException("Este agente ainda nao tem uma chave OpenAI salva");
-
-        return _secretProtector.Unprotect(agent.OpenAIApiKeyEncrypted);
-    }
 
     private async Task ValidateTelegramBotTokenAsync(string? token, long? excludeId = null)
     {

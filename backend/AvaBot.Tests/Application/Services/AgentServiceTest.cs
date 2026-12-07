@@ -8,6 +8,8 @@ using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.AppServices;
 using AvaBot.Infra.Interfaces.Repository;
+using AvaBot.DTO.Settings;
+using Microsoft.Extensions.Options;
 
 namespace AvaBot.Tests.Application.Services;
 
@@ -24,7 +26,13 @@ public class AgentServiceTest
         var expr = new MapperConfigurationExpression();
         expr.AddProfile<AgentProfile>();
         _mapper = new MapperConfiguration(expr, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper();
-        _sut = new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper, Mock.Of<IEmailNotificationService>());
+        _sut = CreateSut(new AvaBotModelsSettings());
+    }
+
+    private AgentService CreateSut(AvaBotModelsSettings avabotModels)
+    {
+        return new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper,
+            Mock.Of<IEmailNotificationService>(), Options.Create(avabotModels));
     }
 
     [Fact]
@@ -80,7 +88,6 @@ public class AgentServiceTest
         var info = new AgentInsertInfo
         {
             Name = "My Test Agent",
-            SystemPrompt = "You are a test agent",
             CollectName = true
         };
         _repositoryMock.Setup(r => r.SlugExistsAsync("my-test-agent", null)).ReturnsAsync(false);
@@ -102,7 +109,7 @@ public class AgentServiceTest
     public async Task CreateAsync_ShouldAppendSuffix_WhenSlugExists()
     {
         // Arrange
-        var info = new AgentInsertInfo { Name = "Duplicate", SystemPrompt = "P" };
+        var info = new AgentInsertInfo { Name = "Duplicate" };
         _repositoryMock.Setup(r => r.SlugExistsAsync("duplicate", null)).ReturnsAsync(true);
         _repositoryMock.Setup(r => r.SlugExistsAsync("duplicate-2", null)).ReturnsAsync(false);
         _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>()))
@@ -119,7 +126,7 @@ public class AgentServiceTest
     public async Task CreateAsync_ShouldHandleAccentsInName()
     {
         // Arrange
-        var info = new AgentInsertInfo { Name = "Agente de Atenção", SystemPrompt = "P" };
+        var info = new AgentInsertInfo { Name = "Agente de Atenção" };
         _repositoryMock.Setup(r => r.SlugExistsAsync("agente-de-atencao", null)).ReturnsAsync(false);
         _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>()))
             .ReturnsAsync((Agent a) => a);
@@ -155,7 +162,7 @@ public class AgentServiceTest
         _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>()))
             .ReturnsAsync((Agent a) => a);
 
-        var info = new AgentInsertInfo { Name = "New Name", SystemPrompt = "P" };
+        var info = new AgentInsertInfo { Name = "New Name" };
 
         // Act
         var result = await _sut.UpdateAsync(1, info, OwnerId);
@@ -175,7 +182,7 @@ public class AgentServiceTest
         _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>()))
             .ReturnsAsync((Agent a) => a);
 
-        var info = new AgentInsertInfo { Name = "Same", SystemPrompt = "Updated prompt" };
+        var info = new AgentInsertInfo { Name = "Same", Description = "Updated description" };
 
         // Act
         var result = await _sut.UpdateAsync(1, info, OwnerId);
@@ -192,20 +199,11 @@ public class AgentServiceTest
     {
         _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync((Agent?)null);
 
-        var result = await _sut.UpdateAsync(1, new AgentInsertInfo { Name = "X", SystemPrompt = "P" }, OwnerId);
+        var result = await _sut.UpdateAsync(1, new AgentInsertInfo { Name = "X" }, OwnerId);
 
         Assert.Null(result);
         _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
         _repositoryMock.Verify(r => r.GetByIdAsync(1), Times.Never);
-    }
-
-    [Fact]
-    public async Task GetOpenAIApiKeyAsync_ShouldThrowNotFound_WhenAgentBelongsToAnotherOwner()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync((Agent?)null);
-
-        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.GetOpenAIApiKeyAsync(1, OwnerId));
-        Assert.Equal("Agente nao encontrado", ex.Message);
     }
 
     [Fact]
@@ -252,7 +250,7 @@ public class AgentServiceTest
         SystemPrompt = "prompt antigo",
         ChatModel = "gpt-4o",
         Status = 1,
-        OpenAIApiKeyEncrypted = "ENC-sk-live",
+        AiApiKeyEncrypted = "ENC-sk-live",
         TelegramBotToken = "123:TOKEN",
         TelegramWebhookSecret = "WEBHOOK",
         WhatsappToken = "WPP",
@@ -266,13 +264,15 @@ public class AgentServiceTest
         _repositoryMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
         _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
 
-        var updated = await _sut.UpdateProfileAsync(12, new AgentProfileUpdateInfo { SystemPrompt = "prompt novo" }, OwnerId);
+        var updated = await _sut.UpdateProfileAsync(12, new AgentProfileUpdateInfo { Description = "descricao nova" }, OwnerId);
 
-        Assert.Equal("prompt novo", updated.SystemPrompt);
+        Assert.Equal("descricao nova", updated.Description);
+        // Feature 027: prompt e modelo saem do perfil e ficam na tela/ferramenta de Modelos de IA.
+        Assert.Equal("prompt antigo", updated.SystemPrompt);
         Assert.Equal("Suporte Loja", updated.Name);
         Assert.Equal("suporte-loja", updated.Slug);
         Assert.Equal("gpt-4o", updated.ChatModel);
-        Assert.Equal("ENC-sk-live", updated.OpenAIApiKeyEncrypted);
+        Assert.Equal("ENC-sk-live", updated.AiApiKeyEncrypted);
         Assert.Equal("123:TOKEN", updated.TelegramBotToken);
         Assert.Equal("WEBHOOK", updated.TelegramWebhookSecret);
         Assert.Equal("WPP", updated.WhatsappToken);
@@ -307,17 +307,6 @@ public class AgentServiceTest
 
         Assert.Equal("Nome e obrigatorio", ex.Message);
         _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task UpdateProfileAsync_ShouldThrow_WhenThePromptIsBlank()
-    {
-        _repositoryMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(ExistingAgentWithSecrets());
-
-        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            _sut.UpdateProfileAsync(12, new AgentProfileUpdateInfo { SystemPrompt = "" }, OwnerId));
-
-        Assert.Equal("Prompt de sistema e obrigatorio", ex.Message);
     }
 
     [Fact]
@@ -389,10 +378,57 @@ public class AgentServiceTest
         _repositoryMock.Setup(r => r.SlugExistsAsync(It.IsAny<string>(), It.IsAny<long?>())).ReturnsAsync(false);
         _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
 
-        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo", SystemPrompt = "P" }, OwnerId);
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId);
 
         Assert.Equal(OwnerId, agent.OwnerUserId);
     }
+
+    // ---------- Modelos de IA (feature 027) ----------
+
+    private void ArrangeCreate()
+    {
+        _repositoryMock.Setup(r => r.SlugExistsAsync(It.IsAny<string>(), It.IsAny<long?>())).ReturnsAsync(false);
+        _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldStartInAvaBotModeWithTheDefaultPrompt_WhenNoPromptIsGiven()
+    {
+        ArrangeCreate();
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId);
+
+        Assert.Equal(AiMode.AvaBot, agent.AiMode);
+        Assert.False(string.IsNullOrWhiteSpace(agent.SystemPrompt));
+        Assert.Equal(DefaultSystemPromptText(), agent.SystemPrompt);
+        Assert.Null(agent.AiProvider);
+        Assert.Null(agent.AiApiKeyEncrypted);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldUseTheGivenPrompt_Trimmed()
+    {
+        ArrangeCreate();
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId, "  Voce atende a loja.  ");
+
+        Assert.Equal(AiMode.AvaBot, agent.AiMode);
+        Assert.Equal("Voce atende a loja.", agent.SystemPrompt);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldUseTheConfiguredDefaultPrompt_WhenTheEnvironmentOverridesIt()
+    {
+        ArrangeCreate();
+        var sut = CreateSut(new AvaBotModelsSettings { DefaultSystemPrompt = " Prompt do ambiente " });
+
+        var agent = await sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId, "   ");
+
+        Assert.Equal("Prompt do ambiente", agent.SystemPrompt);
+    }
+
+    private static string DefaultSystemPromptText() =>
+        AvaBot.Application.Services.AiConfig.DefaultSystemPrompt.Resolve(null);
 
     [Fact]
     public void AgentService_ShouldNotExposeAnyDeleteOperation()

@@ -12,7 +12,6 @@ public class ChatSessionControllerTest : TestBase
             .PostJsonAsync(new
             {
                 name = $"Chat Agent {Guid.NewGuid():N}"[..20],
-                systemPrompt = "You are a test assistant",
                 collectName,
                 collectEmail = false,
                 collectPhone = false

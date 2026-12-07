@@ -21,7 +21,6 @@ public class ChatWebSocketTest : TestBase
             .PostJsonAsync(new
             {
                 name = $"WS Agent {Guid.NewGuid():N}"[..20],
-                systemPrompt = "Responda sempre com 'Ola! Como posso ajudar?'",
                 collectName,
                 collectEmail,
                 collectPhone = false

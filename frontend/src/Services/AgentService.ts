@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentInsertInfo, AgentChatConfigInfo, AgentTestMessage, AgentTestResult, AgentOpenAIDiagnoseResult, TelegramWebhookInfo, WhatsappQrCodeInfo, WhatsappStatusInfo } from '../types/agent'
+import type { AgentInfo, AgentInsertInfo, AgentChatConfigInfo, AgentTestMessage, AgentTestResult, TelegramWebhookInfo, WhatsappQrCodeInfo, WhatsappStatusInfo } from '../types/agent'
 import type { ChatSessionStartInfo, ChatSessionInfo, ChatSessionResumeInfo } from '../types/chatSession'
 import type { Result } from '../types/result'
 import { AuthService } from './AuthService'
@@ -88,6 +88,17 @@ export const AgentService = {
     return handleResponse(response, 'startSession')
   },
 
+  /** Chat do dashboard (feature 027): sessão do canal "panel", em nome do usuário logado. */
+  startPanelSession: async (slug: string): Promise<Result<ChatSessionInfo>> => {
+    console.log(`[AgentService] startPanelSession — POST /sessions/agents/${slug}`)
+    const response = await fetch(`${getApiUrl()}/sessions/agents/${slug}`, {
+      method: 'POST',
+      headers: AuthService.getAuthHeaders(),
+      body: JSON.stringify({ channel: 'panel' }),
+    })
+    return handleResponse(response, 'startPanelSession')
+  },
+
   /** Suspende o agente: para de atender em todos os canais e mantém os dados. Só o dono (feature 023). */
   suspend: async (id: number): Promise<Result<AgentInfo>> => {
     console.log(`[AgentService] suspend — POST /agents/${id}/suspend`)
@@ -117,17 +128,6 @@ export const AgentService = {
       body: JSON.stringify({ query, history }),
     })
     return handleResponse(response, 'test')
-  },
-
-  // A chave sai apenas no corpo da requisicao autenticada; nada dela vai para o log.
-  diagnoseOpenAI: async (agentId: number, apiKey: string | null): Promise<Result<AgentOpenAIDiagnoseResult>> => {
-    console.log(`[AgentService] diagnoseOpenAI — POST /agents/${agentId}/openai/diagnose`)
-    const response = await fetch(`${getApiUrl()}/agents/${agentId}/openai/diagnose`, {
-      method: 'POST',
-      headers: AuthService.getAuthHeaders(),
-      body: JSON.stringify({ apiKey: apiKey || null }),
-    })
-    return handleResponse(response, 'diagnoseOpenAI')
   },
 
   resumeSession: async (slug: string, resumeToken: string): Promise<Result<ChatSessionResumeInfo>> => {

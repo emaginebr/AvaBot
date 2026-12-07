@@ -353,6 +353,8 @@ jobs:
           AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY: ${{ secrets.AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY }}
           # Opcional (feature 025): sem ele o envio de email fica desligado em homologação.
           AVABOT_HOMOLOG_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_HOMOLOG_MAILERSEND_API_TOKEN }}
+          # Opcional (feature 027): sem ele os agentes no modo AvaBot respondem "Sistema não disponível".
+          AVABOT_HOMOLOG_AI_API_KEY: ${{ secrets.AVABOT_HOMOLOG_AI_API_KEY }}
           GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER || vars.GHCR_PULL_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
@@ -365,7 +367,8 @@ jobs:
             ConnectionStrings__AvaBotContext:AVABOT_HOMOLOG_CONNECTION_STRING \
             Auth__JwtSecret:AVABOT_HOMOLOG_JWT_SECRET \
             PowerBI__SecretEncryptionKey:AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY \
-            MailerSend__ApiToken:AVABOT_HOMOLOG_MAILERSEND_API_TOKEN; do
+            MailerSend__ApiToken:AVABOT_HOMOLOG_MAILERSEND_API_TOKEN \
+            AvaBotModels__ApiKey:AVABOT_HOMOLOG_AI_API_KEY; do
             key="${pair%%:*}"
             var="${pair#*:}"
             [[ -n "${!var:-}" ]] || continue

@@ -320,13 +320,13 @@ public class WhatsappService
                 resolvedAgent.AgentId,
                 phone,
                 null,
-                null);
+                null,
+                AiUsageChannel.Whatsapp);
 
             var fullResponse = string.Empty;
             await foreach (var token in _chatService.ProcessMessageAsync(
                 resolvedAgent.AgentId,
                 session.ChatSessionId,
-                resolvedAgent.ChatModel,
                 resolvedAgent.SystemPrompt,
                 messageBody,
                 AiUsageChannel.Whatsapp))
@@ -341,6 +341,13 @@ public class WhatsappService
                 await _wppConnect.SendMessageAsync(slug, phone, fullResponse);
 
             _logger.LogInformation("[WhatsApp Webhook] Resposta enviada com sucesso. agente={Slug} phone={Phone}", slug, phone);
+        }
+        catch (Exception ex) when (AiServiceUnavailable.Is(ex))
+        {
+            // Feature 027: sem saldo ou sem modelos configurados, a mesma frase de todos os canais.
+            _logger.LogWarning("[WhatsApp Webhook] IA indisponivel. agente={Slug} motivo={Reason}", slug, AiServiceUnavailable.ErrorCode(ex));
+            try { await _wppConnect.SendMessageAsync(slug, phone, AiServiceUnavailable.Message); }
+            catch (Exception sendEx) { _logger.LogWarning(sendEx, "[WhatsApp Webhook] Falha ao enviar aviso de indisponibilidade. agente={Slug}", slug); }
         }
         catch (Exception ex)
         {

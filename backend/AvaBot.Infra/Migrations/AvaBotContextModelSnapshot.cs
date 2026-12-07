@@ -32,6 +32,30 @@ namespace AvaBot.Infra.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("AgentId"));
 
+                    b.Property<int?>("AiApiFormat")
+                        .HasColumnType("integer")
+                        .HasColumnName("ai_api_format");
+
+                    b.Property<string>("AiApiKeyEncrypted")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("ai_api_key_encrypted");
+
+                    b.Property<string>("AiBaseUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ai_base_url");
+
+                    b.Property<int>("AiMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("ai_mode");
+
+                    b.Property<int?>("AiProvider")
+                        .HasColumnType("integer")
+                        .HasColumnName("ai_provider");
+
                     b.Property<string>("ChatModel")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -71,11 +95,6 @@ namespace AvaBot.Infra.Migrations
                         .HasMaxLength(260)
                         .HasColumnType("character varying(260)")
                         .HasColumnName("name");
-
-                    b.Property<string>("OpenAIApiKeyEncrypted")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasColumnName("openai_api_key_encrypted");
 
                     b.Property<long?>("OwnerUserId")
                         .HasColumnType("bigint")
@@ -353,6 +372,42 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_agent_powerbi_configs", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentTokenBalance", b =>
+                {
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
+                    b.Property<int>("BlockedMessages")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("blocked_messages");
+
+                    b.Property<long>("QuotaTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("quota_tokens");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("UsedTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("used_tokens");
+
+                    b.HasKey("AgentId", "PeriodStart")
+                        .HasName("avabot_agent_token_balances_pkey");
+
+                    b.ToTable("avabot_agent_token_balances", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.AiUsageRecord", b =>
                 {
                     b.Property<long>("AiUsageId")
@@ -365,6 +420,12 @@ namespace AvaBot.Infra.Migrations
                     b.Property<long>("AgentId")
                         .HasColumnType("bigint")
                         .HasColumnName("agent_id");
+
+                    b.Property<int>("AiMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(2)
+                        .HasColumnName("ai_mode");
 
                     b.Property<int?>("CachedInputTokens")
                         .HasColumnType("integer")
@@ -478,6 +539,10 @@ namespace AvaBot.Infra.Migrations
                     b.Property<long?>("AgentId")
                         .HasColumnType("bigint")
                         .HasColumnName("agent_id");
+
+                    b.Property<int?>("Channel")
+                        .HasColumnType("integer")
+                        .HasColumnName("channel");
 
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("timestamp without time zone")
@@ -1270,6 +1335,18 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Agent");
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentTokenBalance", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany("TokenBalances")
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("avabot_fk_agents_token_balances");
+
+                    b.Navigation("Agent");
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.AiUsageRecord", b =>
                 {
                     b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
@@ -1476,6 +1553,8 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("PowerBIConfig");
 
                     b.Navigation("PowerBIDatasets");
+
+                    b.Navigation("TokenBalances");
 
                     b.Navigation("WhatsappAccessRequests");
 

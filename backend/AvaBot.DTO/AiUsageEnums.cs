@@ -19,3 +19,9 @@ public enum AiUsageChannel
     Panel = 5,
     Mcp = 6
 }
+
+public static class AiUsageChannelNames
+{
+    /// <summary>Nome do canal na API (feature 027): web, widget, telegram, whatsapp, panel, mcp.</summary>
+    public static string? ToKey(AiUsageChannel? channel) => channel?.ToString().ToLowerInvariant();
+}

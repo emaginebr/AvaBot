@@ -15,6 +15,8 @@
   <!-- Feature 025: modelos de email embutidos no assembly (nome logico EmailTemplates/<pasta>/<arquivo>). -->
   <ItemGroup>
     <EmbeddedResource Include="EmailTemplates\**\*.html;EmailTemplates\**\*.txt" LogicalName="EmailTemplates/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Feature 027: prompt de sistema padrao dos agentes novos. -->
+    <EmbeddedResource Include="Prompts\DefaultSystemPrompt.md" LogicalName="Prompts/DefaultSystemPrompt.md" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -6,6 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.17.0" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.5" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.*" />
     <PackageReference Include="OpenAI" Version="2.10.0" />
@@ -14,6 +15,11 @@
     <PackageReference Include="Telegram.Bot" Version="22.*" />
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <PackageReference Include="ZXing.Net.Bindings.SkiaSharp" Version="0.16.22" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Feature 027: testes de AnthropicCompatibleClient.BuildMessages (internal). -->
+    <InternalsVisibleTo Include="AvaBot.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

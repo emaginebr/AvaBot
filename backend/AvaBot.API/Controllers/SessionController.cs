@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.DTO;
 using AvaBot.Domain.Models;
+using System.Security.Claims;
 using AvaBot.API.Auth;
+using AvaBot.API.WebSocket;
 using AvaBot.Application.Services;
 using AvaBot.Infra.Interfaces.Repository;
 
@@ -49,6 +51,26 @@ public class SessionController : ControllerBase
             if (agent.Status == 0)
                 return BadRequest(Result<object>.Failure("Agente temporariamente indisponivel"));
 
+            var channel = ChatWebSocketHandler.ParseChannel(info.Channel);
+            if (channel == AiUsageChannel.Panel)
+            {
+                // Chat do painel (feature 027): so membro do agente, com nome e email da conta e sem coleta.
+                if (User.Identity?.IsAuthenticated != true)
+                    return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
+                if (await _agentService.GetAccessibleBySlugAsync(slug, User.GetUserId()) == null)
+                    return NotFound(Result<object>.Failure("Agente nao encontrado"));
+
+                var panelSession = await _chatService.CreateSessionAsync(
+                    agent.AgentId,
+                    User.FindFirstValue(ClaimTypes.Name) ?? User.FindFirstValue("name"),
+                    User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email"),
+                    null,
+                    AiUsageChannel.Panel);
+
+                return Created($"/sessions/{panelSession.ChatSessionId}/messages",
+                    Result<ChatSessionInfo>.Success(_mapper.Map<ChatSessionInfo>(panelSession), "Sessao iniciada com sucesso"));
+            }
+
             // Validate required fields
             var errors = new List<string>();
             if (agent.CollectName && string.IsNullOrWhiteSpace(info.UserName))
@@ -62,7 +84,7 @@ public class SessionController : ControllerBase
                 return BadRequest(Result<object>.Failure("Campos obrigatorios nao preenchidos", errors.ToArray()));
 
             var session = await _chatService.CreateSessionAsync(
-                agent.AgentId, info.UserName, info.UserEmail, info.UserPhone);
+                agent.AgentId, info.UserName, info.UserEmail, info.UserPhone, channel);
 
             var result = _mapper.Map<ChatSessionInfo>(session);
             return Created($"/sessions/{session.ChatSessionId}/messages",

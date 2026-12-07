@@ -15,7 +15,7 @@ public class WhatsappAccessControllerTest : TestBase
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        var response = await Api("agents").PostJsonAsync(new { name = "WhatsApp Access Test", systemPrompt = "P" });
+        var response = await Api("agents").PostJsonAsync(new { name = "WhatsApp Access Test" });
         _agent = (await response.GetJsonAsync<ApiResult<AgentResponse>>()).Dados!;
     }
 
