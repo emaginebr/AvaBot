@@ -1,0 +1,5 @@
+Olá, {{ownerName}}!
+
+{{memberName}} ({{memberEmail}}) saiu do agente {{agentName}} e não tem mais acesso a ele.
+
+Ver membros: {{membersUrl}}

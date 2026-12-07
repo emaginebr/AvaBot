@@ -22,7 +22,8 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 ## 🚀 Features
 
 - 🤖 **Multi-Agent Support** - Create unlimited agents with custom system prompts and knowledge bases
-- 👥 **Shared Agents** - Invite other users to an agent with a copyable link; every member has full access, only the owner suspends the agent (agents are never deleted)
+- 👥 **Shared Agents** - Invite other users to an agent by e-mail or with a copyable link; every member has full access, only the owner suspends the agent (agents are never deleted)
+- ✉️ **Transactional E-mails** - Password recovery, invites, welcome and access notices sent through MailerSend, from editable templates (see [docs/EMAILS.md](docs/EMAILS.md))
 - 📚 **RAG Pipeline** - Upload `.md` documents, auto-chunked and indexed with embeddings for retrieval
 - 🔍 **Text Search** - PostgreSQL full-text search (Portuguese stemming, accent-insensitive), with no embedding call at query time
 - 💬 **Real-Time Chat** - WebSocket streaming with token-by-token response delivery
@@ -150,8 +151,10 @@ APP_PORT=5000
 
 The admin panel uses **user accounts stored in the database** (`avabot_users`). Anyone can
 create an account at `/register` (name, e-mail, password with at least 8 characters) and is
-logged in right away; there is no e-mail confirmation and no password recovery in this version
-(the login page tells users to contact support). Every agent has an **owner** and a set of
+logged in right away and receives a welcome e-mail (just a notice: there is no e-mail
+confirmation). **Forgot your password?** on the login page sends a one-time link valid for 1 hour
+(`/esqueci-senha` → `/redefinir-senha`); the answer is always the same whether the account exists
+or not, and at most 3 links per account per hour are sent. Every agent has an **owner** and a set of
 **members** (feature 023; the owner is always a member): the panel and the MCP keys only reach the
 agents the logged-in user is a member of, and any attempt to reach another agent answers
 `404 "Agente nao encontrado"`, exactly like a non-existent one. Public channels (chat page,
@@ -159,14 +162,16 @@ widget, Telegram and WhatsApp webhooks) keep working without login.
 
 **Members, invites and suspension (feature 023):**
 
-- Any member invites someone in **Agentes › Membros** by typing the e-mail: the panel shows a
-  link (`/convite/<token>`) to copy and send by any channel. **No e-mail is sent.** The link is
+- Any member invites someone in **Agentes › Membros** by typing the e-mail: the invite is sent by
+  e-mail (feature 025) and the panel also shows the link (`/convite/<token>`) to copy and send by
+  any channel; if the e-mail cannot be sent, the panel says so and the link still works. The link is
   valid for 7 days, works once and only for an account with the invited e-mail (people without
   an account create one from the invite page and come back to it).
 - Every member has full access (settings, documents, conversations, channels, Power BI, invites).
   Only the **owner** suspends/reactivates the agent and removes members; other members can leave.
 - **Agents are never deleted.** Suspending stops the agent on every channel (site, widget,
   Telegram, WhatsApp) and keeps all its data and members; the owner can reactivate it any time.
+  Every member receives an e-mail notice when the agent is suspended or reactivated.
 - The `AddAgentMembersAndInvites` migration makes the current owner of each existing agent its
   only member, so nobody gains or loses access.
 
@@ -174,23 +179,8 @@ Login issues a JWT (HS256, `AVABOT_JWT_SECRET`) valid for **30 days**
 (`Auth__TokenExpirationMinutes`, default `43200`). After five failed logins for the same e-mail,
 new attempts are refused for 15 minutes.
 
-**First deploy of this version (migration of the current admin login):**
-
-1. Register the migration baseline once (see [Database migrations](#4-database-migrations)):
-   ```bash
-   docker exec -i avabot-db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < backend/scripts/seed-ef-migrations-history.sql
-   ```
-   The API then creates `avabot_users` and `avabot_agents.owner_user_id` by itself on the next start.
-2. Keep `AVABOT_USERNAME` / `AVABOT_PASSWORD` in `.env` for this first start, with
-   `AVABOT_USERNAME` set to the administrator's **e-mail address** (in production these come from
-   the GitHub secrets of the same name). On startup the API creates the admin account from them
-   (the username becomes the login e-mail, lower-cased) and
-   assigns every existing agent to it. The log shows
-   `Conta do administrador criada (email=...) e N agente(s) atribuído(s)`.
-3. If there are agents without an owner and no credentials configured, **the API refuses to
-   start** and logs: `Existem N agente(s) sem dono e nao ha Auth:Username/Auth:Password configurados...`
-4. After that first start the variables are no longer used for login (accounts live in the
-   database) and can be removed from `.env`.
+**There is no built-in administrator account.** Every account, including the first one on an
+empty database, is created through `/register`; nothing is created from environment variables.
 
 **API contract change:** `POST /auth/login` now takes `{ "email", "password" }` and answers the
 standard envelope `{ "sucesso", "mensagem", "dados": { "token", "expiresAt", "user" } }` instead
@@ -353,6 +343,8 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 | GET | `/api/auth/me` | Current account |
 | PUT | `/api/auth/me` | Change the account name |
 | PUT | `/api/auth/me/password` | Change the password (requires the current one) |
+| POST | `/api/auth/password/forgot` | Request a password reset link (public; always the same answer) |
+| POST | `/api/auth/password/reset` | Set a new password with the link token (public) |
 | GET | `/api/agents` | List the agents the logged-in user is a member of (`isOwner`, `ownerName`) |
 | GET | `/api/agents/{slug}` | Get agent by slug |
 | GET | `/api/agents/{slug}/chat-config` | Get chat configuration |
@@ -364,7 +356,7 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 | DELETE | `/api/agents/{id}/members/{userId}` | Remove a member (owner only) |
 | DELETE | `/api/agents/{id}/members/me` | Leave the agent (members other than the owner) |
 | GET | `/api/agents/{id}/invites` | List pending invites (with the link token) |
-| POST | `/api/agents/{id}/invites` | Create an invite for an e-mail (no e-mail is sent) |
+| POST | `/api/agents/{id}/invites` | Create an invite and e-mail it (`emailStatus`: `sent`, `failed` or `disabled`) |
 | DELETE | `/api/agents/{id}/invites/{inviteId}` | Cancel a pending invite |
 | GET | `/api/invites/{token}` | Invite summary (public; any invalid invite answers the same 404) |
 | POST | `/api/invites/{token}/accept` | Accept the invite with the invited e-mail's account |

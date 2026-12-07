@@ -1,0 +1,9 @@
+Olá!
+
+{{inviterName}} convidou você para administrar o agente {{agentName}} no {{appName}}.
+
+Aceitar convite: {{acceptUrl}}
+
+O convite vale até {{expiresAt}} (horário de Brasília).
+
+Para aceitar, entre ou crie sua conta com este mesmo email.

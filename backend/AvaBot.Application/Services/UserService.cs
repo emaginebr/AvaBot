@@ -1,6 +1,8 @@
-using Microsoft.Extensions.Caching.Memory;
+﻿using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using AvaBot.Application.Services.Email;
 using AvaBot.DTO;
+using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
 using AvaBot.Infra.Interfaces.AppServices;
 using AvaBot.Infra.Interfaces.Repository;
@@ -12,6 +14,7 @@ public class UserService
     public const string EmailInUseMessage = "Este e-mail ja esta em uso";
     public const string LockedMessage = "Credenciais invalidas. Muitas tentativas; aguarde 15 minutos";
     public const string WrongCurrentPasswordMessage = "Senha atual incorreta";
+    public const string InvalidResetLinkMessage = "Link inválido ou expirado. Peça um novo.";
 
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockWindow = TimeSpan.FromMinutes(15);
@@ -19,17 +22,23 @@ public class UserService
     private readonly IUserRepository<User> _repository;
     private readonly IPasswordHasher _hasher;
     private readonly IMemoryCache _cache;
+    private readonly IPasswordResetRepository<PasswordReset> _resets;
+    private readonly IEmailNotificationService _emails;
     private readonly ILogger<UserService> _logger;
 
     public UserService(
         IUserRepository<User> repository,
         IPasswordHasher hasher,
         IMemoryCache cache,
+        IPasswordResetRepository<PasswordReset> resets,
+        IEmailNotificationService emails,
         ILogger<UserService> logger)
     {
         _repository = repository;
         _hasher = hasher;
         _cache = cache;
+        _resets = resets;
+        _emails = emails;
         _logger = logger;
     }
 
@@ -50,6 +59,8 @@ public class UserService
 
         var created = await _repository.CreateAsync(user);
         _logger.LogInformation("Conta criada: userId={UserId} email={Email}", created.UserId, created.Email);
+        // Boas-vindas so de aviso (feature 025, FR-009): vai para a fila, nunca derruba o cadastro.
+        _emails.EnqueueWelcome(created);
         return created;
     }
 
@@ -104,6 +115,74 @@ public class UserService
         user.PasswordHash = _hasher.Hash(newPassword);
         await _repository.UpdateAsync(user);
         _logger.LogInformation("Senha alterada: userId={UserId}", userId);
+        _emails.EnqueuePasswordChanged(user, DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// Pedido de recuperacao de senha (feature 025, FR-002 e FR-005). Nao devolve nada e nao lanca
+    /// por conta inexistente, inativa ou acima do limite: o chamador responde sempre a mesma
+    /// mensagem. O email sai pela fila, entao o tempo de resposta nao revela se a conta existe.
+    /// </summary>
+    public async Task RequestPasswordResetAsync(string email)
+    {
+        var normalized = User.NormalizeEmail(email);
+        var user = await _repository.GetByEmailAsync(normalized);
+        if (user == null || !user.IsActive)
+            return;
+
+        var now = DateTime.UtcNow;
+        var recent = await _resets.CountCreatedSinceAsync(user.UserId, now.AddHours(-1));
+        if (recent >= PasswordReset.MaxRequestsPerHour)
+        {
+            _logger.LogWarning("Recuperação de senha acima do limite: userId={UserId}", user.UserId);
+            return;
+        }
+
+        await _resets.CancelPendingAsync(user.UserId, now);
+        var token = PasswordReset.GenerateToken();
+        var reset = await _resets.AddAsync(new PasswordReset
+        {
+            UserId = user.UserId,
+            TokenHash = PasswordReset.ComputeHash(token),
+            Status = PasswordResetStatus.Pending,
+            ExpiresAt = now.AddHours(PasswordReset.ValidityHours)
+        });
+        _logger.LogInformation("Recuperação de senha pedida: userId={UserId} passwordResetId={ResetId}",
+            user.UserId, reset.PasswordResetId);
+
+        _emails.EnqueuePasswordReset(user, token, PasswordReset.ValidityHours * 60);
+    }
+
+    /// <summary>
+    /// Define a senha nova com o token do link (FR-004). Qualquer link invalido (formato, inexistente,
+    /// usado, cancelado, vencido ou de conta inativa) lanca InvalidPasswordResetTokenException.
+    /// </summary>
+    public async Task ResetPasswordAsync(string token, string newPassword)
+    {
+        if (!PasswordReset.HasExpectedFormat(token))
+            throw new InvalidPasswordResetTokenException();
+
+        var now = DateTime.UtcNow;
+        var reset = await _resets.GetByTokenHashAsync(PasswordReset.ComputeHash(token));
+        var user = reset?.User;
+        if (reset == null || user == null || !reset.IsUsableAt(now) || !user.IsActive)
+            throw new InvalidPasswordResetTokenException();
+
+        user.PasswordHash = _hasher.Hash(newPassword);
+        await _repository.UpdateAsync(user);
+
+        reset.Status = PasswordResetStatus.Used;
+        reset.UsedAt = now;
+        await _resets.UpdateAsync(reset);
+
+        // A pessoa provou ter o email: libera o bloqueio por tentativas de login.
+        var email = User.NormalizeEmail(user.Email);
+        _cache.Remove(FailKey(email));
+        _cache.Remove(LockKey(email));
+
+        _logger.LogInformation("Senha redefinida pelo link: userId={UserId} passwordResetId={ResetId}",
+            user.UserId, reset.PasswordResetId);
+        _emails.EnqueuePasswordChanged(user, now);
     }
 
     private void RegisterFailure(string normalizedEmail)

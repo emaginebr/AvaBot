@@ -64,3 +64,20 @@ public class AuthResultInfo
     [JsonPropertyName("user")]
     public UserInfo User { get; set; } = new();
 }
+
+/// <summary>Pedido de recuperacao de senha (feature 025).</summary>
+public class ForgotPasswordInfo
+{
+    [JsonPropertyName("email")]
+    public string Email { get; set; } = string.Empty;
+}
+
+/// <summary>Senha nova com o token do link de recuperacao (feature 025).</summary>
+public class ResetPasswordInfo
+{
+    [JsonPropertyName("token")]
+    public string Token { get; set; } = string.Empty;
+
+    [JsonPropertyName("newPassword")]
+    public string NewPassword { get; set; } = string.Empty;
+}

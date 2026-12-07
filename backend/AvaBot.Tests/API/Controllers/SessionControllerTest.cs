@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using Xunit;
 using Moq;
 using AutoMapper;
@@ -36,7 +37,7 @@ public class SessionControllerTest
         expr.AddProfile<AgentProfile>();
         _mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
-        var agentService = new AgentService(_agentRepoMock.Object, new Mock<ISecretProtector>().Object, _mapper);
+        var agentService = new AgentService(_agentRepoMock.Object, new Mock<ISecretProtector>().Object, _mapper, Mock.Of<IEmailNotificationService>());
 
         var chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
         var openAIMock = new Mock<IOpenAIService>();

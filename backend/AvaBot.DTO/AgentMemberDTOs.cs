@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace AvaBot.DTO;
 
@@ -44,6 +44,13 @@ public class AgentInviteInfo
 
     [JsonPropertyName("token")]
     public string Token { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Resultado do email do convite (feature 025): "sent", "failed" ou "disabled". So vem na
+    /// criacao e na renovacao; na listagem e null.
+    /// </summary>
+    [JsonPropertyName("emailStatus")]
+    public string? EmailStatus { get; set; }
 }
 
 /// <summary>Resumo publico de um convite valido, mostrado a quem abre o link.</summary>

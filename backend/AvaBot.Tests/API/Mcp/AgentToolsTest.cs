@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using AutoMapper;
 using FluentValidation;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,7 +30,7 @@ public class AgentToolsTest
         expr.AddProfile<McpProfile>();
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
-        var agentService = new AgentService(_repoMock.Object, new Mock<ISecretProtector>().Object, mapper);
+        var agentService = new AgentService(_repoMock.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>());
         IValidator<AgentInsertInfo> validator = new AgentInsertInfoValidator();
 
         _sut = new AgentTools(agentService, validator, mapper, NullLogger<AgentTools>.Instance);

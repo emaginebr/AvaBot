@@ -288,6 +288,9 @@ jobs:
           PROD_CONNECTION_STRING: ${{ secrets.AVABOT_CONNECTION_STRING }}
           PROD_JWT_SECRET: ${{ secrets.AVABOT_JWT_SECRET }}
           PROD_POWERBI_KEY: ${{ secrets.POWERBI_SECRET_ENCRYPTION_KEY }}
+          # Opcionais (feature 025): só entram na trava de valor igual ao de produção.
+          AVABOT_HOMOLOG_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_HOMOLOG_MAILERSEND_API_TOKEN }}
+          PROD_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_MAILERSEND_API_TOKEN }}
         run: |
           set -euo pipefail
           missing=0
@@ -319,7 +322,8 @@ jobs:
           for pair in \
             AVABOT_HOMOLOG_CONNECTION_STRING:PROD_CONNECTION_STRING \
             AVABOT_HOMOLOG_JWT_SECRET:PROD_JWT_SECRET \
-            AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY:PROD_POWERBI_KEY; do
+            AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY:PROD_POWERBI_KEY \
+            AVABOT_HOMOLOG_MAILERSEND_API_TOKEN:PROD_MAILERSEND_API_TOKEN; do
             homolog="${pair%%:*}"
             prod="${pair#*:}"
             if [[ -n "${!homolog:-}" && -n "${!prod:-}" && "${!homolog}" == "${!prod}" ]]; then
@@ -349,8 +353,8 @@ jobs:
           AVABOT_HOMOLOG_CONNECTION_STRING: ${{ secrets.AVABOT_HOMOLOG_CONNECTION_STRING }}
           AVABOT_HOMOLOG_JWT_SECRET: ${{ secrets.AVABOT_HOMOLOG_JWT_SECRET }}
           AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY: ${{ secrets.AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY }}
-          AVABOT_HOMOLOG_USERNAME: ${{ secrets.AVABOT_HOMOLOG_USERNAME }}
-          AVABOT_HOMOLOG_PASSWORD: ${{ secrets.AVABOT_HOMOLOG_PASSWORD }}
+          # Opcional (feature 025): sem ele o envio de email fica desligado em homologação.
+          AVABOT_HOMOLOG_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_HOMOLOG_MAILERSEND_API_TOKEN }}
           GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER || vars.GHCR_PULL_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
@@ -363,8 +367,7 @@ jobs:
             ConnectionStrings__AvaBotContext:AVABOT_HOMOLOG_CONNECTION_STRING \
             Auth__JwtSecret:AVABOT_HOMOLOG_JWT_SECRET \
             PowerBI__SecretEncryptionKey:AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY \
-            Auth__Username:AVABOT_HOMOLOG_USERNAME \
-            Auth__Password:AVABOT_HOMOLOG_PASSWORD; do
+            MailerSend__ApiToken:AVABOT_HOMOLOG_MAILERSEND_API_TOKEN; do
             key="${pair%%:*}"
             var="${pair#*:}"
             [[ -n "${!var:-}" ]] || continue

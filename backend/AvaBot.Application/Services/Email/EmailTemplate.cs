@@ -1,0 +1,43 @@
+namespace AvaBot.Application.Services.Email;
+
+/// <summary>
+/// Tipos de email da feature 025. Cada valor corresponde a uma pasta em EmailTemplates/ com
+/// subject.txt, body.html e body.txt.
+/// </summary>
+public enum EmailTemplate
+{
+    Welcome,
+    PasswordReset,
+    PasswordChanged,
+    AgentInvite,
+    InviteAccepted,
+    AgentSuspended,
+    AgentReactivated,
+    MemberRemoved,
+    MemberLeft
+}
+
+public static class EmailTemplateCatalog
+{
+    /// <summary>Campos que entram em todo email, preenchidos pelo renderizador.</summary>
+    public static readonly IReadOnlyList<string> CommonFields = new[] { "appName", "appUrl", "year" };
+
+    private static readonly IReadOnlyDictionary<EmailTemplate, (string Folder, string[] Fields)> Entries =
+        new Dictionary<EmailTemplate, (string, string[])>
+        {
+            [EmailTemplate.Welcome] = ("welcome", new[] { "userName", "panelUrl" }),
+            [EmailTemplate.PasswordReset] = ("password-reset", new[] { "userName", "resetUrl", "validityMinutes" }),
+            [EmailTemplate.PasswordChanged] = ("password-changed", new[] { "userName", "changedAt", "forgotUrl" }),
+            [EmailTemplate.AgentInvite] = ("agent-invite", new[] { "agentName", "inviterName", "acceptUrl", "expiresAt" }),
+            [EmailTemplate.InviteAccepted] = ("invite-accepted", new[] { "inviterName", "memberName", "memberEmail", "agentName", "membersUrl" }),
+            [EmailTemplate.AgentSuspended] = ("agent-suspended", new[] { "userName", "agentName", "actorName", "changedAt", "settingsUrl" }),
+            [EmailTemplate.AgentReactivated] = ("agent-reactivated", new[] { "userName", "agentName", "actorName", "changedAt", "settingsUrl" }),
+            [EmailTemplate.MemberRemoved] = ("member-removed", new[] { "userName", "agentName", "actorName" }),
+            [EmailTemplate.MemberLeft] = ("member-left", new[] { "ownerName", "memberName", "memberEmail", "agentName", "membersUrl" })
+        };
+
+    public static string Folder(this EmailTemplate template) => Entries[template].Folder;
+
+    /// <summary>Campos que o chamador precisa informar (alem dos comuns).</summary>
+    public static IReadOnlyList<string> RequiredFields(this EmailTemplate template) => Entries[template].Fields;
+}

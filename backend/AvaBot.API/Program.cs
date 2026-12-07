@@ -139,14 +139,6 @@ app.Logger.LogInformation("Ambiente: {Environment}", app.Environment.Environment
 await StartupMigrator.MigrateAsync(app.Services, app.Configuration);
 
 
-// Contas de usuario (feature 016): cria a conta do administrador na primeira subida e
-// atribui os agentes existentes. Lanca (e a API nao sobe) se restar agente sem dono.
-using (var scope = app.Services.CreateScope())
-{
-    var bootstrap = scope.ServiceProvider.GetRequiredService<UserBootstrapService>();
-    await bootstrap.EnsureAdminAccountAsync();
-}
-
 // Swagger
 if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName == "Docker")
 {

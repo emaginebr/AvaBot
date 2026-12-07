@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using Xunit;
 using Moq;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,7 +24,7 @@ public class AgentMemberServiceTest
         _agents.Setup(a => a.GetByIdAsync(AgentId, OwnerId)).ReturnsAsync(agent);
         _agents.Setup(a => a.GetByIdAsync(AgentId, MemberId)).ReturnsAsync(agent);
         _members.Setup(m => m.RemoveAsync(AgentId, It.IsAny<long>())).ReturnsAsync(true);
-        _sut = new AgentMemberService(_agents.Object, _members.Object, NullLogger<AgentMemberService>.Instance);
+        _sut = new AgentMemberService(_agents.Object, _members.Object, Mock.Of<IEmailNotificationService>(), NullLogger<AgentMemberService>.Instance);
     }
 
     [Fact]

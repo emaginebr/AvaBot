@@ -1,7 +1,8 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using AutoMapper;
+using AvaBot.Application.Services.Email;
 using AvaBot.DTO;
 using AvaBot.Domain.Models;
 using AvaBot.Infra.Interfaces.AppServices;
@@ -14,15 +15,18 @@ public class AgentService
     private readonly IAgentRepository<Agent> _repository;
     private readonly ISecretProtector _secretProtector;
     private readonly IMapper _mapper;
+    private readonly IEmailNotificationService _emails;
 
     public AgentService(
         IAgentRepository<Agent> repository,
         ISecretProtector secretProtector,
-        IMapper mapper)
+        IMapper mapper,
+        IEmailNotificationService emails)
     {
         _repository = repository;
         _secretProtector = secretProtector;
         _mapper = mapper;
+        _emails = emails;
     }
 
     // Painel: tudo filtrado pelos agentes de que o usuario do token e membro (features 016 e 023).
@@ -147,7 +151,12 @@ public class AgentService
 
         agent.Status = status;
         agent.UpdatedAt = DateTime.UtcNow;
-        return await _repository.UpdateAsync(agent);
+        var updated = await _repository.UpdateAsync(agent);
+
+        // Feature 025: aviso a todos os membros, so quando o status muda de fato (FR-011). A
+        // suspensao ja valeu; o email vai pela fila e nunca a desfaz.
+        await _emails.NotifyAgentStatusChangedAsync(updated, userId, active, agent.UpdatedAt);
+        return updated;
     }
 
     public Task<Agent> SuspendAsync(long id, long userId) => SetActiveAsync(id, false, userId);

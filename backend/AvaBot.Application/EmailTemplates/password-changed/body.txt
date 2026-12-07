@@ -1,0 +1,7 @@
+Olá, {{userName}}!
+
+A senha da sua conta no {{appName}} foi alterada em {{changedAt}} (horário de Brasília).
+
+Se foi você, não precisa fazer nada.
+
+Se não foi você, recupere a senha agora para proteger sua conta: {{forgotUrl}}

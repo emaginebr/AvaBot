@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using System.IdentityModel.Tokens.Jwt;
 using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +26,7 @@ public class AuthControllerTest
     private readonly Mock<IUserRepository<User>> _userRepoMock = new();
     private readonly Mock<IPasswordHasher> _hasherMock = new();
     private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
+    private readonly Mock<IPasswordResetRepository<PasswordReset>> _resetsMock = new();
     private readonly AuthController _sut;
 
     public AuthControllerTest()
@@ -43,7 +45,7 @@ public class AuthControllerTest
         expr.AddProfile<UserProfile>();
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
-        var userService = new UserService(_userRepoMock.Object, _hasherMock.Object, _cache, NullLogger<UserService>.Instance);
+        var userService = new UserService(_userRepoMock.Object, _hasherMock.Object, _cache, _resetsMock.Object, Mock.Of<IEmailNotificationService>(), NullLogger<UserService>.Instance);
 
         return new AuthController(
             userService,
@@ -53,6 +55,8 @@ public class AuthControllerTest
             new UserLoginInfoValidator(),
             new UserUpdateInfoValidator(),
             new UserPasswordChangeInfoValidator(),
+            new ForgotPasswordInfoValidator(),
+            new ResetPasswordInfoValidator(),
             NullLogger<AuthController>.Instance);
     }
 
@@ -266,5 +270,73 @@ public class AuthControllerTest
 
         Assert.IsType<OkObjectResult>(result);
         Assert.Equal("hash:nova-senha-123", user.PasswordHash);
+    }
+
+    // ---- Feature 025: recuperacao de senha ----
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ForgotPassword_ShouldReturnSameNeutralMessage_WhetherAccountExistsOrNot(bool exists)
+    {
+        ArrangeUser(exists ? ExistingUser() : null);
+        _resetsMock.Setup(r => r.AddAsync(It.IsAny<PasswordReset>())).ReturnsAsync((PasswordReset r) => r);
+
+        var result = await _sut.ForgotPassword(new ForgotPasswordInfo { Email = "ana@exemplo.com" });
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var body = Assert.IsType<Result<object>>(ok.Value);
+        Assert.True(body.Sucesso);
+        Assert.Equal(AuthController.ForgotPasswordMessage, body.Mensagem);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nao-e-email")]
+    public async Task ForgotPassword_ShouldReturnBadRequest_WhenEmailIsInvalid(string email)
+    {
+        var result = await _sut.ForgotPassword(new ForgotPasswordInfo { Email = email });
+
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ShouldReturnOk_WhenTokenIsValid()
+    {
+        var user = ExistingUser();
+        var token = PasswordReset.GenerateToken();
+        _resetsMock.Setup(r => r.GetByTokenHashAsync(PasswordReset.ComputeHash(token))).ReturnsAsync(new PasswordReset
+        {
+            PasswordResetId = 1,
+            UserId = user.UserId,
+            User = user,
+            TokenHash = PasswordReset.ComputeHash(token),
+            ExpiresAt = DateTime.UtcNow.AddMinutes(30)
+        });
+        _userRepoMock.Setup(r => r.UpdateAsync(It.IsAny<User>())).ReturnsAsync((User u) => u);
+
+        var result = await _sut.ResetPassword(new ResetPasswordInfo { Token = token, NewPassword = "senha-nova-123" });
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(AuthController.ResetPasswordMessage, Assert.IsType<Result<object>>(ok.Value).Mensagem);
+        Assert.Equal("hash:senha-nova-123", user.PasswordHash);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ShouldReturnBadRequest_WithInvalidLinkMessage()
+    {
+        var result = await _sut.ResetPassword(new ResetPasswordInfo { Token = "avabot_pwd_invalido", NewPassword = "senha-nova-123" });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(UserService.InvalidResetLinkMessage, Assert.IsType<Result<object>>(bad.Value).Mensagem);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ShouldReturnBadRequest_WhenPasswordIsTooShort()
+    {
+        var result = await _sut.ResetPassword(new ResetPasswordInfo { Token = PasswordReset.GenerateToken(), NewPassword = "curta" });
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        _resetsMock.Verify(r => r.GetByTokenHashAsync(It.IsAny<string>()), Times.Never);
     }
 }

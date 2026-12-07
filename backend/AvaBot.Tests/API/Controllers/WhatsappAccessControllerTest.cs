@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,7 +33,7 @@ public class WhatsappAccessControllerTest
 
         // O mesmo mock de agentes serve ao AgentService (dono) e ao WhatsappAccessService (UpdateAsync).
         _ctx.Agents.Setup(r => r.GetBySlugAsync(Slug, OwnerId)).ReturnsAsync(WhatsappAccessTestContext.RestrictedAgent());
-        var agentService = new AgentService(_ctx.Agents.Object, new Mock<ISecretProtector>().Object, mapper);
+        var agentService = new AgentService(_ctx.Agents.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>());
 
         _sut = new WhatsappAccessController(agentService, _ctx.Service,
             new WhatsappAccessConfigUpdateInfoValidator(), new WhatsappContactInsertInfoValidator(), new WhatsappAccessRequestApproveInfoValidator())

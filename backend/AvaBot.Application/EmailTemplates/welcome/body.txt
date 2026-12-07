@@ -1,0 +1,10 @@
+Olá, {{userName}}!
+
+Sua conta no {{appName}} foi criada e já está pronta para uso.
+
+Abrir o painel: {{panelUrl}}
+
+Para colocar seu primeiro agente no ar:
+1. Crie o agente e defina como ele deve responder.
+2. Envie os documentos que ele vai usar como base de conhecimento.
+3. Publique no seu site ou no Telegram.

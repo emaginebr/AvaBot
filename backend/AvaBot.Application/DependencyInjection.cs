@@ -1,8 +1,10 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using AvaBot.DTO.Settings;
 using AvaBot.Infra.Context;
 using AvaBot.Domain.Models;
 using AvaBot.Infra.Interfaces.Repository;
@@ -11,6 +13,7 @@ using AvaBot.Infra.AppServices;
 using AvaBot.Infra.Repository;
 using AvaBot.Application.Profiles;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Email;
 
 namespace AvaBot.Application;
 
@@ -39,10 +42,10 @@ public static class DependencyInjection
         services.AddScoped<IWhatsappAccessRequestRepository<WhatsappAccessRequest>, WhatsappAccessRequestRepository>();
         services.AddScoped<IWhatsappSenderStateRepository<WhatsappSenderState>, WhatsappSenderStateRepository>();
         services.AddScoped<IKnowledgeChunkRepository, KnowledgeChunkRepository>();
+        services.AddScoped<IPasswordResetRepository<PasswordReset>, PasswordResetRepository>();
 
         // Domain Services
         services.AddScoped<UserService>();
-        services.AddScoped<UserBootstrapService>();
         services.AddScoped<McpAccessKeyService>();
         services.AddScoped<SessionQueryService>();
         services.AddScoped<KnowledgeFileService>();
@@ -84,6 +87,23 @@ public static class DependencyInjection
         {
             client.Timeout = TimeSpan.FromSeconds(30);
         });
+
+        // Emails transacionais (feature 025, skill dotnet-mailersend). Token vazio: envio desligado.
+        services.Configure<MailerSendSettings>(configuration.GetSection(MailerSendSettings.SectionName));
+        services.AddHttpClient(MailerSendAppService.HTTP_CLIENT_NAME, (sp, client) =>
+        {
+            var settings = sp.GetRequiredService<IOptions<MailerSendSettings>>().Value;
+            var apiUrl = string.IsNullOrWhiteSpace(settings.ApiUrl) ? MailerSendSettings.DEFAULT_API_URL : settings.ApiUrl.Trim();
+            client.BaseAddress = new Uri(apiUrl.EndsWith('/') ? apiUrl : apiUrl + "/");
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 10);
+        });
+        services.AddScoped<IMailerSendAppService, MailerSendAppService>();
+        services.AddSingleton<EmailLinkBuilder>();
+        services.AddSingleton<EmailTemplateRenderer>();
+        services.AddSingleton(sp => new EmailQueue(sp.GetRequiredService<ILogger<EmailQueue>>()));
+        services.AddScoped<EmailDispatcher>();
+        services.AddScoped<IEmailNotificationService, EmailNotificationService>();
+        services.AddHostedService<EmailDispatchBackgroundService>();
 
         services.AddMemoryCache();
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();

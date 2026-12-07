@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using AvaBot.Domain.Models;
 using AvaBot.Domain.Enums;
 using NpgsqlTypes;
@@ -14,6 +14,7 @@ public class AvaBotContext : DbContext
 
     public DbSet<AgentMember> AgentMembers { get; set; }
     public DbSet<AgentInvite> AgentInvites { get; set; }
+    public DbSet<PasswordReset> PasswordResets { get; set; }
     public DbSet<Agent> Agents { get; set; }
     public DbSet<KnowledgeFile> KnowledgeFiles { get; set; }
     public DbSet<KnowledgeChunk> KnowledgeChunks { get; set; }
@@ -243,6 +244,29 @@ public class AvaBotContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.InvitedByUserId)
                 .HasConstraintName("avabot_fk_inviters_agent_members")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // PasswordReset (feature 025): link de recuperacao de senha, so o hash do token.
+        modelBuilder.Entity<PasswordReset>(entity =>
+        {
+            entity.ToTable("avabot_password_resets");
+            entity.HasKey(e => e.PasswordResetId).HasName("avabot_password_resets_pkey");
+            entity.Property(e => e.PasswordResetId).HasColumnName("password_reset_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
+            entity.Property(e => e.TokenHash).HasColumnName("token_hash").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue(PasswordResetStatus.Pending).IsRequired();
+            entity.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.UsedAt).HasColumnName("used_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => e.TokenHash).IsUnique().HasDatabaseName("ix_avabot_password_resets_token_hash");
+            entity.HasIndex(e => new { e.UserId, e.CreatedAt }).HasDatabaseName("ix_avabot_password_resets_user_id_created_at");
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .HasConstraintName("fk_user_password_reset")
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 

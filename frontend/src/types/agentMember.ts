@@ -14,7 +14,11 @@ export interface AgentInviteInfo {
   invitedByName: string | null;
   expiresAt: string;
   token: string;
+  /** Resultado do email do convite (feature 025). Só vem na criação e na renovação. */
+  emailStatus?: InviteEmailStatus | null;
 }
+
+export type InviteEmailStatus = 'sent' | 'failed' | 'disabled';
 
 /** Resumo público de um convite válido, mostrado a quem abre o link. */
 export interface InvitePreviewInfo {

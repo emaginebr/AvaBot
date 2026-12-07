@@ -17,6 +17,4 @@ public interface IAgentRepository<T> where T : class
     Task<List<T>> GetAllByMemberAsync(long userId);
     Task<T?> GetByIdAsync(long id, long userId);
     Task<T?> GetBySlugAsync(string slug, long userId);
-    Task<int> CountWithoutOwnerAsync();
-    Task<int> AssignOwnerToOrphansAsync(long ownerUserId);
 }

@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using Xunit;
 using Moq;
 using AutoMapper;
@@ -47,7 +48,7 @@ public class InviteControllerTest
         expr.AddProfile<AgentProfile>();
         var mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
         var service = new AgentInviteService(_agents.Object, new Mock<IAgentMemberRepository<AgentMember>>().Object,
-            _invites.Object, _users.Object, new Mock<ISecretProtector>().Object, NullLogger<AgentInviteService>.Instance);
+            _invites.Object, _users.Object, new Mock<ISecretProtector>().Object, Mock.Of<IEmailNotificationService>(), NullLogger<AgentInviteService>.Instance);
         _sut = new InviteController(service, mapper).WithUser(InviteeId);
     }
 

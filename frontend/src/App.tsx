@@ -3,6 +3,8 @@ import { Toaster } from 'sonner'
 import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
+import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import ProtectedRoute from './components/common/ProtectedRoute'
 import AdminLayout from './components/admin/AdminLayout'
 import DashboardPage from './pages/admin/DashboardPage'
@@ -33,6 +35,8 @@ const App = () => {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+      <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
       <Route path="/convite/:token" element={<InvitePage />} />
       <Route path="/chat/:slug" element={<ChatPage />} />
       <Route path="/abipesca" element={<AbipescaPage />} />

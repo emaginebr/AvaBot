@@ -7,9 +7,8 @@ proxy) → **Cloudflare Tunnel compartilhado** `emagine-k8s` (pods `cloudflared`
 PostgreSQL é externo ao cluster e guarda também a base de conhecimento (tabela
 `avabot_knowledge_chunks`, busca textual nativa; feature 021). Não há Elasticsearch.
 
-**WhatsApp fora do ar**: o WPP Connect não roda no cluster (foi retirado da infra do
-`emagine-deploy`). A API sobe normalmente; as telas de WhatsApp mostram erro de conexão até o WPP
-Connect voltar (ver [WhatsApp](#whatsapp)). Chat web, widget, Telegram, Power BI e MCP funcionam.
+**WhatsApp fora do ar**: não há provedor de WhatsApp na infraestrutura (ver [WhatsApp](#whatsapp)).
+A API sobe normalmente; as telas de WhatsApp mostram erro de conexão. Chat web, widget, Telegram, Power BI e MCP funcionam.
 
 O deploy antigo (SSH + `docker compose` no servidor Docker, mais o build do frontend no
 `emagine-deploy`) foi substituído por esta pipeline, disparada à mão, que publica a API e o frontend no
@@ -59,10 +58,9 @@ avabot-api → PostgreSQL externo (dados e base de conhecimento)
 | `AVABOT_CONNECTION_STRING` | repositório ou `production` | `ConnectionStrings__AvaBotContext` |
 | `AVABOT_JWT_SECRET` (≥ 32 bytes) | repositório ou `production` | `Auth__JwtSecret` |
 | `POWERBI_SECRET_ENCRYPTION_KEY` | repositório ou `production` | `PowerBI__SecretEncryptionKey` (a mesma de hoje, senão os segredos salvos ficam ilegíveis) |
-| `AVABOT_USERNAME` / `AVABOT_PASSWORD` (opcionais) | repositório ou `production` | `Auth__Username` / `Auth__Password` |
-| `WPP_SECRET_KEY` (opcional) | repositório ou `production` | `WppConnect__SecretKey` |
+| `AVABOT_MAILERSEND_API_TOKEN` (opcional) | environment `production` | `MailerSend__ApiToken`. Sem ele, os emails não saem e a API registra "envio desligado" ([docs/EMAILS.md](../../docs/EMAILS.md)) |
 
-Os secrets `AVABOT_*`, `POWERBI_*` e `WPP_*` já existem no repositório (eram do deploy antigo) e
+Os secrets `AVABOT_*` e `POWERBI_*` já existem no repositório (eram do deploy antigo) e
 são reaproveitados. Cada um vira uma chave do Secret `avabot-api-secrets`.
 
 ## Bootstrap (admin, uma vez)
@@ -143,14 +141,9 @@ o ambiente antigo.
 
 ## WhatsApp
 
-O WPP Connect não roda no cluster. Para religar o WhatsApp, suba um WPP Connect acessível pela API
-(no namespace `avabot` ou fora dele) e ajuste em `avabot/api-configmap.yaml`:
-
-- `WppConnect__BaseUrl`: URL do WPP Connect;
-- `WppConnect__WebhookBaseUrl`: URL pela qual o WPP Connect alcança a API, **com** `/api` no fim
-  (ex.: `http://avabot-api:8080/api` dentro do cluster);
-- no WPP Connect, `WEBHOOK_ALLOWED_URLS` com o webhook de cada agente
-  (`<WebhookBaseUrl>/whatsapp/<slug>/webhook`).
+O WhatsApp está desligado: o WPP Connect foi retirado da infraestrutura (cluster, `docker compose`,
+pipeline e secrets) e não há outro provedor configurado. O código da integração continua na API,
+à espera de um novo provedor; até lá as telas de WhatsApp mostram erro de conexão.
 
 ## Troca da origem na Cloudflare
 
@@ -244,14 +237,14 @@ Os demais pontos:
 | `AVABOT_HOMOLOG_CONNECTION_STRING` | sim | `ConnectionStrings__AvaBotContext` do banco `avabot_homolog` |
 | `AVABOT_HOMOLOG_JWT_SECRET` | sim | `Auth__JwtSecret` (≥ 32 bytes) |
 | `AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY` | sim | `PowerBI__SecretEncryptionKey` |
-| `AVABOT_HOMOLOG_USERNAME` / `AVABOT_HOMOLOG_PASSWORD` | não | administrador inicial |
+| `AVABOT_HOMOLOG_MAILERSEND_API_TOKEN` | não | `MailerSend__ApiToken` de homologação (token próprio; igual ao de produção é recusado) |
 | `GHCR_PULL_USER` / `GHCR_PULL_TOKEN` | sim | reaproveitados (só leitura de pacotes) |
 
 **Por que nomes próprios:** os secrets `AVABOT_*` de produção estão no nível do **repositório**.
 Se homologação usasse os mesmos nomes e um faltasse no environment, o GitHub entregaria o valor de
 produção sem avisar. Com nomes próprios isso não acontece. Além disso, o passo "Validar secrets"
-**falha** se a connection string, o JWT ou a chave de cifragem de homologação forem iguais aos de
-produção. *Recomendado:* mover os `AVABOT_*` de produção para o environment `production`.
+**falha** se a connection string, o JWT, a chave de cifragem ou o token da MailerSend de
+homologação forem iguais aos de produção. *Recomendado:* mover os `AVABOT_*` de produção para o environment `production`.
 
 O modelo está em [`.env.homolog.example`](../../.env.homolog.example), na raiz do repositório.
 Preencha uma cópia **fora do repositório** e rode `gh secret set --env homolog -f <cópia>`.
@@ -310,7 +303,7 @@ Preencha uma cópia **fora do repositório** e rode `gh secret set --env homolog
   em homologação só **bots de teste**. Se usar o bot de produção, ele passa a responder em
   homologação até alguém registrar o webhook de novo em produção.
 - **WhatsApp**: desligado, como em produção.
-- **Banco vazio**: o primeiro acesso é pelo cadastro aberto (`/register`) ou pelo administrador de
-  `AVABOT_HOMOLOG_USERNAME`/`PASSWORD`.
+- **Banco vazio**: o primeiro acesso é pelo cadastro aberto (`/register`); não existe conta de
+  administrador criada por variável.
 - **Dados**: logins, chaves MCP e convites de um ambiente não valem no outro (JWT e banco
   próprios).

@@ -1,4 +1,5 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
+using AvaBot.Application.Services.Email;
 using AvaBot.Domain.Models;
 using AvaBot.Infra.Interfaces.Repository;
 
@@ -16,15 +17,18 @@ public class AgentMemberService
 
     private readonly IAgentRepository<Agent> _agents;
     private readonly IAgentMemberRepository<AgentMember> _members;
+    private readonly IEmailNotificationService _emails;
     private readonly ILogger<AgentMemberService> _logger;
 
     public AgentMemberService(
         IAgentRepository<Agent> agents,
         IAgentMemberRepository<AgentMember> members,
+        IEmailNotificationService emails,
         ILogger<AgentMemberService> logger)
     {
         _agents = agents;
         _members = members;
+        _emails = emails;
         _logger = logger;
     }
 
@@ -46,6 +50,7 @@ public class AgentMemberService
             throw new KeyNotFoundException(MemberNotFoundMessage);
         _logger.LogInformation("Membro removido: agentId={AgentId} memberUserId={MemberUserId} userId={UserId}",
             agentId, memberUserId, userId);
+        await _emails.NotifyMemberRemovedAsync(agent, memberUserId, userId);
     }
 
     public async Task LeaveAsync(long agentId, long userId)
@@ -54,8 +59,10 @@ public class AgentMemberService
         if (agent.OwnerUserId == userId)
             throw new InvalidOperationException(OwnerCannotLeaveMessage);
 
-        await _members.RemoveAsync(agentId, userId);
+        if (!await _members.RemoveAsync(agentId, userId))
+            return;
         _logger.LogInformation("Membro saiu do agente: agentId={AgentId} userId={UserId}", agentId, userId);
+        await _emails.NotifyMemberLeftAsync(agent, userId);
     }
 
     private async Task<Agent> RequireAgentAsync(long agentId, long userId)

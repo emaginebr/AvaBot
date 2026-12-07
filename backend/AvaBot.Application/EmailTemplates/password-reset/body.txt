@@ -1,0 +1,9 @@
+Olá, {{userName}}!
+
+Recebemos um pedido para redefinir a senha da sua conta no {{appName}}.
+
+Definir senha nova: {{resetUrl}}
+
+O link vale por {{validityMinutes}} minutos e só pode ser usado uma vez.
+
+Se não foi você, ignore este email: sua senha continua a mesma.

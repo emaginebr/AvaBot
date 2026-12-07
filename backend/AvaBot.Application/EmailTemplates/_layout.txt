@@ -1,0 +1,7 @@
+{{{content}}}
+
+--
+Equipe {{appName}}
+{{appUrl}}
+
+Você recebeu este email porque tem uma conta no {{appName}}.
