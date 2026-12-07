@@ -87,7 +87,7 @@ specs/                       # Specs compartilhadas (backend 001-004, frontend 0
 - O `emagine-deploy` não publica mais o AvaBot (o build do frontend e o vhost de `avabot.net` saíram de lá).
 - Não há Elasticsearch: a base de conhecimento fica no PostgreSQL (feature 021).
 - WhatsApp desligado: não há provedor de WhatsApp na infraestrutura (o WPP Connect foi retirado).
-- **Homologação**: `https://homolog.avabot.net`, namespace `avabot-homolog`. A pipeline `.github/workflows/deploy-homolog.yml` publica **sozinha a cada push em `env/homolog`** (também roda à mão) e nunca toca em produção. Produção continua só manual.
+- **Homologação**: `https://homolog.avabot.net`, namespace `avabot-homolog`. A pipeline `.github/workflows/deploy-homolog.yml` roda **só sob demanda** (`gh workflow run deploy-homolog.yml -f ref=<ref>`; push em `env/homolog` não publica) e nunca toca em produção. Produção também é só manual.
 
 ## Commands
 

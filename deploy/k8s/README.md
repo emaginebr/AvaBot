@@ -214,7 +214,7 @@ isolado de produção em quatro pontos:
 |---|---|---|
 | Namespace | `avabot` | `avabot-homolog` |
 | Manifestos | `deploy/k8s/avabot` | `deploy/k8s/avabot-homolog` (overlay sobre `../avabot`: só namespace, host e `ASPNETCORE_ENVIRONMENT=Homolog`) |
-| Pipeline | `deploy-prod.yml`, só manual | `deploy-homolog.yml`: **sozinha a cada push em `env/homolog`**, ou manual |
+| Pipeline | `deploy-prod.yml`, só manual | `deploy-homolog.yml`, só manual (push em `env/homolog` não publica) |
 | Credencial | SA `avabot-deployer` em `avabot` | SA `avabot-deployer` em `avabot-homolog` (sem acesso a `avabot`) |
 | Segredos | `AVABOT_*` (repositório/`production`) | `AVABOT_HOMOLOG_*` no environment `homolog` |
 | Banco | produção | `avabot_homolog` (próprio, começa vazio) |
@@ -278,11 +278,11 @@ Preencha uma cópia **fora do repositório** e rode `gh secret set --env homolog
 
 ### Deploy e rollback
 
-- **Automático**: todo push em `env/homolog` (merge de PR) roda **Deploy Homolog**. A primeira
-  vez só passa depois do bootstrap. Antes disso, a pipeline falha em "Validar secrets", sem tocar
-  no cluster.
-- **Manual** (inclusive de um branch ainda não mergeado):
+- **Só sob demanda**: push e merge em `env/homolog` não publicam. Para publicar (inclusive um
+  branch ainda não mergeado):
   `gh workflow run deploy-homolog.yml --ref env/homolog -f ref=<branch-ou-tag>`.
+  A primeira vez só passa depois do bootstrap; antes disso, a pipeline falha em "Validar secrets",
+  sem tocar no cluster.
 - **Rollback**: o mesmo disparo com a ref anterior e `-f skip_tests=true`. Se as imagens já
   existem, o build é pulado.
 - Homologação não cria tag nem release: o GitVersion só reage à `main`.

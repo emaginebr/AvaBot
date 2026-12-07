@@ -94,7 +94,7 @@ Ambiente de testes no mesmo cluster, namespace **`avabot-homolog`** (feature 024
 `deploy/k8s/README.md`, seção "Homologação".
 
 - Pipeline: `.github/workflows/deploy-homolog.yml` (**Deploy Homolog**), environment `homolog`.
-  **Publica sozinha a cada push em `env/homolog`**. Disparo manual:
+  **Só sob demanda** (push em `env/homolog` não publica). Disparo:
   `gh workflow run deploy-homolog.yml --ref env/homolog -f ref=<ref>` (rollback: ref anterior e
   `-f skip_tests=true`).
 - Manifestos: `deploy/k8s/avabot-homolog` (overlay sobre `deploy/k8s/avabot`).
