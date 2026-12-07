@@ -112,6 +112,8 @@ Membros do agente.
 ```
 
 `canChange` = o usuário é o dono. `planActive` = falso se o plano atual foi retirado do catálogo.
+`plan` = o mesmo objeto de `GET /plans` para o plano atual, inclusive quando foi retirado (o catálogo
+público só lista os ativos); nulo só se a chave não existir mais na configuração.
 
 ## `GET /agents/{id}/plan/preview?planKey=basic&billingCycle=monthly`
 

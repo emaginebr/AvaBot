@@ -96,6 +96,13 @@ public class AgentPlanInfo
     [JsonPropertyName("planActive")]
     public bool PlanActive { get; set; }
 
+    /// <summary>
+    /// Dados do plano atual, mesmo retirado do catalogo (GET /plans so lista os ativos).
+    /// Nulo so quando a chave nao existe mais na configuracao.
+    /// </summary>
+    [JsonPropertyName("plan")]
+    public PlanInfo? Plan { get; set; }
+
     [JsonPropertyName("history")]
     public List<AgentPlanHistoryInfo> History { get; set; } = new();
 }

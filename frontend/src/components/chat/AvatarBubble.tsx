@@ -10,9 +10,11 @@ interface AvatarBubbleProps {
   /** Nome efetivo do agente (feature 028), usado no texto alternativo. */
   agentName?: string
   color?: string
+  /** Painel admin: no celular, avatar menor e sem o balão de fala (no desktop, igual ao padrão). */
+  compact?: boolean
 }
 
-const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, agentName, color = '#3668fc' }: AvatarBubbleProps) => {
+const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, agentName, color = '#3668fc', compact = false }: AvatarBubbleProps) => {
   const imageSrc = avatarSrc ?? AgentImageService.resolveUrl(null)
   const [showAvatar, setShowAvatar] = useState(false)
   const [showBubble, setShowBubble] = useState(false)
@@ -67,7 +69,7 @@ const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, agentName, color = 
       >
         {/* Balao de fala */}
         <div
-          className="relative mb-2 max-w-56 rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-lg"
+          className={`relative mb-2 max-w-56 rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-lg${compact ? ' max-sm:hidden' : ''}`}
           style={{
             backgroundColor: color,
             opacity: showBubble ? 1 : 0,
@@ -83,8 +85,9 @@ const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, agentName, color = 
         </div>
         {/* Avatar */}
         <div
+          className={compact ? 'h-[110px] sm:h-[220px]' : undefined}
           style={{
-            height: 220,
+            height: compact ? undefined : 220,
             opacity: showAvatar ? 1 : 0,
             transform: showAvatar ? 'translateY(0)' : 'translateY(80px)',
             transition: leaving
