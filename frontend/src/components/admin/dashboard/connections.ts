@@ -61,13 +61,18 @@ const powerBIItem = (agent: AgentInfo, data: AgentDashboardData): ConnectionItem
   return { ...base, tone: 'warn', status: 'Não testado', description: 'Rode o teste de conexão' }
 }
 
+const PROVIDER_LABELS: Record<string, string> = { openai: 'OpenAI', qwen: 'Qwen', claude: 'Claude' }
+
+// Feature 027: modelo efetivo do agente (modelos da AvaBot ou próprios).
 const openAIItem = (agent: AgentInfo): ConnectionItem => ({
   key: 'openai',
-  label: 'OpenAI',
-  icon: 'key',
-  tone: agent.hasOpenAIApiKey ? 'ok' : 'idle',
-  status: agent.hasOpenAIApiKey ? 'Chave própria' : 'Padrão',
-  description: `${agent.hasOpenAIApiKey ? 'Chave do agente' : 'Chave da plataforma'} · ${agent.chatModel}`,
+  label: 'Modelo de IA',
+  icon: 'spark',
+  tone: 'ok',
+  status: agent.aiMode === 'own' ? 'Modelos próprios' : 'Modelos da AvaBot',
+  description: [agent.aiProvider ? PROVIDER_LABELS[agent.aiProvider] ?? agent.aiProvider : null, agent.aiModel]
+    .filter(Boolean)
+    .join(' · '),
 })
 
 const mcpItem = (data: AgentDashboardData): ConnectionItem => {

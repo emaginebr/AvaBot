@@ -2,6 +2,8 @@ export interface ChatSessionStartInfo {
   userName?: string;
   userEmail?: string;
   userPhone?: string;
+  /** web (padrão), widget ou panel (chat do dashboard, feature 027). */
+  channel?: 'web' | 'widget' | 'panel';
 }
 
 export interface ChatSessionInfo {
@@ -14,6 +16,8 @@ export interface ChatSessionInfo {
   startedAt: string;
   endedAt: string | null;
   messageCount?: number;
+  /** panel, web, widget, telegram ou whatsapp; nulo nas sessões antigas (feature 027). */
+  channel?: string | null;
 }
 
 export interface ChatSessionResumeInfo {

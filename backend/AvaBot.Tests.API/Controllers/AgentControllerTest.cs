@@ -6,10 +6,11 @@ namespace AvaBot.Tests.API.Controllers;
 
 public class AgentControllerTest : TestBase
 {
-    private async Task<AgentResponse> CreateAgentAsync(string name = "Test Agent", string systemPrompt = "P")
+    // Feature 027: o cadastro nao recebe prompt; o agente nasce nos modelos da AvaBot com o prompt padrao.
+    private async Task<AgentResponse> CreateAgentAsync(string name = "Test Agent")
     {
         var response = await Api("agents")
-            .PostJsonAsync(new { name, systemPrompt });
+            .PostJsonAsync(new { name });
         var body = await response.GetJsonAsync<ApiResult<AgentResponse>>();
         return body.Dados!;
     }
@@ -22,7 +23,6 @@ public class AgentControllerTest : TestBase
             {
                 name = "Integration Test Agent",
                 description = "Created by integration test",
-                systemPrompt = "You are a test agent",
                 collectName = true,
                 collectEmail = false,
                 collectPhone = false
@@ -35,6 +35,7 @@ public class AgentControllerTest : TestBase
         body.Dados!.AgentId.Should().BeGreaterThan(0);
         body.Dados.Slug.Should().NotBeNullOrEmpty();
         body.Dados.Slug.Should().Contain("integration-test-agent");
+        body.Dados.AiMode.Should().Be("avabot");
     }
 
     [Fact]
@@ -88,7 +89,6 @@ public class AgentControllerTest : TestBase
             .PostJsonAsync(new
             {
                 name = "Config Agent Test",
-                systemPrompt = "P",
                 collectName = true,
                 collectEmail = true,
                 collectPhone = false
@@ -111,7 +111,7 @@ public class AgentControllerTest : TestBase
         var created = await CreateAgentAsync("Before Update");
 
         var response = await Api($"agents/{created.AgentId}")
-            .PutJsonAsync(new { name = "After Update", systemPrompt = "Updated" });
+            .PutJsonAsync(new { name = "After Update" });
 
         response.StatusCode.Should().Be(200);
 
@@ -125,7 +125,7 @@ public class AgentControllerTest : TestBase
     public async Task Update_ShouldReturnNotFound_WhenAgentNotExists()
     {
         var action = () => Api("agents/999999")
-            .PutJsonAsync(new { name = "X", systemPrompt = "P" });
+            .PutJsonAsync(new { name = "X" });
         var ex = await action.Should().ThrowAsync<FlurlHttpException>();
         ex.Which.StatusCode.Should().Be(404);
     }
@@ -176,7 +176,9 @@ public class AgentResponse
     public string Name { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public string SystemPrompt { get; set; } = string.Empty;
+    public string AiMode { get; set; } = string.Empty;
+    public string? AiProvider { get; set; }
+    public string? AiModel { get; set; }
     public int Status { get; set; }
     public bool IsOwner { get; set; }
     public string? OwnerName { get; set; }

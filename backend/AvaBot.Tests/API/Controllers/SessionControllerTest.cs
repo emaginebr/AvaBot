@@ -37,10 +37,11 @@ public class SessionControllerTest
         expr.AddProfile<AgentProfile>();
         _mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
-        var agentService = new AgentService(_agentRepoMock.Object, new Mock<ISecretProtector>().Object, _mapper, Mock.Of<IEmailNotificationService>());
+        var agentService = new AgentService(_agentRepoMock.Object, new Mock<ISecretProtector>().Object, _mapper, Mock.Of<IEmailNotificationService>(),
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
 
         var chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
-        var openAIMock = new Mock<IOpenAIService>();
+        var openAIMock = new Mock<IAiService>();
         var searchService = new SearchService(chunkRepositoryMock.Object);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
         var powerBIToolProvider = new PowerBIToolProvider(

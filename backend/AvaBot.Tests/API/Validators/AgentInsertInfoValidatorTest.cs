@@ -19,7 +19,7 @@ public class AgentInsertInfoValidatorTest
         var info = new AgentInsertInfo
         {
             Name = "Test Agent",
-            SystemPrompt = "You are a helpful agent"
+            Description = "Agente de teste"
         };
 
         var result = _sut.Validate(info);
@@ -32,7 +32,7 @@ public class AgentInsertInfoValidatorTest
     [InlineData(null)]
     public void Validate_ShouldFail_WhenNameIsEmpty(string? name)
     {
-        var info = new AgentInsertInfo { Name = name!, SystemPrompt = "prompt" };
+        var info = new AgentInsertInfo { Name = name! };
 
         var result = _sut.Validate(info);
 
@@ -45,8 +45,7 @@ public class AgentInsertInfoValidatorTest
     {
         var info = new AgentInsertInfo
         {
-            Name = new string('a', 261),
-            SystemPrompt = "prompt"
+            Name = new string('a', 261)
         };
 
         var result = _sut.Validate(info);
@@ -55,27 +54,14 @@ public class AgentInsertInfoValidatorTest
         Assert.Contains(result.Errors, e => e.PropertyName == "Name");
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(null)]
-    public void Validate_ShouldFail_WhenSystemPromptIsEmpty(string? systemPrompt)
-    {
-        var info = new AgentInsertInfo { Name = "Agent", SystemPrompt = systemPrompt! };
-
-        var result = _sut.Validate(info);
-
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == "SystemPrompt");
-    }
-
     [Fact]
-    public void Validate_ShouldReturnMultipleErrors_WhenMultipleFieldsInvalid()
+    public void Validate_ShouldPass_WithOnlyTheName()
     {
-        var info = new AgentInsertInfo { Name = "", SystemPrompt = "" };
+        // Feature 027: o prompt saiu do cadastro; o agente nasce com o prompt padrao.
+        var info = new AgentInsertInfo { Name = "Agent" };
 
         var result = _sut.Validate(info);
 
-        Assert.False(result.IsValid);
-        Assert.True(result.Errors.Count >= 2);
+        Assert.True(result.IsValid);
     }
 }

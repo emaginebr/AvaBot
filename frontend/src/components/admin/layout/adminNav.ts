@@ -36,6 +36,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { id: 'agentes', label: 'Meus agentes', to: '/admin/agents', icon: 'bot', requiresAgent: false },
       { id: 'configuracoes', label: 'Configurações', to: '/admin/settings', icon: 'cog', requiresAgent: true },
+      { id: 'modelos-ia', label: 'Modelos de IA', to: '/admin/ai-models', icon: 'spark', requiresAgent: true },
       { id: 'membros', label: 'Membros', to: '/admin/members', icon: 'user', requiresAgent: true },
       { id: 'teste', label: 'Teste do agente', to: '/admin/knowledge/test', icon: 'flask', requiresAgent: true },
     ],

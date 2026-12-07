@@ -1,4 +1,5 @@
 using AvaBot.Domain.Enums;
+using AvaBot.DTO;
 
 namespace AvaBot.Domain.Models;
 
@@ -10,7 +11,12 @@ public class Agent
     public string? Description { get; set; }
     public string SystemPrompt { get; set; } = string.Empty;
     public string ChatModel { get; set; } = string.Empty;
-    public string? OpenAIApiKeyEncrypted { get; set; }
+    // Feature 027: chave do provedor de IA nos modelos proprios (antes so OpenAI), cifrada.
+    public string? AiApiKeyEncrypted { get; set; }
+    public AiMode AiMode { get; set; } = AiMode.AvaBot;
+    public AiProvider? AiProvider { get; set; }
+    public AiApiFormat? AiApiFormat { get; set; }
+    public string? AiBaseUrl { get; set; }
     public int Status { get; set; } = 1;
     public bool CollectName { get; set; }
     public bool CollectEmail { get; set; }
@@ -38,6 +44,7 @@ public class Agent
     public ICollection<ChatSession> ChatSessions { get; set; } = new List<ChatSession>();
     public ICollection<PowerBIDataset> PowerBIDatasets { get; set; } = new List<PowerBIDataset>();
     public AgentPowerBIConfig? PowerBIConfig { get; set; }
+    public ICollection<AgentTokenBalance> TokenBalances { get; set; } = new List<AgentTokenBalance>();
     public ICollection<WhatsappContact> WhatsappContacts { get; set; } = new List<WhatsappContact>();
     public ICollection<WhatsappAccessRequest> WhatsappAccessRequests { get; set; } = new List<WhatsappAccessRequest>();
 

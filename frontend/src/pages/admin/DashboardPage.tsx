@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAgentDashboard } from '../../hooks/useAgentDashboard'
 import { useDashboardData } from '../../hooks/useDashboardData'
+import { useTokenQuota } from '../../hooks/useTokenQuota'
 import { useTokenUsage } from '../../hooks/useTokenUsage'
 import { WhatsappAccessService } from '../../Services/WhatsappAccessService'
 import { useAgentStore } from '../../stores/useAgentStore'
@@ -12,6 +13,7 @@ import { ProcessingStatus } from '../../types/knowledgeFile'
 import { WHATSAPP_ACCESS_MODE } from '../../types/whatsappAccess'
 import type { WhatsappAccessRequestInfo } from '../../types/whatsappAccess'
 import AccessRequestList from '../../components/admin/dashboard/AccessRequestList'
+import AgentChatCard from '../../components/admin/dashboard/AgentChatCard'
 import AgentRanking from '../../components/admin/dashboard/AgentRanking'
 import ChannelChart from '../../components/admin/dashboard/ChannelChart'
 import ConnectionStatusList from '../../components/admin/dashboard/ConnectionStatusList'
@@ -63,6 +65,7 @@ const DashboardPage = () => {
 
   const [period, setPeriod] = useState<DashboardPeriod>(14)
   const tokenUsage = useTokenUsage(period)
+  const tokenQuota = useTokenQuota(activeAgent?.agentId ?? null)
   const [today] = useState(() => new Date())
   const [busyId, setBusyId] = useState<number | null>(null)
   const [rejecting, setRejecting] = useState<WhatsappAccessRequestInfo | null>(null)
@@ -199,6 +202,16 @@ const DashboardPage = () => {
           meta="iniciadas no período, sem encerramento"
         />
       </section>
+
+      {/* Chat do agente ativo e saldo do mês (feature 027) */}
+      <AgentChatCard
+        agent={activeAgent}
+        quota={tokenQuota.data}
+        onTurnDone={() => {
+          tokenQuota.reload()
+          tokenUsage.reload()
+        }}
+      />
 
       {/* Consumo de tokens (feature 026) */}
       <TokenUsageCard

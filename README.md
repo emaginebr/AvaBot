@@ -9,7 +9,7 @@
 
 **Avachat** is a platform for creating AI-powered chatbot agents with custom knowledge bases. Each agent has its own personality (system prompt), knowledge documents, and can engage in real-time conversations via WebSocket using RAG (Retrieval-Augmented Generation) with full-text search over the knowledge chunks stored in PostgreSQL.
 
-Built with **ASP.NET Core 9**, **Entity Framework Core**, **PostgreSQL full-text search** for the knowledge base, and **OpenAI** for embeddings and chat completion. Follows **Clean Architecture** with separated Domain, Application, Infrastructure, and API layers.
+Built with **ASP.NET Core 9**, **Entity Framework Core**, **PostgreSQL full-text search** for the knowledge base, and **OpenAI, Qwen or Claude** for chat completion (AvaBot models or the agent's own key). Follows **Clean Architecture** with separated Domain, Application, Infrastructure, and API layers.
 
 ---
 
@@ -24,14 +24,15 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - 🤖 **Multi-Agent Support** - Create unlimited agents with custom system prompts and knowledge bases
 - 👥 **Shared Agents** - Invite other users to an agent by e-mail or with a copyable link; every member has full access, only the owner suspends the agent (agents are never deleted)
 - ✉️ **Transactional E-mails** - Password recovery, invites, welcome and access notices sent through MailerSend, from editable templates (see [docs/EMAILS.md](docs/EMAILS.md))
-- 📚 **RAG Pipeline** - Upload `.md` documents, auto-chunked and indexed with embeddings for retrieval
+- 📚 **RAG Pipeline** - Upload `.md` documents, auto-chunked and indexed with PostgreSQL full-text search for retrieval
 - 🔍 **Text Search** - PostgreSQL full-text search (Portuguese stemming, accent-insensitive), with no embedding call at query time
 - 💬 **Real-Time Chat** - WebSocket streaming with token-by-token response delivery
 - 🔄 **Auto Slug Generation** - Agent slugs generated from name with accent handling and uniqueness
 - 📋 **Session Management** - REST endpoint to start sessions with user data collection
 - 🛠️ **CLI Agent Loader** - Console app to create/sync agents from local files
 - 📊 **Chat History** - Paginated sessions and messages with user context in AI prompts
-- 🔢 **Token Usage** - Every AI call (chat, search rewrite, agent test, document embeddings) records its token count; the dashboard shows the total per period with a daily chart and a breakdown by agent and usage type (see [docs/TOKEN_USAGE.md](docs/TOKEN_USAGE.md))
+- 🔢 **Token Usage** - Every AI call (chat, search rewrite, agent test) records its token count; the dashboard shows the total per period with a daily chart and a breakdown by agent and usage type (see [docs/TOKEN_USAGE.md](docs/TOKEN_USAGE.md))
+- 🧠 **AI Models & Token Quota** - Each agent answers through the AvaBot models (Qwen by default, provider set per environment) or its own OpenAI, Qwen or Claude key, configured in the "Modelos de IA" page; AvaBot models have a monthly quota of 1,000,000 tokens per agent, and the dashboard has a chat with the selected agent (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
 - 🐳 **Docker Ready** - Development and production compose files with health checks
 
 ---
@@ -47,7 +48,7 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - **PostgreSQL full-text search** - `tsvector` + GIN index over the knowledge chunks (`avabot_knowledge_chunks`)
 
 ### AI
-- **OpenAI API** - `text-embedding-3-small` for embeddings, `gpt-4o` for chat completion
+- **AI providers** - OpenAI, Qwen (OpenAI- or Claude-compatible URL) and Claude, via the OpenAI SDK and the official `Anthropic` SDK (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
 
 ### Libraries
 - **AutoMapper 16.x** - Object mapping between layers
@@ -82,7 +83,7 @@ Avachat/
 │   │   └── Enums/                # ProcessingStatus, SenderType
 │   ├── AvaBot.DTO/               # Data Transfer Objects
 │   ├── AvaBot.Infra/             # Infrastructure implementation
-│   │   ├── AppServices/          # OpenAIService, WppConnectService, PowerBIClient
+│   │   ├── AppServices/          # AiService (OpenAI/Anthropic-compatible clients), WppConnectService, PowerBIClient
 │   │   ├── Context/              # AvaBotContext (EF Core DbContext)
 │   │   └── Repository/           # Repositories (incl. KnowledgeChunkRepository: knowledge base search)
 │   ├── AvaBot.Infra.Interfaces/  # Generic repository and service interfaces
@@ -113,7 +114,7 @@ Avachat/
 
 The platform follows a layered architecture where the API layer handles HTTP/WebSocket requests, delegates to Application services for business logic, which in turn use Infrastructure services for data access, search, and AI integration.
 
-**RAG Flow:** User message → Generate embedding (OpenAI) → Full-text search over the agent's chunks in PostgreSQL → Build prompt with context → Stream response from GPT-4o → Save to database.
+**RAG Flow:** User message → Rewrite into a search query → Full-text search over the agent's chunks in PostgreSQL → Build prompt with context → Stream response from the agent's AI model → Save to database.
 
 > 📄 **Source:** The editable Mermaid source is available at [`docs/system-design.mmd`](docs/system-design.mmd).
 
@@ -143,10 +144,11 @@ APP_PORT=5000
 ⚠️ **IMPORTANT**:
 - Never commit the `.env` file with real credentials
 - Only `.env.example` and `.env.prod.example` are version controlled
-- Each agent carries its own OpenAI API key, configured in the admin panel and stored
-  encrypted in the database (`POWERBI_SECRET_ENCRYPTION_KEY` is the key that protects it).
-  There is no global `OPENAI_API_KEY` anymore, and no fallback: an agent without its own
-  key cannot use chat, semantic search or file ingestion.
+- By default agents use the AvaBot models (Qwen), whose key is the only AI secret of the
+  environment: `AVABOT_MODELS_API_KEY` (mapped to `AvaBotModels__ApiKey`). Without it, agents in
+  AvaBot mode answer "Sistema não disponível". An agent may instead use its own OpenAI, Qwen or
+  Claude key, set in the "Modelos de IA" page and stored encrypted in the database
+  (`POWERBI_SECRET_ENCRYPTION_KEY` protects it). See [docs/AI_MODELS.md](docs/AI_MODELS.md).
 
 ### 3. Accounts and authentication
 
@@ -222,7 +224,7 @@ not), records them as applied, and records `AddUsersAndAgentOwner` only if
 ```bash
 # 1. Configure environment
 cp .env.example .env
-# Edit .env with your OpenAI API key
+# Edit .env with the AvaBot models key (AVABOT_MODELS_API_KEY)
 
 # 2. Build and start
 docker compose up -d --build
@@ -260,7 +262,7 @@ docker compose ps
 
 - .NET 9.0 SDK
 - PostgreSQL 17
-- OpenAI API key
+- An API key for the AvaBot models (Qwen by default) or an agent's own OpenAI/Qwen/Claude key
 
 ### Setup Steps
 

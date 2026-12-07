@@ -25,7 +25,7 @@ public class ConversationToolsTest
     private readonly Mock<IChatMessageRepository<ChatMessage>> _messageRepoMock = new();
     private readonly Mock<ITelegramChatRepository<TelegramChat>> _telegramRepoMock = new();
     private readonly Mock<IPowerBIQueryLogRepository<PowerBIQueryLog>> _queryLogRepoMock = new();
-    private readonly Mock<IOpenAIService> _openAIMock = new();
+    private readonly Mock<IAiService> _openAIMock = new();
     private readonly McpCaller _caller = new(OwnerId, McpTestContext.KeyId, "Claude");
     private readonly ConversationTools _sut;
 
@@ -43,7 +43,8 @@ public class ConversationToolsTest
         var configRepoMock = new Mock<IAgentPowerBIConfigRepository<AgentPowerBIConfig>>();
         var datasetRepoMock = new Mock<IPowerBIDatasetRepository<PowerBIDataset>>();
 
-        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>());
+        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>(),
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
         var sessionQuery = new SessionQueryService(_agentRepoMock.Object, _sessionRepoMock.Object, _messageRepoMock.Object, _telegramRepoMock.Object, mapper);
         var powerBIService = new PowerBIService(_agentRepoMock.Object, configRepoMock.Object, datasetRepoMock.Object, _queryLogRepoMock.Object,
             clientMock.Object, protectorMock.Object, new PowerBISchemaBuilder(clientMock.Object), NullLogger<PowerBIService>.Instance);

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using AvaBot.Application.Services;
 using AvaBot.DTO;
+using AvaBot.Infra.Interfaces.AppServices;
 
 namespace AvaBot.API.WebSocket;
 
@@ -28,10 +29,9 @@ public static class ChatWebSocketHandler
                 return;
             }
 
-            // O widget envia channel=widget; o valor so rotula o consumo de tokens (feature 026, R6).
-            var channel = string.Equals(context.Request.Query["channel"], "widget", StringComparison.OrdinalIgnoreCase)
-                ? AiUsageChannel.Widget
-                : AiUsageChannel.Web;
+            // O widget envia channel=widget e o chat do painel channel=panel (feature 027); o valor rotula
+            // o consumo de tokens (feature 026, R6) e as sessoes criadas aqui.
+            var channel = ParseChannel(context.Request.Query["channel"]);
 
             var ws = await context.WebSockets.AcceptWebSocketAsync();
             long? sessionId = null;
@@ -68,7 +68,7 @@ public static class ChatWebSocketHandler
                     }
                     else
                     {
-                        var session = await chatService.CreateSessionAsync(agent.AgentId, null, null, null);
+                        var session = await chatService.CreateSessionAsync(agent.AgentId, null, null, null, channel);
                         sessionId = session.ChatSessionId;
                         resumeToken = session.ResumeToken;
                         await SendJsonAsync(ws, new { type = "ready", sessionId = sessionId.Value, resumeToken });
@@ -96,7 +96,7 @@ public static class ChatWebSocketHandler
                         var email = message.TryGetProperty("email", out var e) ? e.GetString() : null;
                         var phone = message.TryGetProperty("phone", out var p) ? p.GetString() : null;
 
-                        var session = await chatService.CreateSessionAsync(agent.AgentId, name, email, phone);
+                        var session = await chatService.CreateSessionAsync(agent.AgentId, name, email, phone, channel);
                         sessionId = session.ChatSessionId;
                         resumeToken = session.ResumeToken;
                         await SendJsonAsync(ws, new { type = "ready", sessionId = sessionId.Value, resumeToken });
@@ -108,11 +108,16 @@ public static class ChatWebSocketHandler
                         try
                         {
                             await foreach (var token in chatService.ProcessMessageAsync(
-                                agent.AgentId, sessionId.Value, agent.ChatModel, agent.SystemPrompt, content, channel))
+                                agent.AgentId, sessionId.Value, agent.SystemPrompt, content, channel))
                             {
                                 await SendJsonAsync(ws, new { type = "chunk", content = token });
                             }
                             await SendJsonAsync(ws, new { type = "done" });
+                        }
+                        catch (Exception ex) when (AiServiceUnavailable.Is(ex))
+                        {
+                            // Feature 027: sem saldo ou sem modelos da AvaBot; a conexao continua aberta.
+                            await SendJsonAsync(ws, new { type = "error", message = AiServiceUnavailable.Message, code = AiServiceUnavailable.ErrorCode(ex) });
                         }
                         catch (Exception ex)
                         {
@@ -139,6 +144,13 @@ public static class ChatWebSocketHandler
             }
         });
     }
+
+    public static AiUsageChannel ParseChannel(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "widget" => AiUsageChannel.Widget,
+        "panel" => AiUsageChannel.Panel,
+        _ => AiUsageChannel.Web
+    };
 
     private static async Task SendJsonAsync(System.Net.WebSockets.WebSocket ws, object data)
     {

@@ -222,13 +222,18 @@ public class McpServerTest : TestBase
 
         var get = Structured(await CallAsync("obter_agente", new() { ["agentId"] = agentId }));
         get.GetProperty("name").GetString().Should().Be("Ciclo MCP");
-        get.GetProperty("hasOpenAIApiKey").GetBoolean().Should().BeFalse();
+        get.GetProperty("hasAiApiKey").GetBoolean().Should().BeFalse();
+        get.GetProperty("aiMode").GetString().Should().Be("avabot");
         get.GetProperty("collectEmail").GetBoolean().Should().BeTrue();
         get.TryGetProperty("telegramBotToken", out _).Should().BeFalse();
 
-        var updated = Structured(await CallAsync("atualizar_agente", new() { ["agentId"] = agentId, ["systemPrompt"] = "Tom mais formal." }));
-        updated.GetProperty("systemPrompt").GetString().Should().Be("Tom mais formal.");
+        var updated = Structured(await CallAsync("atualizar_agente", new() { ["agentId"] = agentId, ["description"] = "Descricao nova" }));
+        updated.GetProperty("description").GetString().Should().Be("Descricao nova");
         updated.GetProperty("name").GetString().Should().Be("Ciclo MCP");
+
+        // Feature 027: o prompt fica em atualizar_modelos_ia.
+        var ai = Structured(await CallAsync("atualizar_modelos_ia", new() { ["agentId"] = agentId, ["systemPrompt"] = "Tom mais formal." }));
+        ai.GetProperty("systemPrompt").GetString().Should().Be("Tom mais formal.");
 
         var off = Structured(await CallAsync("definir_agente_ativo", new() { ["agentId"] = agentId, ["active"] = false }));
         off.GetProperty("active").GetBoolean().Should().BeFalse();
@@ -237,7 +242,7 @@ public class McpServerTest : TestBase
         on.GetProperty("active").GetBoolean().Should().BeTrue();
 
         // O painel ve o mesmo agente, com os mesmos dados (SC-007).
-        var panel = await (await Api($"agents/{get.GetProperty("slug").GetString()}").GetAsync()).GetJsonAsync<ApiResult<AgentResponse>>();
+        var panel = await (await Api($"agents/{agentId}/ai-config").GetAsync()).GetJsonAsync<ApiResult<AiConfigResponse>>();
         panel.Dados!.SystemPrompt.Should().Be("Tom mais formal.");
     }
 
@@ -249,7 +254,7 @@ public class McpServerTest : TestBase
         var refused = await CallAsync("atualizar_agente", new()
         {
             ["agentId"] = agentId,
-            ["systemPrompt"] = "NAO DEVE SER GRAVADO",
+            ["description"] = "NAO DEVE SER GRAVADO",
             ["openAIApiKey"] = "sk-teste"
         });
 
@@ -257,8 +262,8 @@ public class McpServerTest : TestBase
         Text(refused).Should().Contain("Credenciais").And.Contain("'openAIApiKey'").And.Contain("Nenhum campo desta chamada foi gravado");
 
         var after = Structured(await CallAsync("obter_agente", new() { ["agentId"] = agentId }));
-        after.GetProperty("systemPrompt").GetString().Should().NotBe("NAO DEVE SER GRAVADO");
-        after.GetProperty("hasOpenAIApiKey").GetBoolean().Should().BeFalse();
+        after.GetProperty("description").GetString().Should().NotBe("NAO DEVE SER GRAVADO");
+        after.GetProperty("hasAiApiKey").GetBoolean().Should().BeFalse();
     }
 
     [Fact]

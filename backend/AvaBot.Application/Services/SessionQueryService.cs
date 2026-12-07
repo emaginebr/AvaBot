@@ -85,7 +85,9 @@ public class SessionQueryService
         var items = data.Items.Select(s =>
         {
             var info = _mapper.Map<ChatSessionMcpInfo>(s);
-            info.Channel = telegramSessions.Contains(s.ChatSessionId) ? "telegram" : "web";
+            // Feature 027: o canal gravado na sessao vale; as antigas seguem a regra anterior.
+            info.Channel = AiUsageChannelNames.ToKey(s.Channel)
+                ?? (telegramSessions.Contains(s.ChatSessionId) ? "telegram" : "web");
             info.MessageCount = data.MessageCounts.TryGetValue(s.ChatSessionId, out var count) ? count : 0;
             return info;
         }).ToList();

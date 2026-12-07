@@ -49,7 +49,7 @@ public class InviteControllerTest
         var mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
         var service = new AgentInviteService(_agents.Object, new Mock<IAgentMemberRepository<AgentMember>>().Object,
             _invites.Object, _users.Object, new Mock<ISecretProtector>().Object, Mock.Of<IEmailNotificationService>(), NullLogger<AgentInviteService>.Instance);
-        _sut = new InviteController(service, mapper).WithUser(InviteeId);
+        _sut = new InviteController(service, mapper, ControllerTestHelpers.AiConfigService(_agents.Object)).WithUser(InviteeId);
     }
 
     [Fact]

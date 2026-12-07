@@ -32,7 +32,8 @@ public class WhatsappAccessToolsTest
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
         _ctx.Agents.Setup(r => r.GetByIdAsync(AgentId, OwnerId)).ReturnsAsync(_agent);
-        var agentService = new AgentService(_ctx.Agents.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>());
+        var agentService = new AgentService(_ctx.Agents.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>(),
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
 
         _sut = new WhatsappAccessTools(agentService, _ctx.Service, new WhatsappAccessConfigUpdateInfoValidator(),
             new WhatsappContactInsertInfoValidator(), new WhatsappAccessRequestApproveInfoValidator(), NullLogger<WhatsappAccessTools>.Instance);

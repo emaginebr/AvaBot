@@ -15,6 +15,7 @@ using AvaBot.Application.Profiles;
 using AvaBot.Application.Services;
 using AvaBot.Application.Services.Email;
 using AvaBot.Application.Services.AiUsage;
+using AvaBot.Application.Services.AiConfig;
 
 namespace AvaBot.Application;
 
@@ -45,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IKnowledgeChunkRepository, KnowledgeChunkRepository>();
         services.AddScoped<IPasswordResetRepository<PasswordReset>, PasswordResetRepository>();
         services.AddScoped<IAiUsageRepository<AiUsageRecord>, AiUsageRepository>();
+        services.AddScoped<IAgentTokenBalanceRepository<AgentTokenBalance>, AgentTokenBalanceRepository>();
 
         // Domain Services
         services.AddScoped<UserService>();
@@ -135,7 +137,15 @@ public static class DependencyInjection
         // App Services
         // Scoped: resolve a credencial do agente via repositorio (DbContext scoped),
         // entao nao pode ser singleton capturando uma dependencia de escopo menor.
-        services.AddScoped<IOpenAIService, OpenAIService>();
+        // Feature 027: roteador de IA (modelos da AvaBot ou proprios) com dois adaptadores de protocolo.
+        services.Configure<AiModelsSettings>(configuration.GetSection(AiModelsSettings.SectionName));
+        services.Configure<AvaBotModelsSettings>(configuration.GetSection(AvaBotModelsSettings.SectionName));
+        services.AddSingleton<IAiProtocolClient, OpenAICompatibleClient>();
+        services.AddSingleton<IAiProtocolClient, AnthropicCompatibleClient>();
+        services.AddScoped<IAiConnectionResolver, AiConnectionResolver>();
+        services.AddScoped<ITokenQuotaService, TokenQuotaService>();
+        services.AddScoped<AgentAiConfigService>();
+        services.AddScoped<IAiService, AiService>();
 
         return services;
     }

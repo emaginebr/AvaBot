@@ -36,12 +36,13 @@ public class ChannelToolsTest
         var queryLogRepoMock = new Mock<IPowerBIQueryLogRepository<PowerBIQueryLog>>();
         var protectorMock = new Mock<ISecretProtector>();
 
-        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>());
+        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>(),
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
         var toolProvider = new PowerBIToolProvider(
             new Mock<IAgentPowerBIConfigRepository<AgentPowerBIConfig>>().Object,
             new Mock<IPowerBIDatasetRepository<PowerBIDataset>>().Object,
             queryLogRepoMock.Object, new Mock<IPowerBIClient>().Object, protectorMock.Object, config, NullLogger<PowerBIToolProvider>.Instance);
-        var chatService = new ChatService(new SearchService(chunkRepositoryMock.Object), new Mock<IOpenAIService>().Object, sessionRepoMock.Object,
+        var chatService = new ChatService(new SearchService(chunkRepositoryMock.Object), new Mock<IAiService>().Object, sessionRepoMock.Object,
             messageRepoMock.Object, _agentRepoMock.Object, toolProvider, config, NullLogger<ChatService>.Instance);
         var telegramService = new TelegramService(new Mock<ITelegramChatRepository<TelegramChat>>().Object, sessionRepoMock.Object,
             _agentRepoMock.Object, chatService, agentService, config, NullLogger<TelegramService>.Instance);

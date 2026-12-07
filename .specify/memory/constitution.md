@@ -1,21 +1,26 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 2.3.2 -> 2.3.3 (PATCH: pipeline de homologação só sob demanda)
+  Version change: 2.3.3 -> 2.4.0 (MINOR: provedores de IA além da OpenAI, feature 027)
   Modified principles:
-    - Deploy › Homologação: a pipeline deploy-homolog.yml passa a ser disparada só sob demanda
-      (workflow_dispatch); push e merge em env/homolog não publicam mais
+    - V. Backend › Stack Tecnológica: nova linha "Anthropic SDK 13.x" (Claude e endpoints
+      compatíveis com Claude); OpenAI SDK passa a ser "chat e tool calling em endpoints
+      compatíveis com OpenAI (OpenAI, Qwen)"
+    - V. Backend › Variáveis de Ambiente: nova `AvaBotModels__ApiKey` (secreta), chave dos modelos
+      da AvaBot
+    - V. Backend › Autenticação e Segurança: chaves de API de qualquer provedor de IA seguem a regra
+      das credenciais de integrações
   Added sections: nenhuma
   Removed sections: nenhuma
   Templates requiring updates:
     - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - .github/workflows/deploy-homolog.yml, CLAUDE.md, README.md, deploy/k8s/README.md,
-      .claude/skills/avabot-deploy/SKILL.md ✅ já atualizados (só sob demanda)
-  Follow-up TODOs: nenhum
-  Histórico: 2.3.2 retirou a conta de administrador inicial; 2.3.1 retirou o WPP Connect da
-  infraestrutura; 2.3.0 (feature 025) adicionou os emails transacionais pela MailerSend.
+    - CLAUDE.md ✅ feature 027 registrada
+  Follow-up TODOs: secrets AVABOT_AI_API_KEY / AVABOT_HOMOLOG_AI_API_KEY nos ambientes (T062 da
+  feature 027, com confirmação do usuário)
+  Histórico: 2.3.3 deixou a pipeline de homologação só sob demanda; 2.3.2 retirou a conta de
+  administrador inicial; 2.3.1 retirou o WPP Connect; 2.3.0 (feature 025) adicionou a MailerSend.
 -->
 
 # AvaBot Constitution
@@ -116,7 +121,8 @@ Responsável: `dotnet-developer` (testes: `qa-developer`).
 | Swashbuckle | 7.x | Swagger / OpenAPI |
 | FluentValidation | 11.x | Validação de DTOs |
 | AutoMapper | 16.x | Mapeamento |
-| OpenAI SDK | 2.10 | Chat, embeddings e tool calling |
+| OpenAI SDK | 2.10 | Chat e tool calling em endpoints compatíveis com OpenAI (OpenAI, Qwen) |
+| Anthropic SDK (`Anthropic`) | 13.x | Chat e tool calling com Claude e endpoints compatíveis com Claude (feature 027) |
 | Telegram.Bot | 22.x | Bot do Telegram |
 | ModelContextProtocol.AspNetCore | 2.2.0 | Servidor MCP de gestão dos agentes |
 | xUnit + Moq + FluentAssertions + Flurl.Http | — | Testes unitários e de API |
@@ -191,7 +197,7 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
   cópia cifrada com `ISecretProtector`; **nunca** logar o token.
 - **NUNCA** logar senha, hash, token ou chave de acesso, nem expor connection strings ou secrets em
   respostas da API.
-- Credenciais de integrações (chave OpenAI, Power BI, Telegram, WhatsApp) nunca são devolvidas pela
+- Credenciais de integrações (chave de API de qualquer provedor de IA, Power BI, Telegram, WhatsApp) nunca são devolvidas pela
   API nem pelo MCP — só "configurado"/"não configurado". Segredos novos guardados no banco DEVEM ser
   cifrados com o `ISecretProtector` (AES-GCM, `PowerBI:SecretEncryptionKey`), como já são a chave
   OpenAI e o segredo do Power BI.
@@ -218,6 +224,7 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
 | `PowerBI__SecretEncryptionKey` | Sim | Chave de cifragem das credenciais de integrações |
 | `Database__MigrateOnStartup` | Não | Aplica migrações na subida (padrão `true`) |
 | `Telegram__WebhookBaseUrl` | Não | Base do webhook do Telegram (padrão `https://avabot.net/api/telegram`) |
+| `AvaBotModels__ApiKey` | Sim (secreta) | Chave do provedor dos modelos da AvaBot (feature 027); vazia, os agentes no modo AvaBot respondem "Sistema não disponível" |
 | `MailerSend__ApiToken` | Sim (secreta) | Token da MailerSend; vazio desliga o envio de email |
 | `MailerSend__ApiUrl` | Não | Base da API (padrão `https://api.mailersend.com/v1/`) |
 | `MailerSend__FromEmail` | Não | Remetente de domínio verificado (padrão `nao-responda@avabot.net`) |
@@ -378,4 +385,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.3.3 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-07
+**Version**: 2.4.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-07

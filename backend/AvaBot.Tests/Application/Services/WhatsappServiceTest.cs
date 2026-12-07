@@ -25,7 +25,7 @@ public class WhatsappServiceTest
     private readonly Mock<IWppConnectService> _wppMock = new();
     private readonly Mock<IAgentRepository<Agent>> _agentRepoMock = new();
     private readonly Mock<IChatSessionRepository<ChatSession>> _sessionRepoMock = new();
-    private readonly Mock<IOpenAIService> _openAIMock = new();
+    private readonly Mock<IAiService> _openAIMock = new();
     private readonly WhatsappAccessTestContext _access = new();
     private readonly WhatsappService _sut;
     private readonly Agent _agent = new()
@@ -48,7 +48,8 @@ public class WhatsappServiceTest
         var chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
         var protectorMock = new Mock<ISecretProtector>();
 
-        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>());
+        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>(),
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
         var toolProvider = new PowerBIToolProvider(
             new Mock<IAgentPowerBIConfigRepository<AgentPowerBIConfig>>().Object,
             new Mock<IPowerBIDatasetRepository<PowerBIDataset>>().Object,

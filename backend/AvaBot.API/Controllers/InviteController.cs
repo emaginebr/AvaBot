@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.AiConfig;
 using AvaBot.DTO;
 
 namespace AvaBot.API.Controllers;
@@ -18,11 +19,13 @@ public class InviteController : ControllerBase
 {
     private readonly AgentInviteService _inviteService;
     private readonly IMapper _mapper;
+    private readonly AgentAiConfigService _aiConfigService;
 
-    public InviteController(AgentInviteService inviteService, IMapper mapper)
+    public InviteController(AgentInviteService inviteService, IMapper mapper, AgentAiConfigService aiConfigService)
     {
         _inviteService = inviteService;
         _mapper = mapper;
+        _aiConfigService = aiConfigService;
     }
 
     [AllowAnonymous]
@@ -60,6 +63,7 @@ public class InviteController : ControllerBase
             var agent = await _inviteService.AcceptAsync(token, userId);
             var info = _mapper.Map<AgentInfo>(agent);
             info.IsOwner = agent.OwnerUserId == userId;
+            _aiConfigService.ApplyEffective(info);
             return Ok(Result<AgentInfo>.Success(info, "Convite aceito. O agente já está na sua lista"));
         }
         catch (KeyNotFoundException)

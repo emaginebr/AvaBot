@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using AvaBot.DTO;
 using AvaBot.Domain.Models;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.AiConfig;
 using AvaBot.API.Auth;
 using AvaBot.Infra.Interfaces.AppServices;
 
@@ -17,20 +18,20 @@ public class AgentController : ControllerBase
     private readonly AgentService _agentService;
     private readonly SearchService _searchService;
     private readonly ChatService _chatService;
-    private readonly IOpenAIService _openAIService;
+    private readonly AgentAiConfigService _aiConfigService;
     private readonly IMapper _mapper;
 
     public AgentController(
         AgentService agentService,
         SearchService searchService,
         ChatService chatService,
-        IOpenAIService openAIService,
+        AgentAiConfigService aiConfigService,
         IMapper mapper)
     {
         _agentService = agentService;
         _searchService = searchService;
         _chatService = chatService;
-        _openAIService = openAIService;
+        _aiConfigService = aiConfigService;
         _mapper = mapper;
     }
 
@@ -65,7 +66,9 @@ public class AgentController : ControllerBase
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
-            return Ok(Result<AgentInfo>.Success(_mapper.Map<AgentInfo>(agent)));
+            var publicInfo = _mapper.Map<AgentInfo>(agent);
+            _aiConfigService.ApplyEffective(publicInfo);
+            return Ok(Result<AgentInfo>.Success(publicInfo));
         }
         catch (UnauthorizedAccessException)
         {
@@ -240,8 +243,13 @@ public class AgentController : ControllerBase
                 }
             }
 
-            var result = await _chatService.TestMessageAsync(id, agent.ChatModel, agent.SystemPrompt, info.Query, AiUsageChannel.Panel, info.History);
+            var result = await _chatService.TestMessageAsync(id, agent.SystemPrompt, info.Query, AiUsageChannel.Panel, info.History);
             return Ok(Result<AgentTestResultInfo>.Success(result));
+        }
+        catch (Exception ex) when (AiServiceUnavailable.Is(ex))
+        {
+            // Feature 027: sem saldo ou sem modelos da AvaBot configurados (contracts/api.md).
+            return StatusCode(503, Result<object>.Failure(AiServiceUnavailable.Message, new[] { AiServiceUnavailable.ErrorCode(ex) }));
         }
         catch (AgentTestFailedException ex)
         {
@@ -264,46 +272,12 @@ public class AgentController : ControllerBase
         }
     }
 
-    [HttpPost("{id:long}/openai/diagnose")]
-    public async Task<IActionResult> DiagnoseOpenAI(long id, [FromBody] AgentOpenAIDiagnoseInfo? info)
-    {
-        try
-        {
-            var agent = await _agentService.GetAccessibleByIdAsync(id, User.GetUserId());
-            if (agent == null)
-                return NotFound(Result<object>.Failure("Agente nao encontrado"));
-
-            // Sem chave no corpo, usa a credencial salva (e falha com orientacao se nao houver).
-            var apiKey = !string.IsNullOrWhiteSpace(info?.ApiKey)
-                ? info!.ApiKey!.Trim()
-                : await _agentService.GetOpenAIApiKeyAsync(id, User.GetUserId());
-
-            var check = await _openAIService.TestApiKeyAsync(apiKey);
-
-            return Ok(Result<AgentOpenAIDiagnoseResultInfo>.Success(
-                new AgentOpenAIDiagnoseResultInfo { Success = check.Success, Message = check.Message },
-                "Diagnóstico concluído"));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(Result<object>.Failure(ex.Message));
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
-        }
-
-        catch (Exception ex)
-        {
-            return StatusCode(500, Result<object>.Failure(ex.Message));
-        }
-    }
-
     /// <summary>AgentInfo com o papel de quem pediu (feature 023).</summary>
     private AgentInfo ToInfo(Agent agent, long userId)
     {
         var info = _mapper.Map<AgentInfo>(agent);
         info.IsOwner = agent.OwnerUserId == userId;
+        _aiConfigService.ApplyEffective(info);
         return info;
     }
 }

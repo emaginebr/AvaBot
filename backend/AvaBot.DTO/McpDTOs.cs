@@ -33,14 +33,20 @@ public class AgentMcpSummaryInfo
     [JsonPropertyName("slug")]
     public string Slug { get; set; } = string.Empty;
 
-    [JsonPropertyName("chatModel")]
-    public string ChatModel { get; set; } = string.Empty;
+    [JsonPropertyName("aiMode")]
+    public string AiMode { get; set; } = "avabot";
+
+    [JsonPropertyName("aiProvider")]
+    public string? AiProvider { get; set; }
+
+    [JsonPropertyName("aiModel")]
+    public string? AiModel { get; set; }
 
     [JsonPropertyName("active")]
     public bool Active { get; set; }
 
-    [JsonPropertyName("hasOpenAIApiKey")]
-    public bool HasOpenAIApiKey { get; set; }
+    [JsonPropertyName("hasAiApiKey")]
+    public bool HasAiApiKey { get; set; }
 
     [JsonPropertyName("powerBIEnabled")]
     public bool PowerBIEnabled { get; set; }
@@ -86,16 +92,12 @@ public class AgentMcpCreateInfo
     public string Name { get; set; } = string.Empty;
 
     [JsonPropertyName("systemPrompt")]
-    [Description("Prompt de sistema que define o comportamento do agente (obrigatorio).")]
-    public string SystemPrompt { get; set; } = string.Empty;
+    [Description("Prompt de sistema (opcional; vazio usa o prompt padrao da AvaBot).")]
+    public string? SystemPrompt { get; set; }
 
     [JsonPropertyName("description")]
     [Description("Descricao curta exibida no painel e no chat.")]
     public string? Description { get; set; }
-
-    [JsonPropertyName("chatModel")]
-    [Description("Modelo de chat (padrao gpt-4o).")]
-    public string? ChatModel { get; set; }
 
     [JsonPropertyName("collectName")]
     [Description("Pedir o nome do visitante antes da conversa.")]
@@ -124,14 +126,6 @@ public class AgentProfileUpdateInfo
     [JsonPropertyName("description")]
     [Description("Nova descricao.")]
     public string? Description { get; set; }
-
-    [JsonPropertyName("systemPrompt")]
-    [Description("Novo prompt de sistema.")]
-    public string? SystemPrompt { get; set; }
-
-    [JsonPropertyName("chatModel")]
-    [Description("Novo modelo de chat.")]
-    public string? ChatModel { get; set; }
 
     [JsonPropertyName("collectName")]
     [Description("Pedir o nome do visitante.")]

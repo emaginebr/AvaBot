@@ -1,7 +1,6 @@
 using AvaBot.Application.Services;
 using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
-using AvaBot.Infra.Interfaces.AppServices;
 using AvaBot.Infra.Interfaces.Repository;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +14,6 @@ public class KnowledgeChunkBackfillServiceTest
 {
     private readonly Mock<IKnowledgeChunkRepository> _chunkRepositoryMock = new();
     private readonly Mock<IKnowledgeFileRepository<KnowledgeFile>> _fileRepoMock = new();
-    private readonly Mock<IOpenAIService> _openAIMock = new();
     private readonly Dictionary<long, KnowledgeFile> _files = new();
 
     public KnowledgeChunkBackfillServiceTest()
@@ -24,8 +22,6 @@ public class KnowledgeChunkBackfillServiceTest
             .ReturnsAsync((long id) => _files.GetValueOrDefault(id));
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>()))
             .ReturnsAsync((KnowledgeFile f) => f);
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()))
-            .ReturnsAsync(new float[] { 0.1f, 0.2f });
     }
 
     private KnowledgeChunkBackfillService CreateSut(Dictionary<string, string?>? settings = null)
@@ -34,7 +30,6 @@ public class KnowledgeChunkBackfillServiceTest
         services.AddLogging();
         services.AddSingleton(_chunkRepositoryMock.Object);
         services.AddSingleton(_fileRepoMock.Object);
-        services.AddSingleton(_openAIMock.Object);
         services.AddScoped<IngestionService>();
         var provider = services.BuildServiceProvider();
 
@@ -88,8 +83,9 @@ public class KnowledgeChunkBackfillServiceTest
         AddFile(1, "conteudo que falha");
         AddFile(2, "conteudo ok");
         _chunkRepositoryMock.Setup(r => r.GetFileIdsMissingChunksAsync()).ReturnsAsync(new List<long> { 1, 2 });
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), "conteudo que falha"))
-            .ThrowsAsync(new InvalidOperationException("sem chave OpenAI"));
+        // Feature 027: sem embeddings, a falha possivel e a gravacao dos trechos.
+        _chunkRepositoryMock.Setup(r => r.IndexChunksAsync(7, 1, It.IsAny<List<ChunkData>>()))
+            .ThrowsAsync(new InvalidOperationException("falha ao gravar trechos"));
 
         var result = await CreateSut().RunAsync();
 
@@ -122,12 +118,11 @@ public class KnowledgeChunkBackfillServiceTest
     }
 
     [Fact]
-    public async Task RunAsync_ShouldIndexWithoutEmbeddings_WhenAgentHasNoOpenAIKey()
+    public async Task RunAsync_ShouldIndexWithoutEmbeddings()
     {
+        // Feature 027 (research R4): a ingestao nao gera embeddings nem chama provedor de IA.
         AddFile(1, "Primeiro parágrafo.\n\nSegundo parágrafo.");
         _chunkRepositoryMock.Setup(r => r.GetFileIdsMissingChunksAsync()).ReturnsAsync(new List<long> { 1 });
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()))
-            .ThrowsAsync(new MissingOpenAIKeyException());
 
         var result = await CreateSut().RunAsync();
 
@@ -135,22 +130,5 @@ public class KnowledgeChunkBackfillServiceTest
         Assert.Equal(ProcessingStatus.Ready, _files[1].ProcessingStatus);
         _chunkRepositoryMock.Verify(r => r.IndexChunksAsync(7, 1,
             It.Is<List<ChunkData>>(c => c.Count > 0 && c.All(x => x.Embedding.Length == 0 && x.Content.Length > 0))), Times.Once);
-        // Sem chave, nao adianta chamar a OpenAI de novo a cada trecho.
-        _openAIMock.Verify(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task ProcessFileAsync_ShouldStillFail_WhenAgentHasNoOpenAIKey_OutsideBackfill()
-    {
-        AddFile(1, "conteudo");
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()))
-            .ThrowsAsync(new MissingOpenAIKeyException());
-        var ingestion = new IngestionService(_fileRepoMock.Object, _chunkRepositoryMock.Object, _openAIMock.Object,
-            NullLogger<IngestionService>.Instance);
-
-        await ingestion.ProcessFileAsync(1);
-
-        Assert.Equal(ProcessingStatus.Error, _files[1].ProcessingStatus);
-        _chunkRepositoryMock.Verify(r => r.IndexChunksAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<List<ChunkData>>()), Times.Never);
     }
 }

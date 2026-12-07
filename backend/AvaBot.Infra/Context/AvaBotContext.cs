@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using AvaBot.Domain.Models;
 using AvaBot.Domain.Enums;
+using AvaBot.DTO;
 using NpgsqlTypes;
 
 namespace AvaBot.Infra.Context;
@@ -30,6 +31,7 @@ public class AvaBotContext : DbContext
     public DbSet<WhatsappAccessRequest> WhatsappAccessRequests { get; set; }
     public DbSet<WhatsappSenderState> WhatsappSenderStates { get; set; }
     public DbSet<AiUsageRecord> AiUsageRecords { get; set; }
+    public DbSet<AgentTokenBalance> AgentTokenBalances { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -184,7 +186,12 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.Description).HasColumnName("description").HasColumnType("text");
             entity.Property(e => e.SystemPrompt).HasColumnName("system_prompt").HasColumnType("text").IsRequired();
             entity.Property(e => e.ChatModel).HasColumnName("chat_model").HasMaxLength(100).HasDefaultValue("gpt-4o").IsRequired();
-            entity.Property(e => e.OpenAIApiKeyEncrypted).HasColumnName("openai_api_key_encrypted").HasMaxLength(1000);
+            entity.Property(e => e.AiApiKeyEncrypted).HasColumnName("ai_api_key_encrypted").HasMaxLength(1000);
+            // Feature 027: modelo de IA do agente.
+            entity.Property(e => e.AiMode).HasColumnName("ai_mode").HasDefaultValue(AiMode.AvaBot).IsRequired();
+            entity.Property(e => e.AiProvider).HasColumnName("ai_provider");
+            entity.Property(e => e.AiApiFormat).HasColumnName("ai_api_format");
+            entity.Property(e => e.AiBaseUrl).HasColumnName("ai_base_url").HasMaxLength(300);
             entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue(1).IsRequired();
             entity.Property(e => e.CollectName).HasColumnName("collect_name").HasDefaultValue(false).IsRequired();
             entity.Property(e => e.CollectEmail).HasColumnName("collect_email").HasDefaultValue(false).IsRequired();
@@ -384,11 +391,31 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.ResumeToken).HasColumnName("resume_token").HasMaxLength(32).IsRequired();
             entity.HasIndex(e => e.ResumeToken).IsUnique().HasDatabaseName("ix_avabot_chat_sessions_resume_token");
             entity.Property(e => e.EndedAt).HasColumnName("ended_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.Channel).HasColumnName("channel");
 
             entity.HasOne(e => e.Agent)
                 .WithMany(a => a.ChatSessions)
                 .HasForeignKey(e => e.AgentId)
                 .HasConstraintName("avabot_fk_agents_chat_sessions")
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // AgentTokenBalance (feature 027): saldo mensal de tokens por agente.
+        modelBuilder.Entity<AgentTokenBalance>(entity =>
+        {
+            entity.ToTable("avabot_agent_token_balances");
+            entity.HasKey(e => new { e.AgentId, e.PeriodStart }).HasName("avabot_agent_token_balances_pkey");
+            entity.Property(e => e.AgentId).HasColumnName("agent_id");
+            entity.Property(e => e.PeriodStart).HasColumnName("period_start").HasColumnType("date");
+            entity.Property(e => e.QuotaTokens).HasColumnName("quota_tokens").IsRequired();
+            entity.Property(e => e.UsedTokens).HasColumnName("used_tokens").HasDefaultValue(0L).IsRequired();
+            entity.Property(e => e.BlockedMessages).HasColumnName("blocked_messages").HasDefaultValue(0).IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
+
+            entity.HasOne(e => e.Agent)
+                .WithMany(a => a.TokenBalances)
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("avabot_fk_agents_token_balances")
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -499,6 +526,7 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.ChatSessionId).HasColumnName("chat_session_id");
             entity.Property(e => e.UsageType).HasColumnName("usage_type").IsRequired();
             entity.Property(e => e.Channel).HasColumnName("channel");
+            entity.Property(e => e.AiMode).HasColumnName("ai_mode").HasDefaultValue(AiMode.Own).IsRequired();
             entity.Property(e => e.Provider).HasColumnName("provider").HasMaxLength(40).IsRequired();
             entity.Property(e => e.Model).HasColumnName("model").HasMaxLength(120).IsRequired();
             entity.Property(e => e.Operation).HasColumnName("operation").HasMaxLength(20).IsRequired();

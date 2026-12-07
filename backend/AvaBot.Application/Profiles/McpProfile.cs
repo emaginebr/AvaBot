@@ -14,7 +14,10 @@ public class McpProfile : Profile
     {
         CreateMap<Agent, AgentMcpSummaryInfo>()
             .ForMember(d => d.Active, opt => opt.MapFrom(s => s.Status == 1))
-            .ForMember(d => d.HasOpenAIApiKey, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.OpenAIApiKeyEncrypted)));
+            .ForMember(d => d.HasAiApiKey, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.AiApiKeyEncrypted)))
+            .ForMember(d => d.AiMode, opt => opt.MapFrom(s => s.AiMode == AiMode.Own ? "own" : "avabot"))
+            .ForMember(d => d.AiProvider, opt => opt.MapFrom(s => s.AiMode == AiMode.Own && s.AiProvider != null ? AiProviderNames.ToKey(s.AiProvider.Value) : null))
+            .ForMember(d => d.AiModel, opt => opt.MapFrom(s => s.AiMode == AiMode.Own ? s.ChatModel : null));
 
         CreateMap<Agent, AgentMcpInfo>()
             .IncludeBase<Agent, AgentMcpSummaryInfo>()

@@ -30,10 +30,14 @@ public class AgentToolsTest
         expr.AddProfile<McpProfile>();
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
-        var agentService = new AgentService(_repoMock.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>());
+        var agentService = new AgentService(_repoMock.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>(),
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
         IValidator<AgentInsertInfo> validator = new AgentInsertInfoValidator();
 
-        _sut = new AgentTools(agentService, validator, mapper, NullLogger<AgentTools>.Instance);
+        var aiConfig = AvaBot.Tests.API.Controllers.ControllerTestHelpers.AiConfigService(
+            _repoMock.Object, new AvaBot.DTO.Settings.AvaBotModelsSettings { Provider = AiProvider.Qwen, Model = "qwen-plus" });
+
+        _sut = new AgentTools(agentService, aiConfig, validator, mapper, NullLogger<AgentTools>.Instance);
     }
 
     private static Agent AgentWithSecrets(long id = 12) => new()
@@ -45,7 +49,7 @@ public class AgentToolsTest
         SystemPrompt = "prompt",
         ChatModel = "gpt-4o",
         Status = 1,
-        OpenAIApiKeyEncrypted = "ENC-sk-live",
+        AiApiKeyEncrypted = "ENC-sk-live",
         TelegramBotToken = "123:TOKEN",
         WhatsappToken = "WPP"
     };
@@ -63,15 +67,19 @@ public class AgentToolsTest
 
         Assert.NotEqual(true, result.IsError);
         Assert.NotNull(created);
-        Assert.Null(created!.OpenAIApiKeyEncrypted);
+        Assert.Null(created!.AiApiKeyEncrypted);
         Assert.Null(created.TelegramBotToken);
         Assert.Null(created.TelegramWebhookSecret);
         Assert.Equal(OwnerId, created.OwnerUserId);
-        Assert.Equal("gpt-4o", created.ChatModel);
+        // Feature 027: nasce nos modelos da AvaBot com o prompt informado pelo MCP.
+        Assert.Equal(AiMode.AvaBot, created.AiMode);
+        Assert.Equal("Responda so sobre trocas", created.SystemPrompt);
         Assert.True(created.CollectEmail);
         var text = McpTestContext.Text(result);
         Assert.Contains("\"agentId\":20", text);
-        Assert.Contains("\"hasOpenAIApiKey\":false", text);
+        Assert.Contains("\"hasAiApiKey\":false", text);
+        Assert.Contains("\"aiMode\":\"avabot\"", text);
+        Assert.Contains("\"aiModel\":\"qwen-plus\"", text);
     }
 
     [Fact]
@@ -80,7 +88,7 @@ public class AgentToolsTest
         var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Name = "", SystemPrompt = "" });
 
         Assert.True(result.IsError);
-        Assert.Equal("Nome e obrigatorio; Prompt de sistema e obrigatorio", McpTestContext.Text(result));
+        Assert.Equal("Nome e obrigatorio", McpTestContext.Text(result));
         _repoMock.Verify(r => r.CreateAsync(It.IsAny<Agent>()), Times.Never);
     }
 
@@ -104,7 +112,7 @@ public class AgentToolsTest
 
         Assert.NotEqual(true, result.IsError);
         var text = McpTestContext.Text(result);
-        Assert.Contains("\"hasOpenAIApiKey\":true", text);
+        Assert.Contains("\"hasAiApiKey\":true", text);
         Assert.Contains("\"telegramBotConfigured\":true", text);
         Assert.Contains("\"whatsappConfigured\":true", text);
         Assert.DoesNotContain("ENC-sk-live", text);
@@ -139,11 +147,12 @@ public class AgentToolsTest
         _repoMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
         _repoMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
 
-        var result = await _sut.AtualizarAgenteAsync(_caller, 12, new AgentProfileUpdateInfo { SystemPrompt = "mais formal" });
+        var result = await _sut.AtualizarAgenteAsync(_caller, 12, new AgentProfileUpdateInfo { Description = "mais formal" });
 
         Assert.NotEqual(true, result.IsError);
-        Assert.Equal("mais formal", agent.SystemPrompt);
-        Assert.Equal("ENC-sk-live", agent.OpenAIApiKeyEncrypted);
+        Assert.Equal("mais formal", agent.Description);
+        Assert.Equal("prompt", agent.SystemPrompt);
+        Assert.Equal("ENC-sk-live", agent.AiApiKeyEncrypted);
         Assert.Equal("123:TOKEN", agent.TelegramBotToken);
     }
 
