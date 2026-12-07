@@ -13,11 +13,10 @@ services:
       ConnectionStrings__AvaBotContext: ${AVABOT_CONNECTION_STRING}
       # A chave OpenAI nao e mais variavel de ambiente: cada agente guarda a sua,
       # cifrada no banco e cadastrada no painel. Usa POWERBI_SECRET_ENCRYPTION_KEY.
-      Auth__Username: ${AVABOT_USERNAME}
-      Auth__Password: ${AVABOT_PASSWORD}
       Auth__JwtSecret: ${AVABOT_JWT_SECRET}
-      WppConnect__SecretKey: ${WPP_SECRET_KEY}
       PowerBI__SecretEncryptionKey: ${POWERBI_SECRET_ENCRYPTION_KEY}
+      # Opcional (feature 025): vazio desliga o envio de email.
+      MailerSend__ApiToken: ${AVABOT_MAILERSEND_API_TOKEN:-}
     networks:
       - emagine-network
 

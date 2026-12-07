@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using Xunit;
 using Moq;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +23,7 @@ public class AgentMemberControllerTest
     private readonly Mock<IAgentMemberRepository<AgentMember>> _members = new();
     private readonly Mock<IAgentInviteRepository<AgentInvite>> _invites = new();
     private readonly Mock<IUserRepository<User>> _users = new();
+    private readonly Mock<IEmailNotificationService> _emails = new();
     private readonly AgentMemberService _memberService;
     private readonly AgentInviteService _inviteService;
 
@@ -34,9 +36,9 @@ public class AgentMemberControllerTest
         _invites.Setup(i => i.AddAsync(It.IsAny<AgentInvite>())).ReturnsAsync((AgentInvite i) => { i.AgentInviteId = 1; return i; });
         var protector = new Mock<ISecretProtector>();
         protector.Setup(p => p.Protect(It.IsAny<string>())).Returns((string s) => "enc:" + s);
-        _memberService = new AgentMemberService(_agents.Object, _members.Object, NullLogger<AgentMemberService>.Instance);
+        _memberService = new AgentMemberService(_agents.Object, _members.Object, Mock.Of<IEmailNotificationService>(), NullLogger<AgentMemberService>.Instance);
         _inviteService = new AgentInviteService(_agents.Object, _members.Object, _invites.Object, _users.Object,
-            protector.Object, NullLogger<AgentInviteService>.Instance);
+            protector.Object, _emails.Object, NullLogger<AgentInviteService>.Instance);
     }
 
     private AgentMemberController Sut(long userId) =>
@@ -113,5 +115,74 @@ public class AgentMemberControllerTest
     public async Task CreateInvite_ShouldReturnNotFound_ForNonMember()
     {
         Assert.IsType<NotFoundObjectResult>(await Sut(999).CreateInvite(AgentId, new AgentInviteInsertInfo { Email = "nova@x.com" }));
+    }
+
+    // ---- Feature 025: emailStatus do convite ----
+
+    private void ArrangeEmail(EmailSendOutcome outcome) =>
+        _emails.Setup(e => e.SendAgentInviteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(outcome);
+
+    [Theory]
+    [InlineData(EmailSendOutcome.Sent, "sent", "Convite criado e enviado por email para nova@x.com")]
+    [InlineData(EmailSendOutcome.Failed, "failed", "Convite criado, mas o email não pôde ser enviado. Copie o link e envie para a pessoa")]
+    [InlineData(EmailSendOutcome.Disabled, "disabled", "Convite criado, mas o email não pôde ser enviado. Copie o link e envie para a pessoa")]
+    public async Task CreateInvite_ShouldReturnEmailStatus_AndKeepCreated(EmailSendOutcome outcome, string status, string message)
+    {
+        ArrangeEmail(outcome);
+
+        var result = await Sut(MemberId).CreateInvite(AgentId, new AgentInviteInsertInfo { Email = "nova@x.com" });
+
+        var created = Assert.IsType<CreatedResult>(result);
+        var response = Assert.IsType<Result<AgentInviteInfo>>(created.Value);
+        Assert.Equal(status, response.Dados!.EmailStatus);
+        Assert.Equal(message, response.Mensagem);
+        Assert.StartsWith("avabot_inv_", response.Dados.Token);
+    }
+
+    [Theory]
+    [InlineData(EmailSendOutcome.Sent, "Já havia um convite pendente: a validade foi renovada e o email foi reenviado")]
+    [InlineData(EmailSendOutcome.Failed, "Validade renovada, mas o email não pôde ser enviado. Copie o link e envie para a pessoa")]
+    public async Task CreateInvite_ShouldReturnOk_WhenRenewing(EmailSendOutcome outcome, string message)
+    {
+        ArrangeEmail(outcome);
+        var token = AgentInvite.GenerateToken();
+        _invites.Setup(i => i.GetPendingAsync(AgentId, "nova@x.com")).ReturnsAsync(new AgentInvite
+        {
+            AgentInviteId = 3,
+            AgentId = AgentId,
+            Email = "nova@x.com",
+            TokenHash = AgentInvite.ComputeHash(token),
+            TokenEncrypted = "enc:" + token,
+            ExpiresAt = DateTime.UtcNow.AddDays(1)
+        });
+        var protector = new Mock<ISecretProtector>();
+        protector.Setup(p => p.Unprotect(It.IsAny<string>())).Returns((string s) => s["enc:".Length..]);
+        var inviteService = new AgentInviteService(_agents.Object, _members.Object, _invites.Object, _users.Object,
+            protector.Object, _emails.Object, NullLogger<AgentInviteService>.Instance);
+        var sut = new AgentMemberController(_memberService, inviteService, new AgentInviteInsertInfoValidator()).WithUser(MemberId);
+
+        var result = await sut.CreateInvite(AgentId, new AgentInviteInsertInfo { Email = "nova@x.com" });
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var response = Assert.IsType<Result<AgentInviteInfo>>(ok.Value);
+        Assert.Equal(message, response.Mensagem);
+        Assert.Equal(token, response.Dados!.Token);
+    }
+
+    [Fact]
+    public async Task ListInvites_ShouldReturnNullEmailStatus()
+    {
+        _invites.Setup(i => i.ListPendingByAgentAsync(AgentId, It.IsAny<DateTime>())).ReturnsAsync(new List<AgentInvite>
+        {
+            new() { AgentInviteId = 4, AgentId = AgentId, Email = "b@x.com", TokenEncrypted = "enc:tok", ExpiresAt = DateTime.UtcNow.AddDays(3) }
+        });
+
+        var result = await Sut(MemberId).ListInvites(AgentId);
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var invite = Assert.Single(Assert.IsType<Result<List<AgentInviteInfo>>>(ok.Value).Dados!);
+        Assert.Null(invite.EmailStatus);
     }
 }

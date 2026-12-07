@@ -88,34 +88,4 @@ public class AgentRepository : IAgentRepository<Agent>
             .Include(a => a.Owner)
             .FirstOrDefaultAsync(a => a.Slug == slug && a.Members.Any(m => m.UserId == userId));
     }
-
-    public async Task<int> CountWithoutOwnerAsync()
-    {
-        return await _context.Agents.CountAsync(a => a.OwnerUserId == null);
-    }
-
-    public async Task<int> AssignOwnerToOrphansAsync(long ownerUserId)
-    {
-        var orphanIds = await _context.Agents
-            .Where(a => a.OwnerUserId == null)
-            .Select(a => a.AgentId)
-            .ToListAsync();
-        if (orphanIds.Count == 0)
-            return 0;
-
-        var assigned = await _context.Agents
-            .Where(a => a.OwnerUserId == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.OwnerUserId, ownerUserId));
-
-        // O dono passa a ser membro dos agentes que recebeu (feature 023).
-        var alreadyMember = await _context.AgentMembers
-            .Where(m => m.UserId == ownerUserId && orphanIds.Contains(m.AgentId))
-            .Select(m => m.AgentId)
-            .ToListAsync();
-        var now = DateTime.UtcNow;
-        _context.AgentMembers.AddRange(orphanIds.Except(alreadyMember)
-            .Select(id => new AgentMember { AgentId = id, UserId = ownerUserId, CreatedAt = now }));
-        await _context.SaveChangesAsync();
-        return assigned;
-    }
 }

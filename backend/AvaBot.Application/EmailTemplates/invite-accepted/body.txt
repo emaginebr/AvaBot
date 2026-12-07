@@ -1,0 +1,5 @@
+Olá, {{inviterName}}!
+
+{{memberName}} ({{memberEmail}}) aceitou o seu convite e agora administra o agente {{agentName}}.
+
+Ver membros: {{membersUrl}}

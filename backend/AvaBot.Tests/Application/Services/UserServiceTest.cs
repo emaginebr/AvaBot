@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -23,7 +24,7 @@ public class UserServiceTest
         _hasherMock.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>()))
             .Returns((string p, string stored) => stored == $"hash:{p}");
 
-        _sut = new UserService(_repoMock.Object, _hasherMock.Object, _cache, NullLogger<UserService>.Instance);
+        _sut = new UserService(_repoMock.Object, _hasherMock.Object, _cache, Mock.Of<IPasswordResetRepository<PasswordReset>>(), Mock.Of<IEmailNotificationService>(), NullLogger<UserService>.Instance);
     }
 
     private static User ActiveUser(string email = "ana@exemplo.com", int status = 1) => new()

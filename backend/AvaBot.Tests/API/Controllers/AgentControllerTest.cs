@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using Xunit;
 using Moq;
 using AutoMapper;
@@ -32,7 +33,7 @@ public class AgentControllerTest
         _mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
         var chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
         var openAIMock = new Mock<IOpenAIService>();
-        _agentService = new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper);
+        _agentService = new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper, Mock.Of<IEmailNotificationService>());
         _searchService = new SearchService(chunkRepositoryMock.Object);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
         var powerBIToolProvider = new PowerBIToolProvider(

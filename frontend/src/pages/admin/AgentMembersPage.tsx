@@ -80,7 +80,12 @@ const AgentMembersPage = () => {
       if (result.sucesso && result.dados) {
         setLastInvite(result.dados)
         setEmail('')
-        toast.success(result.mensagem || 'Convite criado')
+        // Feature 025: o convite vale mesmo quando o email não sai; aí o link fica visível para copiar.
+        if (result.dados.emailStatus === 'sent') {
+          toast.success(result.mensagem || 'Convite enviado por email')
+        } else {
+          toast.warning(result.mensagem || 'O email não pôde ser enviado. Copie o link e envie para a pessoa')
+        }
       } else {
         setEmailError(result.mensagem || 'Não foi possível criar o convite.')
       }
@@ -292,6 +297,11 @@ const AgentMembersPage = () => {
             <div className="flex flex-col gap-2 rounded-xl border border-ava-100 bg-ava-50 px-3.5 py-3">
               <span className="text-[13px] text-ink-2">
                 Link do convite para <strong className="text-ink">{lastInvite.email}</strong>
+                {lastInvite.emailStatus === 'sent'
+                  ? '. Enviado por email; você também pode copiar o link.'
+                  : lastInvite.emailStatus
+                    ? '. O email não pôde ser enviado: copie o link e envie para a pessoa.'
+                    : null}
               </span>
               <div className="flex flex-col gap-2 md:flex-row md:items-center">
                 <code className="min-w-0 flex-1 rounded-lg bg-white px-2.5 py-2 font-ui-mono text-[12.5px] [overflow-wrap:anywhere] text-ink select-all">

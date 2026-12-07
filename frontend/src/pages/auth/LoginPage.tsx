@@ -160,8 +160,10 @@ const LoginPage = () => {
         <p className="m-0">
           Não tem conta? <AuthTextLink to={`/register${redirectQuery(redirect)}`}>Criar conta</AuthTextLink>
         </p>
-        {/* FR-017: sem recuperação automática nesta versão */}
-        <p className="m-0 text-[13px] text-[#5d6683]">Esqueceu a senha? Fale com o suporte.</p>
+        {/* Feature 025: recuperação de senha por email */}
+        <p className="m-0">
+          <AuthTextLink to="/esqueci-senha">Esqueci minha senha</AuthTextLink>
+        </p>
       </AuthCardFooter>
     </AuthLayout>
   )

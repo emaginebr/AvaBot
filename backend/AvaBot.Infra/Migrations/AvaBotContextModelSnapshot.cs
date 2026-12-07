@@ -621,6 +621,60 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_mcp_access_keys", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.PasswordReset", b =>
+                {
+                    b.Property<long>("PasswordResetId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("password_reset_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("PasswordResetId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("status");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("PasswordResetId")
+                        .HasName("avabot_password_resets_pkey");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_avabot_password_resets_token_hash");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_avabot_password_resets_user_id_created_at");
+
+                    b.ToTable("avabot_password_resets", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.PowerBIDataset", b =>
                 {
                     b.Property<long>("PowerBIDatasetId")
@@ -1195,6 +1249,17 @@ namespace AvaBot.Infra.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("avabot_fk_users_mcp_access_keys");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.PasswordReset", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("fk_user_password_reset");
 
                     b.Navigation("User");
                 });

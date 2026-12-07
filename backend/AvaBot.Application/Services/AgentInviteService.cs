@@ -1,4 +1,5 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
+using AvaBot.Application.Services.Email;
 using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
 using AvaBot.Infra.Interfaces.AppServices;
@@ -7,8 +8,9 @@ using AvaBot.Infra.Interfaces.Repository;
 namespace AvaBot.Application.Services;
 
 /// <summary>
-/// Convites por link para virar membro de um agente (feature 023). Nada e enviado por email: o
-/// membro copia o link. O token nunca e logado; no banco ficam o hash e uma copia cifrada.
+/// Convites por link para virar membro de um agente (feature 023). Desde a feature 025 o convidado
+/// tambem recebe o link por email, e o link copiavel continua. O token nunca e logado; no banco
+/// ficam o hash e uma copia cifrada.
 /// </summary>
 public class AgentInviteService
 {
@@ -22,6 +24,7 @@ public class AgentInviteService
     private readonly IAgentInviteRepository<AgentInvite> _invites;
     private readonly IUserRepository<User> _users;
     private readonly ISecretProtector _secretProtector;
+    private readonly IEmailNotificationService _emails;
     private readonly ILogger<AgentInviteService> _logger;
 
     public AgentInviteService(
@@ -30,6 +33,7 @@ public class AgentInviteService
         IAgentInviteRepository<AgentInvite> invites,
         IUserRepository<User> users,
         ISecretProtector secretProtector,
+        IEmailNotificationService emails,
         ILogger<AgentInviteService> logger)
     {
         _agents = agents;
@@ -37,16 +41,19 @@ public class AgentInviteService
         _invites = invites;
         _users = users;
         _secretProtector = secretProtector;
+        _emails = emails;
         _logger = logger;
     }
 
     /// <summary>
     /// Cria o convite ou, se ja houver um pendente no prazo para o mesmo email, renova a validade e
-    /// devolve o mesmo link. Created = false quando renovou.
+    /// devolve o mesmo link. Created = false quando renovou. Nos dois casos o email do convite e
+    /// enviado na hora (feature 025); uma falha no email nunca desfaz o convite (FR-007).
     /// </summary>
-    public async Task<(AgentInvite Invite, string Token, bool Created)> CreateAsync(long agentId, long userId, string email)
+    public async Task<(AgentInvite Invite, string Token, bool Created, EmailSendOutcome EmailOutcome)> CreateAsync(
+        long agentId, long userId, string email)
     {
-        await RequireMemberAsync(agentId, userId);
+        var agent = await RequireMemberAsync(agentId, userId);
         var normalized = User.NormalizeEmail(email);
         var now = DateTime.UtcNow;
 
@@ -63,7 +70,9 @@ public class AgentInviteService
                 await _invites.UpdateAsync(pending);
                 _logger.LogInformation("Convite renovado: agentInviteId={InviteId} agentId={AgentId} userId={UserId}",
                     pending.AgentInviteId, agentId, userId);
-                return (pending, _secretProtector.Unprotect(pending.TokenEncrypted), false);
+                var renewedToken = _secretProtector.Unprotect(pending.TokenEncrypted);
+                var renewedOutcome = await SendInviteEmailAsync(agent, pending, renewedToken, userId);
+                return (pending, renewedToken, false, renewedOutcome);
             }
 
             // Pendente vencido: sai do caminho do indice unico de pendentes antes de criar outro.
@@ -85,7 +94,8 @@ public class AgentInviteService
         var created = await _invites.AddAsync(invite);
         _logger.LogInformation("Convite criado: agentInviteId={InviteId} agentId={AgentId} userId={UserId}",
             created.AgentInviteId, agentId, userId);
-        return (created, token, true);
+        var outcome = await SendInviteEmailAsync(agent, created, token, userId);
+        return (created, token, true, outcome);
     }
 
     /// <summary>Convites pendentes e no prazo, com o token decifrado para o membro copiar o link.</summary>
@@ -153,14 +163,29 @@ public class AgentInviteService
         _logger.LogInformation("Convite aceito: agentInviteId={InviteId} agentId={AgentId} userId={UserId}",
             invite.AgentInviteId, invite.AgentId, userId);
 
+        // Aviso a quem convidou (FR-008), se a conta dele estiver ativa (o servico de email confere).
+        var inviter = invite.InvitedBy ?? await _users.GetByIdAsync(invite.InvitedByUserId);
+        if (inviter != null && inviter.UserId != userId)
+            _emails.EnqueueInviteAccepted(inviter, user, invite.Agent?.Name ?? string.Empty);
+
         return await _agents.GetByIdAsync(invite.AgentId, userId)
             ?? throw new KeyNotFoundException(AgentNotFoundMessage);
     }
 
-    private async Task RequireMemberAsync(long agentId, long userId)
+    private async Task<Agent> RequireMemberAsync(long agentId, long userId)
     {
-        if (await _agents.GetByIdAsync(agentId, userId) == null)
-            throw new KeyNotFoundException(AgentNotFoundMessage);
+        return await _agents.GetByIdAsync(agentId, userId)
+            ?? throw new KeyNotFoundException(AgentNotFoundMessage);
+    }
+
+    private async Task<EmailSendOutcome> SendInviteEmailAsync(Agent agent, AgentInvite invite, string token, long userId)
+    {
+        var inviter = await _users.GetByIdAsync(userId);
+        var outcome = await _emails.SendAgentInviteAsync(
+            invite.Email, agent.Name, inviter?.Name ?? "Um membro", token, invite.ExpiresAt);
+        _logger.LogInformation("Email do convite: agentInviteId={InviteId} resultado={Outcome}",
+            invite.AgentInviteId, outcome);
+        return outcome;
     }
 
     private static void Close(AgentInvite invite, AgentInviteStatus status)

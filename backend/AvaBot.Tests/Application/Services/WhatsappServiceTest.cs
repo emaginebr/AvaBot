@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using System.Text.Json;
 using AutoMapper;
 using Microsoft.Extensions.Configuration;
@@ -47,7 +48,7 @@ public class WhatsappServiceTest
         var chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
         var protectorMock = new Mock<ISecretProtector>();
 
-        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper);
+        var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>());
         var toolProvider = new PowerBIToolProvider(
             new Mock<IAgentPowerBIConfigRepository<AgentPowerBIConfig>>().Object,
             new Mock<IPowerBIDatasetRepository<PowerBIDataset>>().Object,

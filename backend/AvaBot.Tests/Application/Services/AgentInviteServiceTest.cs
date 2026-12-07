@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using Xunit;
 using Moq;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -20,6 +21,7 @@ public class AgentInviteServiceTest
     private readonly Mock<IAgentInviteRepository<AgentInvite>> _invites = new();
     private readonly Mock<IUserRepository<User>> _users = new();
     private readonly Mock<ISecretProtector> _protector = new();
+    private readonly Mock<IEmailNotificationService> _emails = new();
     private readonly AgentInviteService _sut;
     private readonly Agent _agent = new() { AgentId = AgentId, Name = "Vendas", OwnerUserId = MemberId };
 
@@ -30,8 +32,12 @@ public class AgentInviteServiceTest
         _agents.Setup(a => a.GetByIdAsync(AgentId, MemberId)).ReturnsAsync(_agent);
         _invites.Setup(i => i.AddAsync(It.IsAny<AgentInvite>())).ReturnsAsync((AgentInvite i) => { i.AgentInviteId = 1; return i; });
         _invites.Setup(i => i.UpdateAsync(It.IsAny<AgentInvite>())).ReturnsAsync((AgentInvite i) => i);
+        _users.Setup(u => u.GetByIdAsync(MemberId)).ReturnsAsync(new User { UserId = MemberId, Name = "Bia", Email = "bia@x.com", Status = 1 });
+        _emails.Setup(e => e.SendAgentInviteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EmailSendOutcome.Sent);
         _sut = new AgentInviteService(_agents.Object, _members.Object, _invites.Object, _users.Object,
-            _protector.Object, NullLogger<AgentInviteService>.Instance);
+            _protector.Object, _emails.Object, NullLogger<AgentInviteService>.Instance);
     }
 
     private (AgentInvite Invite, string Token) StoredInvite(string email = "ana@x.com",
@@ -57,7 +63,7 @@ public class AgentInviteServiceTest
     [Fact]
     public async Task Create_ShouldStoreHashAndEncryptedToken_AndNormalizeEmail()
     {
-        var (invite, token, created) = await _sut.CreateAsync(AgentId, MemberId, "  Ana@X.com ");
+        var (invite, token, created, _) = await _sut.CreateAsync(AgentId, MemberId, "  Ana@X.com ");
 
         Assert.True(created);
         Assert.True(AgentInvite.HasExpectedFormat(token));
@@ -91,7 +97,7 @@ public class AgentInviteServiceTest
         var (pending, token) = StoredInvite(expiresInDays: 1);
         _invites.Setup(i => i.GetPendingAsync(AgentId, "ana@x.com")).ReturnsAsync(pending);
 
-        var (invite, returnedToken, created) = await _sut.CreateAsync(AgentId, MemberId, "ana@x.com");
+        var (invite, returnedToken, created, _) = await _sut.CreateAsync(AgentId, MemberId, "ana@x.com");
 
         Assert.False(created);
         Assert.Same(pending, invite);
@@ -106,7 +112,7 @@ public class AgentInviteServiceTest
         var (expired, _) = StoredInvite(expiresInDays: -1);
         _invites.Setup(i => i.GetPendingAsync(AgentId, "ana@x.com")).ReturnsAsync(expired);
 
-        var (_, _, created) = await _sut.CreateAsync(AgentId, MemberId, "ana@x.com");
+        var (_, _, created, _) = await _sut.CreateAsync(AgentId, MemberId, "ana@x.com");
 
         Assert.True(created);
         Assert.Equal(AgentInviteStatus.Cancelled, expired.Status);
@@ -224,5 +230,65 @@ public class AgentInviteServiceTest
         _invites.Setup(i => i.GetByIdAsync(AgentId, invite.AgentInviteId)).ReturnsAsync(invite);
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CancelAsync(AgentId, invite.AgentInviteId, MemberId));
+    }
+
+    // ---- Feature 025: email do convite ----
+
+    [Fact]
+    public async Task Create_ShouldSendInviteEmail_WithTokenAgentAndInviter()
+    {
+        var (invite, token, _, outcome) = await _sut.CreateAsync(AgentId, MemberId, "Ana@X.com");
+
+        Assert.Equal(EmailSendOutcome.Sent, outcome);
+        _emails.Verify(e => e.SendAgentInviteAsync("ana@x.com", "Vendas", "Bia", token, invite.ExpiresAt,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Create_ShouldResendEmailWithSameToken_WhenRenewing()
+    {
+        var (pending, token) = StoredInvite(expiresInDays: 1);
+        _invites.Setup(i => i.GetPendingAsync(AgentId, "ana@x.com")).ReturnsAsync(pending);
+
+        var (_, returnedToken, created, outcome) = await _sut.CreateAsync(AgentId, MemberId, "ana@x.com");
+
+        Assert.False(created);
+        Assert.Equal(token, returnedToken);
+        Assert.Equal(EmailSendOutcome.Sent, outcome);
+        _emails.Verify(e => e.SendAgentInviteAsync("ana@x.com", "Vendas", "Bia", token, It.IsAny<DateTime>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(EmailSendOutcome.Failed)]
+    [InlineData(EmailSendOutcome.Disabled)]
+    public async Task Create_ShouldKeepInvite_WhenEmailIsNotSent(EmailSendOutcome emailOutcome)
+    {
+        _emails.Setup(e => e.SendAgentInviteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(emailOutcome);
+
+        var (invite, _, created, outcome) = await _sut.CreateAsync(AgentId, MemberId, "ana@x.com");
+
+        Assert.True(created);
+        Assert.Equal(emailOutcome, outcome);
+        Assert.Equal(AgentInviteStatus.Pending, invite.Status);
+        _invites.Verify(i => i.AddAsync(It.IsAny<AgentInvite>()), Times.Once);
+        _invites.Verify(i => i.UpdateAsync(It.IsAny<AgentInvite>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Accept_ShouldNotifyInviter()
+    {
+        var (invite, token) = StoredInvite();
+        var inviter = new User { UserId = MemberId, Name = "Bia", Email = "bia@x.com", Status = 1 };
+        invite.InvitedBy = inviter;
+        var invitee = new User { UserId = InviteeId, Name = "Ana", Email = "ana@x.com", Status = 1 };
+        _users.Setup(u => u.GetByIdAsync(InviteeId)).ReturnsAsync(invitee);
+        _agents.Setup(a => a.GetByIdAsync(AgentId, InviteeId)).ReturnsAsync(_agent);
+
+        await _sut.AcceptAsync(token, InviteeId);
+
+        _emails.Verify(e => e.EnqueueInviteAccepted(inviter, invitee, "Vendas"), Times.Once);
     }
 }

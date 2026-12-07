@@ -1,4 +1,12 @@
-import type { AuthCredentials, AuthResultInfo, PasswordChangeInfo, RegisterInfo, UserInfo } from '../types/auth'
+import type {
+  AuthCredentials,
+  AuthResultInfo,
+  ForgotPasswordInfo,
+  PasswordChangeInfo,
+  RegisterInfo,
+  ResetPasswordInfo,
+  UserInfo,
+} from '../types/auth'
 import type { Result } from '../types/result'
 
 const AUTH_STORAGE_KEY = 'avabot:auth-token'
@@ -116,6 +124,28 @@ export const AuthService = {
       body: JSON.stringify(info),
     })
     return authenticatedResult<null>(response, 'changePassword')
+  },
+
+  // Feature 025: a resposta é neutra, exista ou não a conta. Nunca logar o email.
+  forgotPassword: async (info: ForgotPasswordInfo): Promise<Result<null>> => {
+    console.log('[AuthService] forgotPassword — POST /auth/password/forgot')
+    const response = await fetch(`${getApiUrl()}/auth/password/forgot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(info),
+    })
+    return parseResult<null>(response, 'forgotPassword')
+  },
+
+  // O token do link vai só no corpo; nunca em log nem na URL da chamada.
+  resetPassword: async (info: ResetPasswordInfo): Promise<Result<null>> => {
+    console.log('[AuthService] resetPassword — POST /auth/password/reset')
+    const response = await fetch(`${getApiUrl()}/auth/password/reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(info),
+    })
+    return parseResult<null>(response, 'resetPassword')
   },
 
   logout: () => {

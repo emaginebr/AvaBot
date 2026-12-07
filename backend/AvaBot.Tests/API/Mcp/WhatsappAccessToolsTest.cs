@@ -1,3 +1,4 @@
+﻿using AvaBot.Application.Services.Email;
 using AvaBot.Infra.Interfaces.Repository;
 using AutoMapper;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,7 +32,7 @@ public class WhatsappAccessToolsTest
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
         _ctx.Agents.Setup(r => r.GetByIdAsync(AgentId, OwnerId)).ReturnsAsync(_agent);
-        var agentService = new AgentService(_ctx.Agents.Object, new Mock<ISecretProtector>().Object, mapper);
+        var agentService = new AgentService(_ctx.Agents.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>());
 
         _sut = new WhatsappAccessTools(agentService, _ctx.Service, new WhatsappAccessConfigUpdateInfoValidator(),
             new WhatsappContactInsertInfoValidator(), new WhatsappAccessRequestApproveInfoValidator(), NullLogger<WhatsappAccessTools>.Instance);

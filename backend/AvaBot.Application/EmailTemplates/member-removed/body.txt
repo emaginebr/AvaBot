@@ -1,0 +1,5 @@
+Olá, {{userName}}!
+
+{{actorName}} removeu o seu acesso ao agente {{agentName}}. Ele não aparece mais no seu painel.
+
+Se acha que foi um engano, fale com {{actorName}}.

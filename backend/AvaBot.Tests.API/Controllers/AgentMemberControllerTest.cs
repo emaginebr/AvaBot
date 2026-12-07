@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using FluentAssertions;
 using Flurl.Http;
 using AvaBot.Tests.API.Support;
@@ -36,10 +36,12 @@ public class AgentMemberControllerTest : TestBase
         var (guest, guestEmail) = await RegisterGuestAsync();
         using var _ = guest;
 
-        // Convite: link gerado, nada enviado por email.
+        // Convite: link gerado; o emailStatus diz se o email saiu (feature 025).
         var invite = await Api($"agents/{agentId}/invites").PostJsonAsync(new { email = guestEmail.ToUpperInvariant() });
         invite.StatusCode.Should().Be(201);
-        var token = (await invite.GetJsonAsync<JsonElement>()).GetProperty("dados").GetProperty("token").GetString()!;
+        var inviteData = (await invite.GetJsonAsync<JsonElement>()).GetProperty("dados");
+        var token = inviteData.GetProperty("token").GetString()!;
+        inviteData.GetProperty("emailStatus").GetString().Should().BeOneOf("sent", "failed", "disabled");
 
         // Resumo publico e aceite pela conta do email convidado.
         var preview = await new FlurlClient(Settings.BaseUrl).Request($"invites/{token}").GetJsonAsync<JsonElement>();

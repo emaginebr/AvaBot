@@ -1,0 +1,5 @@
+Olá, {{userName}}!
+
+O agente {{agentName}} foi reativado por {{actorName}} em {{changedAt}} (horário de Brasília) e voltou a atender em todos os canais configurados.
+
+Configurações do agente: {{settingsUrl}}

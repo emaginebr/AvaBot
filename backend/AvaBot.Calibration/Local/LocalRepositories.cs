@@ -18,12 +18,10 @@ public class LocalAgentRepository : IAgentRepository<Agent>
     public Task<Agent?> GetBySlugAsync(string slug) => Task.FromResult(slug == _agent.Slug ? _agent : null);
     public Task<List<Agent>> GetAllAsync() => Task.FromResult(new List<Agent> { _agent });
 
-    // A calibracao nao tem usuario: o membro e ignorado e nao ha orfaos a atribuir.
+    // A calibracao nao tem usuario: o membro e ignorado.
     public Task<List<Agent>> GetAllByMemberAsync(long userId) => GetAllAsync();
     public Task<Agent?> GetByIdAsync(long id, long userId) => GetByIdAsync(id);
     public Task<Agent?> GetBySlugAsync(string slug, long userId) => GetBySlugAsync(slug);
-    public Task<int> CountWithoutOwnerAsync() => Task.FromResult(0);
-    public Task<int> AssignOwnerToOrphansAsync(long ownerUserId) => Task.FromResult(0);
 
     public Task<Agent> CreateAsync(Agent agent) => throw ReadOnly();
     public Task<Agent> UpdateAsync(Agent agent) => throw ReadOnly();

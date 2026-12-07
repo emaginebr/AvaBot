@@ -1,8 +1,9 @@
-using FluentValidation;
+﻿using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Email;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 
@@ -81,13 +82,15 @@ public class AgentMemberController : ControllerBase
             return BadRequest(Result<object>.Failure(errors[0], errors));
         }
 
-        var (invite, token, created) = await _inviteService.CreateAsync(id, User.GetUserId(), info.Email);
+        var (invite, token, created, emailOutcome) = await _inviteService.CreateAsync(id, User.GetUserId(), info.Email);
         var result = ToInfo(invite, token);
+        result.EmailStatus = emailOutcome.ToApiValue();
+        var message = InviteMessage(created, emailOutcome, invite.Email);
         if (!created)
-            return Ok(Result<AgentInviteInfo>.Success(result, "Já havia um convite pendente para este email: a validade foi renovada"));
+            return Ok(Result<AgentInviteInfo>.Success(result, message));
 
         return Created($"/agents/{id}/invites/{invite.AgentInviteId}",
-            Result<AgentInviteInfo>.Success(result, "Convite criado. Copie o link e envie para a pessoa"));
+            Result<AgentInviteInfo>.Success(result, message));
     });
 
     [HttpDelete("invites/{inviteId:long}")]
@@ -96,6 +99,19 @@ public class AgentMemberController : ControllerBase
         await _inviteService.CancelAsync(id, inviteId, User.GetUserId());
         return Ok(Result<object>.Success(null!, "Convite cancelado"));
     });
+
+    // Mensagens de contracts/api.md (feature 025): o convite vale mesmo quando o email falha.
+    private static string InviteMessage(bool created, EmailSendOutcome outcome, string email)
+    {
+        if (outcome == EmailSendOutcome.Sent)
+            return created
+                ? $"Convite criado e enviado por email para {email}"
+                : "Já havia um convite pendente: a validade foi renovada e o email foi reenviado";
+
+        return created
+            ? "Convite criado, mas o email não pôde ser enviado. Copie o link e envie para a pessoa"
+            : "Validade renovada, mas o email não pôde ser enviado. Copie o link e envie para a pessoa";
+    }
 
     private static AgentInviteInfo ToInfo(AgentInvite invite, string token) => new()
     {

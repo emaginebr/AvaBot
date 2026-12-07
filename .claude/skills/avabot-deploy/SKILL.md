@@ -21,7 +21,7 @@ Toda mensagem ao usuário em português, com acentos.
 | Manifestos | `deploy/k8s/avabot` (Kustomize) |
 | Banco | PostgreSQL gerenciado (fora do cluster); migrações aplicadas pela API na subida |
 | Base de conhecimento | tabela `avabot_knowledge_chunks` no PostgreSQL (sem Elasticsearch) |
-| WhatsApp | **desligado**: o WPP Connect não roda no cluster (ver `deploy/k8s/README.md`, seção WhatsApp) |
+| WhatsApp | **desligado**: não há provedor de WhatsApp configurado (ver `deploy/k8s/README.md`, seção WhatsApp) |
 
 ## 1. Pré-checagens
 

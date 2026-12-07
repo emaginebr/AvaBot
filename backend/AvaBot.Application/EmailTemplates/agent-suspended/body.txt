@@ -1,0 +1,7 @@
+Olá, {{userName}}!
+
+O agente {{agentName}} foi suspenso por {{actorName}} em {{changedAt}} (horário de Brasília).
+
+Ele parou de atender no site, no widget, no Telegram e no WhatsApp. Os dados foram mantidos.
+
+Só o dono do agente pode reativá-lo, nas configurações do agente: {{settingsUrl}}

@@ -6,10 +6,9 @@
 --   20261010201105_AddUsersAndAgentOwner
 --
 -- Cria a tabela avabot_users (contas do painel) e a coluna avabot_agents.owner_user_id
--- (dono do agente). A coluna nasce NULA de proposito: a conta do administrador e criada
--- pela propria API na primeira subida (UserBootstrapService), a partir de
--- Auth:Username/Auth:Password, e todos os agentes sem dono sao atribuidos a ela.
--- Se depois disso restar agente sem dono, a API nao sobe e o log explica o motivo.
+-- (dono do agente). A coluna nasce NULA: na epoca, a API criava uma conta de administrador
+-- a partir de variaveis de ambiente e atribuia a ela os agentes sem dono. Essa conta
+-- automatica foi retirada; hoje toda conta vem do cadastro (/register).
 --
 -- Normalmente NAO e preciso rodar este script: a partir desta versao a API aplica a
 -- migracao sozinha na subida, depois do baseline scripts/seed-ef-migrations-history.sql.

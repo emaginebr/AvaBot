@@ -8,7 +8,3 @@ data:
   ASPNETCORE_ENVIRONMENT: Production
   # O ingress encaminha /api/* sem reescrever: a API usa /api como PathBase.
   PathBase: /api
-  # WhatsApp fora do ar por ora: o WPP Connect não roda no cluster. Quando voltar, aponte
-  # WppConnect__BaseUrl e WppConnect__WebhookBaseUrl (http://avabot-api:8080/api) para cá.
-  WppConnect__BaseUrl: http://wppconnect-indisponivel.invalid:21465
-  WppConnect__WebhookBaseUrl: http://avabot-api:8080/api

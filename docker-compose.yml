@@ -11,11 +11,10 @@ services:
       ConnectionStrings__AvaBotContext: ${CONNECTION_STRING}
       # A chave OpenAI nao e mais variavel de ambiente: cada agente guarda a sua,
       # cifrada no banco e cadastrada no painel. Usa POWERBI_SECRET_ENCRYPTION_KEY.
-      Auth__Username: ${AVABOT_USERNAME}
-      Auth__Password: ${AVABOT_PASSWORD}
       Auth__JwtSecret: ${AVABOT_JWT_SECRET}
-      WppConnect__SecretKey: ${WPP_SECRET_KEY}
       PowerBI__SecretEncryptionKey: ${POWERBI_SECRET_ENCRYPTION_KEY}
+      # Opcional (feature 025): vazio desliga o envio de email.
+      MailerSend__ApiToken: ${MAILERSEND_API_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -41,24 +40,8 @@ services:
     networks:
       - emagine-network
 
-  wppconnect:
-    build:
-      context: .
-      dockerfile: wppconnect.Dockerfile
-    image: avabot/wppconnect:latest
-    container_name: avabot-wppconnect
-    command: ["--secretKey", "${WPP_SECRET_KEY}", "--port", "21465"]
-    ports:
-      - "21465:21465"
-    volumes:
-      - wpp_tokens:/usr/src/wpp-server/tokens
-    restart: unless-stopped
-    networks:
-      - emagine-network
-
 volumes:
   postgres_data:
-  wpp_tokens:
 
 networks:
   emagine-network:

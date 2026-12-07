@@ -1,32 +1,29 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 2.1.0 -> 2.2.0 (MINOR: ambiente Homolog, feature 024)
+  Version change: 2.3.1 -> 2.3.2 (PATCH: retirada da conta de administrador inicial)
   Modified principles:
-    - VII. Infraestrutura e Deploy: "deploy só manual" passa a valer para produção; novas regras do
-      ambiente Homolog (namespace avabot-homolog, homolog.avabot.net, overlay
-      deploy/k8s/avabot-homolog, deploy-homolog.yml automático só no push em env/homolog, SA
-      própria, secrets AVABOT_HOMOLOG_* nunca iguais aos de produção, banco próprio, tags de imagem)
-    - V. Backend: ASPNETCORE_ENVIRONMENT ganha Homolog; nova variável Telegram__WebhookBaseUrl;
-      dotnet-env com quatro ambientes
-    - VI. Frontend: nova variável VITE_APP_ENV
-    - IV. Responsabilidades dos Agentes: devops-engineer inclui .env.homolog.example
+    - V. Backend › Variáveis de Ambiente: removida a linha Auth__Username / Auth__Password
+    - V. Backend › Autenticação e Segurança: nova regra — não existe conta de administrador criada
+      por configuração; toda conta vem do cadastro; proibido reintroduzir credenciais de usuário
+      em variáveis de ambiente, appsettings ou secrets
   Added sections: nenhuma
   Removed sections: nenhuma
   Templates requiring updates:
     - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - CLAUDE.md ✅ linha de homologação na seção de deploy
-    - README.md, deploy/k8s/README.md, .claude/skills/avabot-deploy/SKILL.md ✅ ambiente Homolog
+    - README.md, deploy/k8s/README.md, docs/EMAILS.md ✅ sem administrador inicial
   Follow-up TODOs: nenhum
+  Histórico: 2.3.1 retirou o WPP Connect da infraestrutura; 2.3.0 (feature 025) adicionou os
+  emails transacionais pela MailerSend.
 -->
 
 # AvaBot Constitution
 
 O AvaBot é um webapp (backend + frontend): agentes de IA com base de conhecimento (PostgreSQL),
-chat web/widget, Telegram, WhatsApp (WPP Connect), consultas Power BI e servidor MCP para gestão
-dos agentes.
+chat web/widget, Telegram, WhatsApp (sem provedor configurado no momento), consultas Power BI e
+servidor MCP para gestão dos agentes.
 
 ## Core Principles
 
@@ -131,6 +128,8 @@ Responsável: `dotnet-developer` (testes: `qa-developer`).
 - Skills de apoio: `dotnet-env` (ambientes Development/Docker/Homolog/Production — arquivos de ambiente
   pelo `devops-engineer`, classes `IOptions` pelo `dotnet-developer`),
   `dotnet-fluent-validation` (validação),
+  `dotnet-mailersend` (email transacional pela MailerSend, API REST v1 com `IHttpClientFactory`;
+  sem zTools nem pacote de comunidade),
   `dotnet-test` / `dotnet-test-api` (testes, via `qa-developer`).
 
 #### Convenções de Código (.NET)
@@ -181,7 +180,7 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
 | Secret | `Auth:JwtSecret` com ≥ 32 bytes; a API não sobe sem ele |
 | Claims | `sub` (userId), `email`, `name` |
 | Senha | PBKDF2 com salt (`System.Security.Cryptography`) |
-| Endpoints | `POST auth/register`, `POST auth/login`, `GET auth/me` |
+| Endpoints | `POST auth/register`, `POST auth/login`, `GET auth/me`; recuperação de senha: `POST auth/password/forgot` e `POST auth/password/reset` (anônimos; só trocam a senha e **não** emitem token de login — não são um esquema de login novo) |
 | Usuário logado | `User.GetUserId()` (`ClaimsPrincipalExtensions`) — nunca do body/query |
 | Proteção de rotas | `[Authorize]` na classe do controller, `[AllowAnonymous]` explícito nos públicos |
 | MCP | esquema próprio por chave de acesso (`McpAccessKeyAuthenticationHandler`, tabela `avabot_mcp_access_keys`, hash SHA-256) e policy dedicada; a chave age em nome do usuário dono da chave, enxergando os agentes de que ele é membro |
@@ -198,6 +197,13 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
   cifrados com o `ISecretProtector` (AES-GCM, `PowerBI:SecretEncryptionKey`), como já são a chave
   OpenAI e o segredo do Power BI.
 - Login inválido devolve sempre a mesma mensagem genérica (não revelar se o email existe).
+- Não existe conta de administrador criada por configuração: toda conta, inclusive a primeira de
+  um banco vazio, vem do cadastro (`POST auth/register`). **NÃO** reintroduzir credenciais de
+  usuário em variáveis de ambiente, appsettings ou secrets.
+- Recuperação de senha: o pedido responde sempre a mesma mensagem, exista ou não a conta; o token
+  (`avabot_pwd_`) fica no banco só como hash SHA-256, vai no fragmento `#` do link
+  (`/redefinir-senha#<token>`), vale 1 hora e uma vez, e **nunca** é logado; no máximo 3 links por
+  conta por hora.
 - Controllers com dados sensíveis DEVEM ter `[Authorize]`.
 - CORS `AllowAnyOrigin` apenas em Development.
 - A API confia em forwarded headers (`X-Forwarded-For`/`X-Forwarded-Proto`) e expõe `/health`.
@@ -210,11 +216,25 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
 | `ASPNETCORE_ENVIRONMENT` | Sim | Development, Docker, Homolog, Production |
 | `Auth__JwtSecret` | Sim | Secret de assinatura do JWT (≥ 32 bytes; só em secrets, nunca no Git) |
 | `Auth__TokenExpirationMinutes` | Não | Expiração do token em minutos (padrão `43200` = 30 dias) |
-| `Auth__Username` / `Auth__Password` | Não | Credenciais do usuário administrador inicial |
 | `PowerBI__SecretEncryptionKey` | Sim | Chave de cifragem das credenciais de integrações |
-| `WppConnect__SecretKey` | Não | Chave do WPP Connect (WhatsApp; desligado em produção) |
 | `Database__MigrateOnStartup` | Não | Aplica migrações na subida (padrão `true`) |
 | `Telegram__WebhookBaseUrl` | Não | Base do webhook do Telegram (padrão `https://avabot.net/api/telegram`) |
+| `MailerSend__ApiToken` | Sim (secreta) | Token da MailerSend; vazio desliga o envio de email |
+| `MailerSend__ApiUrl` | Não | Base da API (padrão `https://api.mailersend.com/v1/`) |
+| `MailerSend__FromEmail` | Não | Remetente de domínio verificado (padrão `nao-responda@avabot.net`) |
+| `MailerSend__FromName` | Não | Nome do remetente (padrão `AvaBot`) |
+| `MailerSend__ReplyToEmail` | Não | Endereço de resposta (vazio: sem `reply_to`) |
+| `MailerSend__TimeoutSeconds` | Não | Prazo de cada chamada (padrão `10`) |
+| `App__PublicUrl` | Não | Base dos links dos emails (produção `https://avabot.net`, homologação `https://homolog.avabot.net`) |
+| `Email__SubjectPrefix` | Não | Prefixo do assunto por ambiente (ex.: `[Homologação] `) |
+
+#### Emails transacionais
+
+- Os modelos ficam em `backend/AvaBot.Application/EmailTemplates/`, como recurso embutido: uma pasta
+  por email com `subject.txt`, `body.html` e `body.txt`, mais a moldura `_layout.*`.
+- Todo dado inserido no HTML DEVE ser codificado.
+- Uma falha de envio **nunca** desfaz a ação principal (cadastro, convite, suspensão, troca de senha).
+- **NUNCA** logar o token da MailerSend, links com token nem o corpo do email.
 
 #### Tratamento de Erros
 
@@ -330,8 +350,12 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   `ConnectionStrings__AvaBotContext`, `AVABOT_JWT_SECRET` → `Auth__JwtSecret`; também
   `POWERBI_SECRET_ENCRYPTION_KEY` → `PowerBI__SecretEncryptionKey`); a pipeline usa só o kubeconfig
   da ServiceAccount do projeto (`avabot-deployer`), **nunca** o kubeconfig de admin.
+- Secrets opcionais de email: `AVABOT_MAILERSEND_API_TOKEN` (produção) e
+  `AVABOT_HOMOLOG_MAILERSEND_API_TOKEN` (homologação), ambos → `MailerSend__ApiToken`; sem eles o
+  envio fica desligado e a pipeline passa.
 - Sem TLS no Ingress (HTTPS termina na Cloudflare); a aplicação confia em forwarded headers.
-- Sem Elasticsearch e sem WPP Connect no cluster (WhatsApp desligado em produção).
+- Sem Elasticsearch. O WPP Connect foi retirado da infraestrutura (cluster, docker compose, pipeline
+  e secrets): o WhatsApp fica desligado até a escolha de um novo provedor, numa feature própria.
 - **Homologação** (`https://homolog.avabot.net`, namespace `avabot-homolog`):
   - manifestos em `deploy/k8s/avabot-homolog` (overlay sobre `deploy/k8s/avabot`, que não é
     alterado por causa de homologação);
@@ -339,7 +363,8 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
     no branch `env/homolog` (ou à mão) e **nunca** toca no namespace `avabot`;
   - credencial própria: SA `avabot-deployer` do namespace `avabot-homolog`, sem acesso a `avabot`;
   - secrets `AVABOT_HOMOLOG_*` no environment `homolog` do GitHub, **nunca** iguais aos de produção
-    (a pipeline recusa); banco próprio, sem cópia de dados de produção;
+    (a pipeline recusa, inclusive `AVABOT_HOMOLOG_MAILERSEND_API_TOKEN`); banco próprio, sem cópia de
+    dados de produção;
   - imagem da API compartilhada com produção (`sha-<commit>`); frontend com tag
     `sha-<commit>-homolog` (URLs de homologação no build).
 - Toda alteração no cluster ou nos secrets exige confirmação explícita do usuário.
@@ -354,4 +379,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.2.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06
+**Version**: 2.3.2 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06

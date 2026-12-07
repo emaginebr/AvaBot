@@ -12,6 +12,11 @@
     <PackageReference Include="Telegram.Bot" Version="22.*" />
   </ItemGroup>
 
+  <!-- Feature 025: modelos de email embutidos no assembly (nome logico EmailTemplates/<pasta>/<arquivo>). -->
+  <ItemGroup>
+    <EmbeddedResource Include="EmailTemplates\**\*.html;EmailTemplates\**\*.txt" LogicalName="EmailTemplates/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
