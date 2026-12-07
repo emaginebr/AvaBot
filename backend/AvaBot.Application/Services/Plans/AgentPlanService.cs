@@ -224,6 +224,7 @@ public class AgentPlanService
             RenewsAt = agent.PlanRenewsAt,
             CanChange = agent.OwnerUserId == userId,
             PlanActive = catalogPlan?.Active == true,
+            Plan = catalogPlan != null ? ToPlanInfo(catalogPlan) : null,
             History = history.Select(h => new AgentPlanHistoryInfo
             {
                 FromPlanKey = h.FromPlanKey,

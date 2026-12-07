@@ -50,8 +50,19 @@ export interface AgentPlanInfo {
   canChange: boolean
   /** Falso quando o plano atual foi retirado do catálogo. */
   planActive: boolean
+  /**
+   * Dados do plano atual (mesmo formato de `GET /plans`), presentes mesmo quando o plano foi
+   * retirado; `null` só se a chave sumiu da configuração.
+   */
+  plan: PlanInfo | null
   history: AgentPlanHistoryInfo[]
 }
+
+/** Uso do seletor de planos: troca (página Plano), escolha (cadastro) ou só leitura (membro). */
+export type PlanPickerMode = 'change' | 'select' | 'readonly'
+
+/** Direção de uma troca de plano, pela ordem do catálogo. */
+export type PlanDirection = 'up' | 'down'
 
 export interface PlanPreviewInfo {
   lostFeatures: PlanFeature[]

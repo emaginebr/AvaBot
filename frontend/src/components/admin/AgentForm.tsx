@@ -5,8 +5,9 @@ import type { AgentInfo, AgentInsertInfo } from '../../types/agent'
 import type { BillingCycle } from '../../types/plan'
 import { DEFAULT_AGENT_NAME, FREE_PLAN_KEY } from '../../types/plan'
 import AgentImageField from './AgentImageField'
-import PlanCards from './plans/PlanCards'
-import { agentHasFeature } from './plans/planFormat'
+import CycleToggle from './plans/CycleToggle'
+import PlanPicker from './plans/PlanPicker'
+import { agentHasFeature, annualDiscountOf } from './plans/planFormat'
 import Alert from './ui/Alert'
 import Button, { ButtonLink } from './ui/Button'
 import { Card, CardFooter, CardHeader } from './ui/Card'
@@ -103,7 +104,16 @@ const AgentForm = ({ initialData, agent = null, onSubmit, loading, isEditing = f
             titleId="agente-plano-titulo"
             icon="card"
             title="Plano"
-            subtitle="Define o que o agente pode usar: nome e imagem, canais, Power BI, MCP e tokens do mês."
+            subtitle="Escolha o que o agente pode usar. Dá para trocar depois na página Plano."
+            actions={
+              catalog ? (
+                <CycleToggle
+                  cycle={formData.billingCycle ?? 'monthly'}
+                  onChange={handleCycleChange}
+                  discount={annualDiscountOf(catalog.plans)}
+                />
+              ) : undefined
+            }
           />
           <div className="flex flex-col gap-3.5">
             {catalogLoading && !catalog ? (
@@ -115,12 +125,12 @@ const AgentForm = ({ initialData, agent = null, onSubmit, loading, isEditing = f
                 onRetry={() => loadCatalog(true)}
               />
             ) : (
-              <PlanCards
+              <PlanPicker
                 plans={catalog.plans}
                 cycle={formData.billingCycle ?? 'monthly'}
-                onCycleChange={handleCycleChange}
+                mode="select"
                 selectedKey={formData.planKey}
-                onSelect={handleSelectPlan}
+                onChoose={handleSelectPlan}
                 label="Escolha o plano do agente"
                 describedBy={planError ? PLAN_ERROR_ID : undefined}
                 invalid={Boolean(planError)}

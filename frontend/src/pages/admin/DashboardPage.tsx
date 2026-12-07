@@ -12,8 +12,9 @@ import { useWhatsappPendingStore } from '../../stores/useWhatsappPendingStore'
 import { ProcessingStatus } from '../../types/knowledgeFile'
 import { WHATSAPP_ACCESS_MODE } from '../../types/whatsappAccess'
 import type { WhatsappAccessRequestInfo } from '../../types/whatsappAccess'
+import type { TokenQuotaInfo } from '../../types/aiConfig'
 import AccessRequestList from '../../components/admin/dashboard/AccessRequestList'
-import AgentChatCard from '../../components/admin/dashboard/AgentChatCard'
+import AgentChatWidget from '../../components/admin/dashboard/AgentChatWidget'
 import AgentRanking from '../../components/admin/dashboard/AgentRanking'
 import ChannelChart from '../../components/admin/dashboard/ChannelChart'
 import ConnectionStatusList from '../../components/admin/dashboard/ConnectionStatusList'
@@ -25,6 +26,7 @@ import KpiCard from '../../components/admin/dashboard/KpiCard'
 import PeriodToggle from '../../components/admin/dashboard/PeriodToggle'
 import PowerBIQueryList from '../../components/admin/dashboard/PowerBIQueryList'
 import RecentSessionsTable from '../../components/admin/dashboard/RecentSessionsTable'
+import TokenBalanceCard from '../../components/admin/dashboard/TokenBalanceCard'
 import TokenUsageCard from '../../components/admin/dashboard/TokenUsageCard'
 import Skeleton, { SkeletonRows } from '../../components/admin/ui/Skeleton'
 import { buildConnectionItems } from '../../components/admin/dashboard/connections'
@@ -66,6 +68,20 @@ const DashboardPage = () => {
   const [period, setPeriod] = useState<DashboardPeriod>(14)
   const tokenUsage = useTokenUsage(period)
   const tokenQuota = useTokenQuota(activeAgent?.agentId ?? null)
+  // Na recarga após cada resposta do chat o hook volta a "carregando"; mantém o último saldo do
+  // mesmo agente para o cartão não piscar.
+  const [lastQuota, setLastQuota] = useState<{ agentId: number; data: TokenQuotaInfo } | null>(null)
+  if (activeAgent && tokenQuota.data && lastQuota?.data !== tokenQuota.data) {
+    setLastQuota({ agentId: activeAgent.agentId, data: tokenQuota.data })
+  }
+  const quota = tokenQuota.data ?? (lastQuota && lastQuota.agentId === activeAgent?.agentId ? lastQuota.data : null)
+  const { reload: reloadQuota } = tokenQuota
+  const { reload: reloadUsage } = tokenUsage
+  // Fim de cada resposta do chat: o saldo e o consumo mudam.
+  const reloadAfterTurn = useCallback(() => {
+    reloadQuota()
+    reloadUsage()
+  }, [reloadQuota, reloadUsage])
   const [today] = useState(() => new Date())
   const [busyId, setBusyId] = useState<number | null>(null)
   const [rejecting, setRejecting] = useState<WhatsappAccessRequestInfo | null>(null)
@@ -203,14 +219,12 @@ const DashboardPage = () => {
         />
       </section>
 
-      {/* Chat do agente ativo e saldo do mês (feature 027) */}
-      <AgentChatCard
+      {/* Saldo do mês do agente ativo (feature 027); o chat é o widget flutuante abaixo */}
+      <TokenBalanceCard
         agent={activeAgent}
-        quota={tokenQuota.data}
-        onTurnDone={() => {
-          tokenQuota.reload()
-          tokenUsage.reload()
-        }}
+        quota={quota}
+        loading={tokenQuota.loading}
+        error={tokenQuota.error}
       />
 
       {/* Consumo de tokens (feature 026) */}
@@ -411,6 +425,21 @@ const DashboardPage = () => {
             </>
           }
         />
+      )}
+
+      {/* Chat flutuante do agente ativo (canto inferior direito, como na landing). Trocar de
+          agente remonta o widget: janela fechada, conversa zerada, avatar e nome novos. */}
+      {activeAgent && (
+        <>
+          {/* Espaço para o fim da página não ficar sob o avatar fixo. */}
+          <div aria-hidden="true" className="h-24 sm:h-52" />
+          <AgentChatWidget
+            key={activeAgent.agentId}
+            agent={activeAgent}
+            quota={quota}
+            onTurnDone={reloadAfterTurn}
+          />
+        </>
       )}
     </div>
   )

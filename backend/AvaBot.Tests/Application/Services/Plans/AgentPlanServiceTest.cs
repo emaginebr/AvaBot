@@ -135,6 +135,11 @@ public class AgentPlanServiceTest
 
         Assert.False(info.PlanActive);
         Assert.Equal("Pro", info.PlanName);
+        // O catalogo publico nao traz o plano retirado: preco e tokens vem aqui.
+        Assert.NotNull(info.Plan);
+        Assert.Equal(490m, info.Plan!.MonthlyPrice);
+        Assert.Equal(1_000_000, info.Plan.MonthlyTokens);
+        Assert.True(info.Plan.Telegram);
     }
 
     [Fact]
