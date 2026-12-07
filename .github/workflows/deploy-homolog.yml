@@ -3,7 +3,8 @@ name: Deploy Homolog
 # Publica o ambiente de HOMOLOGAÇÃO (https://homolog.avabot.net) no cluster Kubernetes da
 # DigitalOcean (do-nyc2-emagine-k8s, namespace avabot-homolog), feature 024:
 #   test → images (GHCR) → deploy (kubectl apply -k deploy/k8s/avabot-homolog + rollout status)
-# Roda sozinha a cada push no branch env/homolog e também à mão (Actions → Deploy Homolog).
+# Roda só sob demanda (Actions → Deploy Homolog, ou gh workflow run): push e merge em env/homolog
+# não publicam nada.
 # Produção (deploy-prod.yml, namespace avabot) NÃO é tocada:
 #   - a credencial (secret KUBECONFIG do environment `homolog`) só tem permissão em avabot-homolog;
 #   - os segredos têm nomes próprios (AVABOT_HOMOLOG_*), e a pipeline recusa valores iguais aos de
@@ -15,9 +16,6 @@ name: Deploy Homolog
 # usa `set -x` nem imprime valores, e arquivos temporários ficam em $RUNNER_TEMP com umask 077.
 
 on:
-  push:
-    branches:
-      - env/homolog
   workflow_dispatch:
     inputs:
       ref:

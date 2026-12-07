@@ -431,7 +431,7 @@ The CLI will:
 |---|---|---|---|---|
 | Development | `Development` | local machine | `appsettings.Development.json` | — |
 | Docker | `Docker` | local `docker compose` | `appsettings.Docker.json` + `.env` | — |
-| **Homolog** | `Homolog` | cluster, namespace `avabot-homolog`, **https://homolog.avabot.net** | `appsettings.Homolog.json` + GitHub environment `homolog` (`AVABOT_HOMOLOG_*`, see `.env.homolog.example`) | **automatically on every push to `env/homolog`** (`deploy-homolog.yml`), or manually |
+| **Homolog** | `Homolog` | cluster, namespace `avabot-homolog`, **https://homolog.avabot.net** | `appsettings.Homolog.json` + GitHub environment `homolog` (`AVABOT_HOMOLOG_*`, see `.env.homolog.example`) | **manually only** (`deploy-homolog.yml`, usually with `ref=env/homolog`) |
 | Production | `Production` | cluster, namespace `avabot`, https://avabot.net | `appsettings.Production.json` + GitHub secrets `AVABOT_*` | manual only (`deploy-prod.yml`) |
 
 Homolog has its own database, JWT secret and encryption key; the pipeline refuses values equal to

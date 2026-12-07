@@ -1,22 +1,21 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 2.3.1 -> 2.3.2 (PATCH: retirada da conta de administrador inicial)
+  Version change: 2.3.2 -> 2.3.3 (PATCH: pipeline de homologação só sob demanda)
   Modified principles:
-    - V. Backend › Variáveis de Ambiente: removida a linha Auth__Username / Auth__Password
-    - V. Backend › Autenticação e Segurança: nova regra — não existe conta de administrador criada
-      por configuração; toda conta vem do cadastro; proibido reintroduzir credenciais de usuário
-      em variáveis de ambiente, appsettings ou secrets
+    - Deploy › Homologação: a pipeline deploy-homolog.yml passa a ser disparada só sob demanda
+      (workflow_dispatch); push e merge em env/homolog não publicam mais
   Added sections: nenhuma
   Removed sections: nenhuma
   Templates requiring updates:
     - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - README.md, deploy/k8s/README.md, docs/EMAILS.md ✅ sem administrador inicial
+    - .github/workflows/deploy-homolog.yml, CLAUDE.md, README.md, deploy/k8s/README.md,
+      .claude/skills/avabot-deploy/SKILL.md ✅ já atualizados (só sob demanda)
   Follow-up TODOs: nenhum
-  Histórico: 2.3.1 retirou o WPP Connect da infraestrutura; 2.3.0 (feature 025) adicionou os
-  emails transacionais pela MailerSend.
+  Histórico: 2.3.2 retirou a conta de administrador inicial; 2.3.1 retirou o WPP Connect da
+  infraestrutura; 2.3.0 (feature 025) adicionou os emails transacionais pela MailerSend.
 -->
 
 # AvaBot Constitution
@@ -359,8 +358,8 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
 - **Homologação** (`https://homolog.avabot.net`, namespace `avabot-homolog`):
   - manifestos em `deploy/k8s/avabot-homolog` (overlay sobre `deploy/k8s/avabot`, que não é
     alterado por causa de homologação);
-  - pipeline `.github/workflows/deploy-homolog.yml`, que publica automaticamente **só** a cada push
-    no branch `env/homolog` (ou à mão) e **nunca** toca no namespace `avabot`;
+  - pipeline `.github/workflows/deploy-homolog.yml`, disparada **só sob demanda** (`workflow_dispatch`;
+    push e merge em `env/homolog` **não** publicam) e que **nunca** toca no namespace `avabot`;
   - credencial própria: SA `avabot-deployer` do namespace `avabot-homolog`, sem acesso a `avabot`;
   - secrets `AVABOT_HOMOLOG_*` no environment `homolog` do GitHub, **nunca** iguais aos de produção
     (a pipeline recusa, inclusive `AVABOT_HOMOLOG_MAILERSEND_API_TOKEN`); banco próprio, sem cópia de
@@ -379,4 +378,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.3.2 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-06
+**Version**: 2.3.3 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-07
