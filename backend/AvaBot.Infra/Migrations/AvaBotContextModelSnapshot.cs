@@ -353,6 +353,85 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_agent_powerbi_configs", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.AiUsageRecord", b =>
+                {
+                    b.Property<long>("AiUsageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("ai_usage_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("AiUsageId"));
+
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<int?>("CachedInputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("cached_input_tokens");
+
+                    b.Property<int?>("Channel")
+                        .HasColumnType("integer")
+                        .HasColumnName("channel");
+
+                    b.Property<long?>("ChatSessionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_session_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("operation");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("provider");
+
+                    b.Property<int?>("ReasoningTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("reasoning_tokens");
+
+                    b.Property<int>("UsageType")
+                        .HasColumnType("integer")
+                        .HasColumnName("usage_type");
+
+                    b.HasKey("AiUsageId")
+                        .HasName("avabot_ai_usage_pkey");
+
+                    b.HasIndex("ChatSessionId")
+                        .HasDatabaseName("ix_avabot_ai_usage_chat_session_id");
+
+                    b.HasIndex("AgentId", "CreatedAt")
+                        .HasDatabaseName("ix_avabot_ai_usage_agent_created");
+
+                    b.ToTable("avabot_ai_usage", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.ChatMessage", b =>
                 {
                     b.Property<long>("ChatMessageId")
@@ -1189,6 +1268,24 @@ namespace AvaBot.Infra.Migrations
                         .HasConstraintName("avabot_fk_agents_agent_powerbi_configs");
 
                     b.Navigation("Agent");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AiUsageRecord", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .IsRequired()
+                        .HasConstraintName("avabot_fk_agents_ai_usage");
+
+                    b.HasOne("AvaBot.Domain.Models.ChatSession", "ChatSession")
+                        .WithMany()
+                        .HasForeignKey("ChatSessionId")
+                        .HasConstraintName("avabot_fk_chat_sessions_ai_usage");
+
+                    b.Navigation("Agent");
+
+                    b.Navigation("ChatSession");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.ChatMessage", b =>

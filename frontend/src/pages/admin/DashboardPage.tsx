@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAgentDashboard } from '../../hooks/useAgentDashboard'
 import { useDashboardData } from '../../hooks/useDashboardData'
+import { useTokenUsage } from '../../hooks/useTokenUsage'
 import { WhatsappAccessService } from '../../Services/WhatsappAccessService'
 import { useAgentStore } from '../../stores/useAgentStore'
 import { useAuthStore } from '../../stores/useAuthStore'
@@ -22,6 +23,7 @@ import KpiCard from '../../components/admin/dashboard/KpiCard'
 import PeriodToggle from '../../components/admin/dashboard/PeriodToggle'
 import PowerBIQueryList from '../../components/admin/dashboard/PowerBIQueryList'
 import RecentSessionsTable from '../../components/admin/dashboard/RecentSessionsTable'
+import TokenUsageCard from '../../components/admin/dashboard/TokenUsageCard'
 import Skeleton, { SkeletonRows } from '../../components/admin/ui/Skeleton'
 import { buildConnectionItems } from '../../components/admin/dashboard/connections'
 import { fmtBytes, fmtDecimal, fmtInt, plural } from '../../components/admin/dashboard/format'
@@ -60,6 +62,7 @@ const DashboardPage = () => {
   const agentDash = useAgentDashboard(activeAgent)
 
   const [period, setPeriod] = useState<DashboardPeriod>(14)
+  const tokenUsage = useTokenUsage(period)
   const [today] = useState(() => new Date())
   const [busyId, setBusyId] = useState<number | null>(null)
   const [rejecting, setRejecting] = useState<WhatsappAccessRequestInfo | null>(null)
@@ -196,6 +199,15 @@ const DashboardPage = () => {
           meta="iniciadas no período, sem encerramento"
         />
       </section>
+
+      {/* Consumo de tokens (feature 026) */}
+      <TokenUsageCard
+        period={period}
+        data={tokenUsage.data}
+        loading={tokenUsage.loading}
+        error={tokenUsage.error}
+        onRetry={tokenUsage.reload}
+      />
 
       {/* Gráfico + conexões */}
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">

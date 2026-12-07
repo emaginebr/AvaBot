@@ -1,6 +1,6 @@
 # AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-12-06 (unified 2026-12-06)
+Auto-generated from all feature plans. Last updated: 2026-12-07 (unified 2026-12-07)
 
 ## Constitution
 
@@ -35,6 +35,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL: banco novo `avabot_homolog` (criado pelo admin), sem migração nova. Ambiente Homolog no namespace `avabot-homolog`, em `https://homolog.avabot.net`. (024-homolog-environment)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, `IHttpClientFactory` (MailerSend REST v1, skill `dotnet-mailersend`), `System.Threading.Channels` (fila de envio em memória), `IOptions`. **Nenhuma dependência nova.** (025-transactional-emails)
 - PostgreSQL. Uma tabela nova (`avabot_password_resets`, só o hash do token). Migração `AddPasswordResets`. Modelos de email como recurso embutido em `backend/AvaBot.Application/EmailTemplates/`. (025-transactional-emails)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, OpenAI SDK 2.10 (usage por rodada, inclusive em streaming e embeddings), `System.Threading.Channels` + `BackgroundService` (gravação em lote), `ChannelChart` existente no dashboard. **Nenhuma dependência nova.** (026-token-usage-tracking)
+- PostgreSQL. Uma tabela nova (`avabot_ai_usage`) com o índice `(agent_id, created_at)`. (026-token-usage-tracking)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -99,9 +101,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 026-token-usage-tracking: Added registro do consumo de tokens de toda consulta ao provedor de IA (`avabot_ai_usage`, migração `AddAiUsage`), endpoint `GET usage/summary` e cartão "Consumo de tokens" no dashboard. **Nenhuma dependência nova.**
 - 025-transactional-emails: Added emails transacionais via MailerSend (skill `dotnet-mailersend`, API REST v1 com `IHttpClientFactory`), modelos em `backend/AvaBot.Application/EmailTemplates/`, recuperação de senha (`auth/password/forgot|reset`). **Nenhuma dependência nova.**
 - 024-homolog-environment: Added ambiente Homolog (overlay Kustomize `deploy/k8s/avabot-homolog`, pipeline `deploy-homolog.yml` no push em `env/homolog`, `appsettings.Homolog.json`). **Nenhuma dependência nova.**
-- 023-agent-members-invites: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `ISecretProtector` (já existe). **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

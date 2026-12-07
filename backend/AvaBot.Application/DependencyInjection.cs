@@ -14,6 +14,7 @@ using AvaBot.Infra.Repository;
 using AvaBot.Application.Profiles;
 using AvaBot.Application.Services;
 using AvaBot.Application.Services.Email;
+using AvaBot.Application.Services.AiUsage;
 
 namespace AvaBot.Application;
 
@@ -43,11 +44,13 @@ public static class DependencyInjection
         services.AddScoped<IWhatsappSenderStateRepository<WhatsappSenderState>, WhatsappSenderStateRepository>();
         services.AddScoped<IKnowledgeChunkRepository, KnowledgeChunkRepository>();
         services.AddScoped<IPasswordResetRepository<PasswordReset>, PasswordResetRepository>();
+        services.AddScoped<IAiUsageRepository<AiUsageRecord>, AiUsageRepository>();
 
         // Domain Services
         services.AddScoped<UserService>();
         services.AddScoped<McpAccessKeyService>();
         services.AddScoped<SessionQueryService>();
+        services.AddScoped<AiUsageQueryService>();
         services.AddScoped<KnowledgeFileService>();
         services.AddScoped<AgentService>();
         services.AddScoped<AgentMemberService>();
@@ -109,6 +112,11 @@ public static class DependencyInjection
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IPowerBIClient, PowerBIClient>();
+
+        // Consumo de tokens (feature 026): a conversa so enfileira; a gravacao e em lote, em segundo plano.
+        services.AddSingleton(sp => new AiUsageQueue(sp.GetRequiredService<ILogger<AiUsageQueue>>()));
+        services.AddSingleton<IAiUsageRecorder<AiUsageRecord>>(sp => sp.GetRequiredService<AiUsageQueue>());
+        services.AddHostedService<AiUsageWriterBackgroundService>();
 
         services.AddHostedService<PowerBIQueryLogCleanupService>();
         // Feature 021: reprocessa na subida os arquivos prontos que ainda nao tem trechos no banco.

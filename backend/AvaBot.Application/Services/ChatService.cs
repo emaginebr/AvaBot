@@ -75,8 +75,12 @@ public class ChatService
         string chatModel,
         string systemPrompt,
         string userMessage,
+        AiUsageChannel channel,
         IReadOnlyList<AgentTestMessageInfo>? history = null)
     {
+        // Teste do agente: todas as consultas (inclusive a reescrita) contam como AgentTest (feature 026).
+        var usage = new AiUsageContext { Type = AiUsageType.AgentTest, Channel = channel };
+
         var agent = await _agentRepository.GetByIdAsync(agentId);
         var toolset = agent != null
             ? await _powerBIToolProvider.GetToolsetAsync(agent, null, userMessage)
@@ -93,7 +97,7 @@ public class ChatService
         var historyOmittedCount = Math.Max(0, allHistory.Count - _maxHistoryMessages);
         var recentHistory = allHistory.Skip(historyOmittedCount).ToList();
 
-        var searchQuery = await BuildSearchQueryAsync(agentId, chatModel, recentHistory, userMessage);
+        var searchQuery = await BuildSearchQueryAsync(agentId, usage, chatModel, recentHistory, userMessage);
         var chunks = await _searchService.SearchAsync(agentId, searchQuery);
         var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, null, toolset != null);
         var messages = BuildMessages(recentHistory, chunks, userMessage);
@@ -126,9 +130,9 @@ public class ChatService
         try
         {
             response = toolset == null
-                ? await _openAIService.ChatCompletionAsync(agentId, chatModel, fullSystemPrompt, messages, trace: trace)
+                ? await _openAIService.ChatCompletionAsync(agentId, usage, chatModel, fullSystemPrompt, messages, trace: trace)
                 : await _openAIService.ChatCompletionWithToolsAsync(
-                    agentId, chatModel, fullSystemPrompt, messages,
+                    agentId, usage, chatModel, fullSystemPrompt, messages,
                     toolset.Definitions, toolset.ExecuteAsync, toolCallBudget, trace: trace);
         }
         catch (Exception ex) when (trace.Rounds.Count > 0 && ex is not OperationCanceledException)
@@ -180,8 +184,13 @@ public class ChatService
         string chatModel,
         string systemPrompt,
         string userMessage,
+        AiUsageChannel channel,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        // Feature 026: o consumo de cada consulta fica ligado ao canal e a conversa.
+        var usage = new AiUsageContext { Type = AiUsageType.Chat, Channel = channel, ChatSessionId = sessionId };
+        var rewriteUsage = new AiUsageContext { Type = AiUsageType.SearchRewrite, Channel = channel, ChatSessionId = sessionId };
+
         var session = await _sessionRepository.GetByIdAsync(sessionId);
         var recentMessages = await _messageRepository.GetRecentBySessionIdAsync(sessionId, _maxHistoryMessages);
 
@@ -192,7 +201,7 @@ public class ChatService
             ? await _powerBIToolProvider.GetToolsetAsync(agent, sessionId, userMessage)
             : null;
 
-        var searchQuery = await BuildSearchQueryAsync(agentId, chatModel, recentMessages, userMessage, cancellationToken);
+        var searchQuery = await BuildSearchQueryAsync(agentId, rewriteUsage, chatModel, recentMessages, userMessage, cancellationToken);
         var chunks = await _searchService.SearchAsync(agentId, searchQuery);
         var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, session, toolset != null);
         var messages = BuildMessages(recentMessages, chunks, userMessage);
@@ -208,7 +217,7 @@ public class ChatService
 
         if (toolset == null)
         {
-            await foreach (var token in _openAIService.StreamChatCompletionAsync(agentId, chatModel, fullSystemPrompt, messages, cancellationToken))
+            await foreach (var token in _openAIService.StreamChatCompletionAsync(agentId, usage, chatModel, fullSystemPrompt, messages, cancellationToken))
             {
                 fullResponse += token;
                 yield return token;
@@ -217,7 +226,7 @@ public class ChatService
         else
         {
             await foreach (var token in _openAIService.StreamChatCompletionWithToolsAsync(
-                agentId, chatModel, fullSystemPrompt, messages,
+                agentId, usage, chatModel, fullSystemPrompt, messages,
                 toolset.Definitions, toolset.ExecuteAsync, toolCallBudget, cancellationToken))
             {
                 fullResponse += token;
@@ -285,6 +294,7 @@ public class ChatService
     /// </summary>
     private async Task<string> BuildSearchQueryAsync(
         long agentId,
+        AiUsageContext usage,
         string chatModel,
         IReadOnlyList<ChatMessage> history,
         string userMessage,
@@ -308,7 +318,7 @@ public class ChatService
             };
 
             var rewritten = (await _openAIService.ChatCompletionAsync(
-                    agentId, chatModel, SearchRewritePrompt, request, cancellationToken))
+                    agentId, usage, chatModel, SearchRewritePrompt, request, cancellationToken))
                 ?.Trim().Trim('"', '“', '”').Trim();
 
             if (!string.IsNullOrWhiteSpace(rewritten))

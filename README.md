@@ -31,6 +31,7 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - 📋 **Session Management** - REST endpoint to start sessions with user data collection
 - 🛠️ **CLI Agent Loader** - Console app to create/sync agents from local files
 - 📊 **Chat History** - Paginated sessions and messages with user context in AI prompts
+- 🔢 **Token Usage** - Every AI call (chat, search rewrite, agent test, document embeddings) records its token count; the dashboard shows the total per period with a daily chart and a breakdown by agent and usage type (see [docs/TOKEN_USAGE.md](docs/TOKEN_USAGE.md))
 - 🐳 **Docker Ready** - Development and production compose files with health checks
 
 ---

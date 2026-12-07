@@ -240,7 +240,7 @@ public class AgentController : ControllerBase
                 }
             }
 
-            var result = await _chatService.TestMessageAsync(id, agent.ChatModel, agent.SystemPrompt, info.Query, info.History);
+            var result = await _chatService.TestMessageAsync(id, agent.ChatModel, agent.SystemPrompt, info.Query, AiUsageChannel.Panel, info.History);
             return Ok(Result<AgentTestResultInfo>.Success(result));
         }
         catch (AgentTestFailedException ex)

@@ -328,7 +328,8 @@ public class WhatsappService
                 session.ChatSessionId,
                 resolvedAgent.ChatModel,
                 resolvedAgent.SystemPrompt,
-                messageBody))
+                messageBody,
+                AiUsageChannel.Whatsapp))
             {
                 fullResponse += token;
             }

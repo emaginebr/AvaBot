@@ -143,7 +143,7 @@ const useChatWidget = (
       if (result.sucesso && result.dados) {
         const session = result.dados
         const sessionId = session.chatSessionId
-        const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}`
+        const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}&channel=widget`
         console.log('[ChatWidget] Sessao iniciada, conectando WebSocket:', url)
 
         // Save cookies for future visits (T004)
@@ -211,7 +211,7 @@ const useChatWidget = (
           chat.loadHistoricalMessages(historical)
 
           // Connect WebSocket
-          const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}`
+          const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}&channel=widget`
           console.log('[ChatWidget] Sessao retomada, conectando WebSocket:', url)
           setWsUrl(url)
           setCollectState(prev => ({ ...prev, phase: 'ready' }))
@@ -262,7 +262,7 @@ const useChatWidget = (
             })
           }
 
-          const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}`
+          const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}&channel=widget`
           console.log('[ChatWidget] Nova sessao criada, conectando WebSocket:', url)
           setCollectMessages(prev => [
             ...prev,
