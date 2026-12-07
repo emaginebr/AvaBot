@@ -4,6 +4,8 @@ import AdminNavbar from './AdminNavbar'
 import AdminSidebar from './AdminSidebar'
 import AdminFooter from './layout/AdminFooter'
 import EnvironmentBadge from '../EnvironmentBadge'
+import AdminAgentChat from './layout/AdminAgentChat'
+import { useAgentStore } from '../../stores/useAgentStore'
 
 const SIDEBAR_ID = 'admin-sidebar'
 
@@ -14,6 +16,7 @@ const SIDEBAR_ID = 'admin-sidebar'
 const AdminLayout = () => {
   const location = useLocation()
   const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const hasAgent = useAgentStore((state) => state.selectedAgent !== null)
 
   // O drawer fica aberto só na rota em que foi aberto: navegar o fecha sem efeito extra.
   const [openAt, setOpenAt] = useState<string | null>(null)
@@ -76,7 +79,7 @@ const AdminLayout = () => {
             menuButtonRef={menuButtonRef}
           />
 
-          <main id="conteudo" tabIndex={-1} className="flex-1 px-4 pt-6 pb-12 outline-none sm:px-8 lg:pt-8">
+          <main id="conteudo" tabIndex={-1} className={`flex-1 px-4 pt-6 outline-none sm:px-8 lg:pt-8 ${hasAgent ? 'pb-28 sm:pb-56' : 'pb-12'}`}>
             <div className="w-full max-w-[1440px]">
               <Outlet />
             </div>
@@ -85,6 +88,9 @@ const AdminLayout = () => {
           <AdminFooter />
         </div>
       </div>
+
+      {/* Chat do agente selecionado, em todas as páginas do painel. */}
+      <AdminAgentChat />
     </>
   )
 }
