@@ -16,6 +16,7 @@ namespace AvaBot.Tests.Application.Services;
 public class AgentServiceTest
 {
     private readonly Mock<IAgentRepository<Agent>> _repositoryMock;
+    private readonly Mock<IAgentPlanChangeRepository<AgentPlanChange>> _planChangesMock = new();
     private readonly IMapper _mapper;
     private const long OwnerId = 7;
     private readonly AgentService _sut;
@@ -32,8 +33,12 @@ public class AgentServiceTest
     private AgentService CreateSut(AvaBotModelsSettings avabotModels)
     {
         return new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper,
-            Mock.Of<IEmailNotificationService>(), Options.Create(avabotModels));
+            Mock.Of<IEmailNotificationService>(), Options.Create(avabotModels), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), _planChangesMock.Object);
     }
+
+    /// <summary>Cadastro valido no Max mensal (feature 028: plano e ciclo obrigatorios).</summary>
+    private static AgentInsertInfo MaxInsert(string name) =>
+        new() { Name = name, PlanKey = PlanKeys.Max, BillingCycle = "monthly" };
 
     [Fact]
     public async Task GetAllAsync_ShouldReturnAllAgents()
@@ -88,7 +93,9 @@ public class AgentServiceTest
         var info = new AgentInsertInfo
         {
             Name = "My Test Agent",
-            CollectName = true
+            CollectName = true,
+            PlanKey = PlanKeys.Max,
+            BillingCycle = "monthly"
         };
         _repositoryMock.Setup(r => r.SlugExistsAsync("my-test-agent", null)).ReturnsAsync(false);
         _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>()))
@@ -109,7 +116,7 @@ public class AgentServiceTest
     public async Task CreateAsync_ShouldAppendSuffix_WhenSlugExists()
     {
         // Arrange
-        var info = new AgentInsertInfo { Name = "Duplicate" };
+        var info = new AgentInsertInfo { Name = "Duplicate", PlanKey = PlanKeys.Max, BillingCycle = "monthly" };
         _repositoryMock.Setup(r => r.SlugExistsAsync("duplicate", null)).ReturnsAsync(true);
         _repositoryMock.Setup(r => r.SlugExistsAsync("duplicate-2", null)).ReturnsAsync(false);
         _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>()))
@@ -126,7 +133,7 @@ public class AgentServiceTest
     public async Task CreateAsync_ShouldHandleAccentsInName()
     {
         // Arrange
-        var info = new AgentInsertInfo { Name = "Agente de Atenção" };
+        var info = new AgentInsertInfo { Name = "Agente de Atenção", PlanKey = PlanKeys.Max, BillingCycle = "monthly" };
         _repositoryMock.Setup(r => r.SlugExistsAsync("agente-de-atencao", null)).ReturnsAsync(false);
         _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>()))
             .ReturnsAsync((Agent a) => a);
@@ -378,7 +385,7 @@ public class AgentServiceTest
         _repositoryMock.Setup(r => r.SlugExistsAsync(It.IsAny<string>(), It.IsAny<long?>())).ReturnsAsync(false);
         _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
 
-        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId);
+        var agent = await _sut.CreateAsync(MaxInsert("Novo"), OwnerId);
 
         Assert.Equal(OwnerId, agent.OwnerUserId);
     }
@@ -396,7 +403,7 @@ public class AgentServiceTest
     {
         ArrangeCreate();
 
-        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId);
+        var agent = await _sut.CreateAsync(MaxInsert("Novo"), OwnerId);
 
         Assert.Equal(AiMode.AvaBot, agent.AiMode);
         Assert.False(string.IsNullOrWhiteSpace(agent.SystemPrompt));
@@ -410,7 +417,7 @@ public class AgentServiceTest
     {
         ArrangeCreate();
 
-        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId, "  Voce atende a loja.  ");
+        var agent = await _sut.CreateAsync(MaxInsert("Novo"), OwnerId, "  Voce atende a loja.  ");
 
         Assert.Equal(AiMode.AvaBot, agent.AiMode);
         Assert.Equal("Voce atende a loja.", agent.SystemPrompt);
@@ -422,7 +429,7 @@ public class AgentServiceTest
         ArrangeCreate();
         var sut = CreateSut(new AvaBotModelsSettings { DefaultSystemPrompt = " Prompt do ambiente " });
 
-        var agent = await sut.CreateAsync(new AgentInsertInfo { Name = "Novo" }, OwnerId, "   ");
+        var agent = await sut.CreateAsync(MaxInsert("Novo"), OwnerId, "   ");
 
         Assert.Equal("Prompt do ambiente", agent.SystemPrompt);
     }
@@ -435,5 +442,323 @@ public class AgentServiceTest
     {
         var names = typeof(AgentService).GetMethods().Select(m => m.Name);
         Assert.DoesNotContain(names, n => n.StartsWith("Delete", StringComparison.Ordinal));
+    }
+
+    // ---------- Plano na criacao (feature 028, T027) ----------
+
+    [Theory]
+    [InlineData("Minha Loja")]
+    [InlineData("")]
+    public async Task CreateAsync_ShouldNameTheAgentAva_WhenThePlanIsFree(string name)
+    {
+        ArrangeCreate();
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = name, PlanKey = PlanKeys.Free, BillingCycle = "monthly" }, OwnerId);
+
+        Assert.Equal("Ava", agent.Name);
+        Assert.Equal("ava", agent.Slug);
+        Assert.Equal(PlanKeys.Free, agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldSuffixTheAvaSlug_WhenAnotherFreeAgentExists()
+    {
+        _repositoryMock.Setup(r => r.SlugExistsAsync("ava", null)).ReturnsAsync(true);
+        _repositoryMock.Setup(r => r.SlugExistsAsync("ava-2", null)).ReturnsAsync(false);
+        _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Outra", PlanKey = PlanKeys.Free, BillingCycle = "annual" }, OwnerId);
+
+        Assert.Equal("Ava", agent.Name);
+        Assert.Equal("ava-2", agent.Slug);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldKeepTheChosenName_WhenThePlanHasCustomBranding()
+    {
+        ArrangeCreate();
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Loja Azul", PlanKey = PlanKeys.Basic, BillingCycle = "monthly" }, OwnerId);
+
+        Assert.Equal("Loja Azul", agent.Name);
+        Assert.Equal("loja-azul", agent.Slug);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldRenewInOneMonth_WhenTheCycleIsMonthly()
+    {
+        ArrangeCreate();
+        var before = DateTime.UtcNow;
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Pro, BillingCycle = "monthly" }, OwnerId);
+
+        Assert.Equal(BillingCycle.Monthly, agent.BillingCycle);
+        Assert.InRange(agent.PlanStartedAt, before, DateTime.UtcNow);
+        Assert.Equal(agent.PlanStartedAt.AddMonths(1), agent.PlanRenewsAt);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldRenewInOneYear_WhenTheCycleIsAnnual()
+    {
+        ArrangeCreate();
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Basic, BillingCycle = "annual" }, OwnerId);
+
+        Assert.Equal(BillingCycle.Annual, agent.BillingCycle);
+        Assert.Equal(agent.PlanStartedAt.AddYears(1), agent.PlanRenewsAt);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldRecordTheCreatedHistory_WithTheUser()
+    {
+        ArrangeCreate();
+        _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => { a.AgentId = 31; return a; });
+        AgentPlanChange? change = null;
+        _planChangesMock.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>()))
+            .Callback<AgentPlanChange>(c => change = c)
+            .ReturnsAsync((AgentPlanChange c) => c);
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Business, BillingCycle = "annual" }, OwnerId);
+
+        Assert.NotNull(change);
+        Assert.Equal(31, change!.AgentId);
+        Assert.Null(change.FromPlanKey);
+        Assert.Equal(PlanKeys.Business, change.ToPlanKey);
+        Assert.Equal(BillingCycle.Annual, change.BillingCycle);
+        Assert.Equal(OwnerId, change.ChangedByUserId);
+        Assert.Equal(PlanChangeReason.Created, change.Reason);
+        Assert.Equal(agent.PlanStartedAt, change.CreatedAt);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("platinum")]
+    public async Task CreateAsync_ShouldRefuseWithoutSaving_WhenThePlanIsMissingOrUnknown(string? planKey)
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = planKey, BillingCycle = "monthly" }, OwnerId));
+
+        Assert.Equal("Escolha um plano.", ex.Message);
+        _repositoryMock.Verify(r => r.CreateAsync(It.IsAny<Agent>()), Times.Never);
+        _planChangesMock.Verify(r => r.AddAsync(It.IsAny<AgentPlanChange>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldRefuse_WhenThePlanIsInactive()
+    {
+        var catalog = PlansSettings.CreateDefault();
+        catalog.Find(PlanKeys.Pro)!.Active = false;
+        var sut = new AgentService(_repositoryMock.Object, new Mock<ISecretProtector>().Object, _mapper, Mock.Of<IEmailNotificationService>(),
+            Options.Create(new AvaBotModelsSettings()),
+            new AvaBot.Application.Services.Plans.AgentPlanPolicy(Options.Create(catalog),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<AvaBot.Application.Services.Plans.AgentPlanPolicy>.Instance),
+            _planChangesMock.Object);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Pro, BillingCycle = "monthly" }, OwnerId));
+
+        Assert.Equal("Escolha um plano.", ex.Message);
+        _repositoryMock.Verify(r => r.CreateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("weekly")]
+    public async Task CreateAsync_ShouldRefuse_WhenTheCycleIsMissingOrUnknown(string? cycle)
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Max, BillingCycle = cycle }, OwnerId));
+
+        Assert.Equal("Escolha mensal ou anual.", ex.Message);
+        _repositoryMock.Verify(r => r.CreateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("123:TOKEN", null)]
+    [InlineData(null, "Meu Bot")]
+    public async Task CreateAsync_ShouldRefuseTheTelegramFields_WhenThePlanHasNoTelegram(string? token, string? botName)
+    {
+        var ex = await Assert.ThrowsAsync<AvaBot.Application.Services.Plans.PlanFeatureUnavailableException>(() =>
+            _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Basic, BillingCycle = "monthly", TelegramBotToken = token, TelegramBotName = botName }, OwnerId));
+
+        Assert.Equal(PlanFeature.Telegram, ex.Feature);
+        _repositoryMock.Verify(r => r.CreateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldAcceptTheTelegramToken_WhenThePlanHasTelegram()
+    {
+        ArrangeCreate();
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Pro, BillingCycle = "monthly", TelegramBotToken = "123:TOKEN" }, OwnerId);
+
+        Assert.Equal("123:TOKEN", agent.TelegramBotToken);
+        Assert.False(string.IsNullOrEmpty(agent.TelegramWebhookSecret));
+    }
+
+    // ---------- Edicao conforme o plano (feature 028, T040) ----------
+
+    private Agent FreeAgent(string name = "Ava") => new()
+    {
+        AgentId = 40,
+        OwnerUserId = OwnerId,
+        Name = name,
+        Slug = Slugify(name),
+        PlanKey = PlanKeys.Free,
+        Status = 1
+    };
+
+    private static string Slugify(string name) => AgentService.Slugify(name);
+
+    [Fact]
+    public async Task UpdateAsync_ShouldRefuseWithoutSaving_WhenAFreeAgentIsRenamed()
+    {
+        _repositoryMock.Setup(r => r.GetByIdAsync(40, OwnerId)).ReturnsAsync(FreeAgent());
+
+        var ex = await Assert.ThrowsAsync<AvaBot.Application.Services.Plans.PlanFeatureUnavailableException>(() =>
+            _sut.UpdateAsync(40, new AgentInsertInfo { Name = "Loja Azul" }, OwnerId));
+
+        Assert.Equal(PlanFeature.CustomBranding, ex.Feature);
+        Assert.Equal("O plano Gratuito não permite alterar o nome nem a imagem do agente.", ex.Message);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("Ava")]
+    [InlineData("Loja Antiga")]
+    public async Task UpdateAsync_ShouldKeepTheStoredName_WhenAFreeAgentSendsAvaOrTheSameName(string sentName)
+    {
+        // Agente que desceu para o Gratuito guarda o nome antigo (FR-010) e o painel mostra "Ava".
+        var agent = FreeAgent("Loja Antiga");
+        _repositoryMock.Setup(r => r.GetByIdAsync(40, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var updated = await _sut.UpdateAsync(40, new AgentInsertInfo { Name = sentName, Description = "nova" }, OwnerId);
+
+        Assert.Equal("Loja Antiga", updated!.Name);
+        Assert.Equal("loja-antiga", updated.Slug);
+        Assert.Equal("nova", updated.Description);
+        _repositoryMock.Verify(r => r.SlugExistsAsync(It.IsAny<string>(), It.IsAny<long?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldRefuseTheTelegramFields_WhenThePlanHasNoTelegram()
+    {
+        var agent = FreeAgent();
+        agent.PlanKey = PlanKeys.Basic;
+        _repositoryMock.Setup(r => r.GetByIdAsync(40, OwnerId)).ReturnsAsync(agent);
+
+        var ex = await Assert.ThrowsAsync<AvaBot.Application.Services.Plans.PlanFeatureUnavailableException>(() =>
+            _sut.UpdateAsync(40, new AgentInsertInfo { Name = "Ava", TelegramBotToken = "123:TOKEN" }, OwnerId));
+
+        Assert.Equal(PlanFeature.Telegram, ex.Feature);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldAcceptTheStoredTelegramFields_WhenThePlanHasNoTelegram()
+    {
+        // Depois de descer de plano, o token fica guardado e o painel o reenvia sem mudar.
+        var agent = FreeAgent();
+        agent.PlanKey = PlanKeys.Basic;
+        agent.TelegramBotName = "Bot";
+        agent.TelegramBotToken = "123:TOKEN";
+        _repositoryMock.Setup(r => r.GetByIdAsync(40, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var updated = await _sut.UpdateAsync(40, new AgentInsertInfo { Name = "Ava", TelegramBotName = "Bot", TelegramBotToken = "123:TOKEN", Description = "x" }, OwnerId);
+
+        Assert.Equal("123:TOKEN", updated!.TelegramBotToken);
+        Assert.Equal("x", updated.Description);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldKeepTheSavedTelegramToken_WhenTheTokenIsSentEmpty()
+    {
+        // A API nunca devolve o token: o painel manda vazio quando o usuario nao troca.
+        var agent = ExistingAgentWithSecrets();
+        agent.PlanKey = PlanKeys.Max;
+        _repositoryMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var updated = await _sut.UpdateAsync(12, new AgentInsertInfo { Name = "Suporte Loja", TelegramBotToken = null }, OwnerId);
+
+        Assert.Equal("123:TOKEN", updated!.TelegramBotToken);
+        Assert.Equal("WEBHOOK", updated.TelegramWebhookSecret);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldRemoveTheTelegramToken_OnlyWhenAsked()
+    {
+        var agent = ExistingAgentWithSecrets();
+        agent.PlanKey = PlanKeys.Max;
+        _repositoryMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var updated = await _sut.UpdateAsync(12, new AgentInsertInfo { Name = "Suporte Loja", RemoveTelegramBotToken = true }, OwnerId);
+
+        Assert.Null(updated!.TelegramBotToken);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldReplaceTheTelegramToken_WhenANewOneIsSent()
+    {
+        var agent = ExistingAgentWithSecrets();
+        agent.PlanKey = PlanKeys.Max;
+        _repositoryMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var updated = await _sut.UpdateAsync(12, new AgentInsertInfo { Name = "Suporte Loja", TelegramBotToken = " 999:NOVO " }, OwnerId);
+
+        Assert.Equal("999:NOVO", updated!.TelegramBotToken);
+        Assert.Equal("WEBHOOK", updated.TelegramWebhookSecret);
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_ShouldRefuseWithoutSaving_WhenAFreeAgentIsRenamed()
+    {
+        _repositoryMock.Setup(r => r.GetByIdAsync(40, OwnerId)).ReturnsAsync(FreeAgent());
+
+        await Assert.ThrowsAsync<AvaBot.Application.Services.Plans.PlanFeatureUnavailableException>(() =>
+            _sut.UpdateProfileAsync(40, new AgentProfileUpdateInfo { Name = "Loja Azul" }, OwnerId));
+
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_ShouldIgnoreTheName_WhenAFreeAgentSendsAva()
+    {
+        var agent = FreeAgent("Loja Antiga");
+        _repositoryMock.Setup(r => r.GetByIdAsync(40, OwnerId)).ReturnsAsync(agent);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var updated = await _sut.UpdateProfileAsync(40, new AgentProfileUpdateInfo { Name = "Ava", Description = "d" }, OwnerId);
+
+        Assert.Equal("Loja Antiga", updated.Name);
+        Assert.Equal("d", updated.Description);
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_ShouldRefuseTheBotName_WhenThePlanHasNoTelegram()
+    {
+        var agent = FreeAgent();
+        agent.PlanKey = PlanKeys.Basic;
+        _repositoryMock.Setup(r => r.GetByIdAsync(40, OwnerId)).ReturnsAsync(agent);
+
+        var ex = await Assert.ThrowsAsync<AvaBot.Application.Services.Plans.PlanFeatureUnavailableException>(() =>
+            _sut.UpdateProfileAsync(40, new AgentProfileUpdateInfo { TelegramBotName = "Bot Novo" }, OwnerId));
+
+        Assert.Equal(PlanFeature.Telegram, ex.Feature);
+    }
+
+    [Theory]
+    [InlineData(PlanKeys.Free, "Ava")]
+    [InlineData(PlanKeys.Basic, "Loja Antiga")]
+    public void EffectiveName_ShouldFollowThePlan(string planKey, string expected)
+    {
+        var agent = FreeAgent("Loja Antiga");
+        agent.PlanKey = planKey;
+
+        Assert.Equal(expected, _sut.EffectiveName(agent));
     }
 }

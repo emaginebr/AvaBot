@@ -16,6 +16,8 @@ import { NoAgentState } from '../../components/admin/ui/States'
 import StatusBadge from '../../components/admin/ui/StatusBadge'
 import Tabs, { TabPanel } from '../../components/admin/ui/Tabs'
 import { useConfirm } from '../../components/admin/ui/useConfirm'
+import PlanLock from '../../components/admin/plans/PlanLock'
+import { agentHasFeature } from '../../components/admin/plans/planFormat'
 
 type AccessTab = 'modo' | 'pedidos' | 'contatos'
 
@@ -39,7 +41,8 @@ const IN_PROGRESS_STATUSES = ['INITIALIZING', 'QRCODE', 'PHONECODE', 'CLOSING']
 
 const isInProgress = (status: string) => IN_PROGRESS_STATUSES.includes(status.toUpperCase())
 
-const WhatsappPage = () => {
+// Só montado quando o plano inclui o WhatsApp: os effects abaixo consultam a sessão e o acesso.
+const WhatsappContent = () => {
   const { selectedAgent } = useAgentStore()
   const resetAccess = useWhatsappAccessStore((s) => s.reset)
   const loadAccess = useWhatsappAccessStore((s) => s.loadAll)
@@ -438,6 +441,21 @@ const WhatsappPage = () => {
       {confirmDialog}
     </div>
   )
+}
+
+const WhatsappPage = () => {
+  const selectedAgent = useAgentStore((state) => state.selectedAgent)
+
+  if (selectedAgent && !agentHasFeature(selectedAgent, 'whatsapp')) {
+    return (
+      <div className="flex flex-col gap-5">
+        <PageHeader agentName={selectedAgent.name} title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+        <PlanLock agent={selectedAgent} feature="whatsapp" />
+      </div>
+    )
+  }
+
+  return <WhatsappContent />
 }
 
 export default WhatsappPage

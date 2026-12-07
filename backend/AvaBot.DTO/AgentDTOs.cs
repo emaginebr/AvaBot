@@ -41,14 +41,15 @@ public class AgentInfo
     [JsonPropertyName("telegramBotName")]
     public string? TelegramBotName { get; set; }
 
-    [JsonPropertyName("telegramBotToken")]
-    public string? TelegramBotToken { get; set; }
+    // Credenciais nunca saem da API: so o indicador de presenca (constitution, Autenticacao e Seguranca).
+    [JsonPropertyName("hasTelegramBotToken")]
+    public bool HasTelegramBotToken { get; set; }
 
-    [JsonPropertyName("telegramWebhookSecret")]
-    public string? TelegramWebhookSecret { get; set; }
+    [JsonPropertyName("hasTelegramWebhookSecret")]
+    public bool HasTelegramWebhookSecret { get; set; }
 
-    [JsonPropertyName("whatsappToken")]
-    public string? WhatsappToken { get; set; }
+    [JsonPropertyName("hasWhatsappToken")]
+    public bool HasWhatsappToken { get; set; }
 
     [JsonPropertyName("powerBIEnabled")]
     public bool PowerBIEnabled { get; set; }
@@ -59,6 +60,27 @@ public class AgentInfo
 
     [JsonPropertyName("ownerName")]
     public string? OwnerName { get; set; }
+
+    // Feature 028: plano do agente e valores efetivos (nome e imagem exibidos ao visitante).
+    [JsonPropertyName("planKey")]
+    public string PlanKey { get; set; } = string.Empty;
+
+    [JsonPropertyName("planName")]
+    public string PlanName { get; set; } = string.Empty;
+
+    [JsonPropertyName("billingCycle")]
+    public string BillingCycle { get; set; } = "monthly";
+
+    /// <summary>"Ava" quando o plano nao tem customBranding; senao, o nome.</summary>
+    [JsonPropertyName("displayName")]
+    public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>Nulo: sem imagem ou plano sem customBranding (o cliente usa a imagem padrao).</summary>
+    [JsonPropertyName("imageUrl")]
+    public string? ImageUrl { get; set; }
+
+    [JsonPropertyName("features")]
+    public PlanFeaturesInfo Features { get; set; } = new();
 
     [JsonPropertyName("createdAt")]
     public DateTime CreatedAt { get; set; }
@@ -87,8 +109,20 @@ public class AgentInsertInfo
     [JsonPropertyName("telegramBotName")]
     public string? TelegramBotName { get; set; }
 
+    /// <summary>Na edicao, vazio mantem o token salvo; para apagar, use <see cref="RemoveTelegramBotToken"/>.</summary>
     [JsonPropertyName("telegramBotToken")]
     public string? TelegramBotToken { get; set; }
+
+    [JsonPropertyName("removeTelegramBotToken")]
+    public bool RemoveTelegramBotToken { get; set; }
+
+    // Feature 028: so na criacao (a troca e em PUT agents/{id}/plan); ignorados na edicao.
+    [JsonPropertyName("planKey")]
+    public string? PlanKey { get; set; }
+
+    /// <summary>monthly | annual.</summary>
+    [JsonPropertyName("billingCycle")]
+    public string? BillingCycle { get; set; }
 }
 
 public class TelegramWebhookInfo
@@ -108,6 +142,9 @@ public class TelegramWebhookInfo
 
 public class AgentChatConfigInfo
 {
+    [JsonPropertyName("slug")]
+    public string Slug { get; set; } = string.Empty;
+
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
@@ -122,6 +159,13 @@ public class AgentChatConfigInfo
 
     [JsonPropertyName("collectPhone")]
     public bool CollectPhone { get; set; }
+
+    // Feature 028: nome e imagem efetivos; nunca o plano.
+    [JsonPropertyName("displayName")]
+    public string DisplayName { get; set; } = string.Empty;
+
+    [JsonPropertyName("imageUrl")]
+    public string? ImageUrl { get; set; }
 }
 
 public class AgentTestQuestionInfo

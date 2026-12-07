@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using AutoMapper;
 using AvaBot.Application.Services.AiConfig;
 using AvaBot.Application.Services.Email;
+using AvaBot.Application.Services.Plans;
 using AvaBot.DTO.Settings;
 using Microsoft.Extensions.Options;
 using AvaBot.DTO;
@@ -20,19 +21,25 @@ public class AgentService
     private readonly IMapper _mapper;
     private readonly IEmailNotificationService _emails;
     private readonly AvaBotModelsSettings _avabotModels;
+    private readonly IAgentPlanPolicy _planPolicy;
+    private readonly IAgentPlanChangeRepository<AgentPlanChange> _planChanges;
 
     public AgentService(
         IAgentRepository<Agent> repository,
         ISecretProtector secretProtector,
         IMapper mapper,
         IEmailNotificationService emails,
-        IOptions<AvaBotModelsSettings> avabotModels)
+        IOptions<AvaBotModelsSettings> avabotModels,
+        IAgentPlanPolicy planPolicy,
+        IAgentPlanChangeRepository<AgentPlanChange> planChanges)
     {
         _repository = repository;
         _secretProtector = secretProtector;
         _mapper = mapper;
         _emails = emails;
         _avabotModels = avabotModels.Value;
+        _planPolicy = planPolicy;
+        _planChanges = planChanges;
     }
 
     // Painel: tudo filtrado pelos agentes de que o usuario do token e membro (features 016 e 023).
@@ -68,12 +75,34 @@ public class AgentService
     /// <param name="systemPrompt">So o MCP informa; vazio usa o prompt padrao.</param>
     public async Task<Agent> CreateAsync(AgentInsertInfo info, long userId, string? systemPrompt = null)
     {
+        // Feature 028: plano e ciclo obrigatorios; so planos ativos (FR-005, FR-004).
+        var plan = _planPolicy.Catalog.Find(info.PlanKey);
+        if (plan == null || !plan.Active)
+            throw new InvalidOperationException(AgentPlanService.PlanRequiredMessage);
+        var cycle = PlanEnumNames.ParseBillingCycle(info.BillingCycle)
+            ?? throw new InvalidOperationException(AgentPlanService.BillingCycleRequiredMessage);
+
+        // Sem Telegram no plano, os campos do bot nao sao aceitos (research R3).
+        if (!plan.Telegram && (!string.IsNullOrWhiteSpace(info.TelegramBotToken) || !string.IsNullOrWhiteSpace(info.TelegramBotName)))
+            throw new PlanFeatureUnavailableException(PlanFeature.Telegram, plan, _planPolicy.Catalog.MinimumPlanFor(PlanFeature.Telegram));
+
         await ValidateTelegramBotTokenAsync(info.TelegramBotToken);
 
         var agent = _mapper.Map<Agent>(info);
+        agent.TelegramBotToken = string.IsNullOrWhiteSpace(info.TelegramBotToken) ? null : info.TelegramBotToken.Trim();
         agent.Status = 1;
         agent.OwnerUserId = userId;
-        agent.Slug = await GenerateUniqueSlugAsync(info.Name);
+
+        // No Gratuito o agente sempre se chama "Ava"; o nome enviado e ignorado (FR-006, research R5).
+        if (!plan.CustomBranding)
+            agent.Name = PlanKeys.DefaultAgentName;
+        agent.Slug = await GenerateUniqueSlugAsync(agent.Name);
+
+        var now = DateTime.UtcNow;
+        agent.PlanKey = plan.Key;
+        agent.BillingCycle = cycle;
+        agent.PlanStartedAt = now;
+        agent.PlanRenewsAt = Agent.RenewalFor(now, cycle);
 
         if (!string.IsNullOrEmpty(info.TelegramBotToken))
             agent.TelegramWebhookSecret = TelegramService.GenerateWebhookSecret();
@@ -83,7 +112,20 @@ public class AgentService
         agent.SystemPrompt = string.IsNullOrWhiteSpace(systemPrompt) ? DefaultPrompt : systemPrompt.Trim();
         agent.ChatModel = string.Empty;
 
-        return await _repository.CreateAsync(agent);
+        var created = await _repository.CreateAsync(agent);
+
+        await _planChanges.AddAsync(new AgentPlanChange
+        {
+            AgentId = created.AgentId,
+            FromPlanKey = null,
+            ToPlanKey = plan.Key,
+            BillingCycle = cycle,
+            ChangedByUserId = userId,
+            Reason = PlanChangeReason.Created,
+            CreatedAt = now
+        });
+
+        return created;
     }
 
     public async Task<Agent?> UpdateAsync(long id, AgentInsertInfo info, long userId)
@@ -91,16 +133,27 @@ public class AgentService
         var agent = await _repository.GetByIdAsync(id, userId);
         if (agent == null) return null;
 
-        await ValidateTelegramBotTokenAsync(info.TelegramBotToken, id);
+        // Feature 028: nome e campos do Telegram dependem do plano (research R3/R5).
+        var keepName = EnsureNameAllowed(agent, info.Name);
+        // O cliente nunca recebe o token: vazio mantem o salvo; so RemoveTelegramBotToken apaga.
+        var newToken = !string.IsNullOrWhiteSpace(info.TelegramBotToken)
+            ? info.TelegramBotToken.Trim()
+            : info.RemoveTelegramBotToken ? null : agent.TelegramBotToken;
+        EnsureTelegramFieldsAllowed(agent, info.TelegramBotName, newToken);
+
+        await ValidateTelegramBotTokenAsync(newToken, id);
 
         var oldName = agent.Name;
         var hadToken = !string.IsNullOrEmpty(agent.TelegramBotToken);
         _mapper.Map(info, agent);
+        agent.TelegramBotToken = newToken;
+        if (keepName)
+            agent.Name = oldName;
 
-        if (!string.Equals(oldName, info.Name, StringComparison.Ordinal))
-            agent.Slug = await GenerateUniqueSlugAsync(info.Name, id);
+        if (!string.Equals(oldName, agent.Name, StringComparison.Ordinal))
+            agent.Slug = await GenerateUniqueSlugAsync(agent.Name, id);
 
-        if (!string.IsNullOrEmpty(info.TelegramBotToken) && !hadToken)
+        if (!string.IsNullOrEmpty(newToken) && !hadToken)
             agent.TelegramWebhookSecret = TelegramService.GenerateWebhookSecret();
 
         return await _repository.UpdateAsync(agent);
@@ -123,6 +176,12 @@ public class AgentService
             if (info.Name.Trim().Length > 260)
                 throw new ArgumentException("Nome deve ter no maximo 260 caracteres");
         }
+
+        // Feature 028: no Gratuito o nome nao muda; Telegram so com o recurso no plano.
+        if (info.Name != null && EnsureNameAllowed(agent, info.Name.Trim()))
+            info.Name = null;
+        if (info.TelegramBotName != null)
+            EnsureTelegramFieldsAllowed(agent, info.TelegramBotName, agent.TelegramBotToken);
 
         if (info.Name != null && !string.Equals(agent.Name, info.Name.Trim(), StringComparison.Ordinal))
         {
@@ -168,6 +227,38 @@ public class AgentService
     public Task<Agent> SuspendAsync(long id, long userId) => SetActiveAsync(id, false, userId);
 
     public Task<Agent> ReactivateAsync(long id, long userId) => SetActiveAsync(id, true, userId);
+
+    /// <summary>
+    /// Sem customBranding, o nome so pode ficar como esta (ou "Ava", o que o painel exibe): devolve true
+    /// para manter o nome gravado. Qualquer outro nome lanca PlanFeatureUnavailableException.
+    /// </summary>
+    private bool EnsureNameAllowed(Agent agent, string? requestedName)
+    {
+        if (_planPolicy.Has(agent, PlanFeature.CustomBranding))
+            return false;
+
+        var name = requestedName?.Trim() ?? string.Empty;
+        if (string.Equals(name, agent.Name, StringComparison.Ordinal)
+            || string.Equals(name, PlanKeys.DefaultAgentName, StringComparison.Ordinal))
+            return true;
+
+        _planPolicy.Ensure(agent, PlanFeature.CustomBranding);
+        return true;
+    }
+
+    /// <summary>Sem Telegram no plano, nome e token do bot so podem ficar como estao (contracts/api.md).</summary>
+    private void EnsureTelegramFieldsAllowed(Agent agent, string? botName, string? botToken)
+    {
+        if (_planPolicy.Has(agent, PlanFeature.Telegram))
+            return;
+
+        static string Normalize(string? value) => value?.Trim() ?? string.Empty;
+        if (Normalize(botName) != Normalize(agent.TelegramBotName) || Normalize(botToken) != Normalize(agent.TelegramBotToken))
+            _planPolicy.Ensure(agent, PlanFeature.Telegram);
+    }
+
+    /// <summary>Nome exibido ao visitante (feature 028, research R5).</summary>
+    public string EffectiveName(Agent agent) => _planPolicy.EffectiveName(agent);
 
     private async Task ValidateTelegramBotTokenAsync(string? token, long? excludeId = null)
     {

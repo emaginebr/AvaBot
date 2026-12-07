@@ -15,6 +15,8 @@ import PasswordInput from '../../components/admin/ui/PasswordInput'
 import { NoAgentState } from '../../components/admin/ui/States'
 import StatusBadge from '../../components/admin/ui/StatusBadge'
 import { useConfirm } from '../../components/admin/ui/useConfirm'
+import PlanLock from '../../components/admin/plans/PlanLock'
+import { agentHasFeature } from '../../components/admin/plans/planFormat'
 
 const PAGE_TITLE = 'Bot Telegram'
 const PAGE_DESCRIPTION = 'Configure a integração do agente com o Telegram e registre o webhook.'
@@ -23,7 +25,9 @@ const TelegramBotPage = () => {
   const { selectedAgent, loadAgents } = useAgentStore()
 
   const [botName, setBotName] = useState('')
+  // O token salvo nunca vem da API: o campo fica vazio e só um valor novo o substitui.
   const [botToken, setBotToken] = useState('')
+  const [removeToken, setRemoveToken] = useState(false)
   const [saving, setSaving] = useState(false)
   const [settingUpWebhook, setSettingUpWebhook] = useState(false)
   const [checkingWebhook, setCheckingWebhook] = useState(false)
@@ -35,7 +39,8 @@ const TelegramBotPage = () => {
   useEffect(() => {
     if (selectedAgent) {
       setBotName(selectedAgent.telegramBotName || '')
-      setBotToken(selectedAgent.telegramBotToken || '')
+      setBotToken('')
+      setRemoveToken(false)
       setWebhookInfo(null)
       setBotNameError('')
     }
@@ -46,6 +51,15 @@ const TelegramBotPage = () => {
       <div className="flex flex-col gap-5">
         <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
         <NoAgentState purpose="configurar o Bot Telegram" />
+      </div>
+    )
+  }
+
+  if (!agentHasFeature(selectedAgent, 'telegram')) {
+    return (
+      <div className="flex flex-col gap-5">
+        <PageHeader agentName={selectedAgent.name} title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+        <PlanLock agent={selectedAgent} feature="telegram" />
       </div>
     )
   }
@@ -78,6 +92,9 @@ const TelegramBotPage = () => {
         collectPhone: selectedAgent.collectPhone,
         telegramBotName: botName.trim() || null,
         telegramBotToken: botToken.trim() || null,
+        removeTelegramBotToken: removeToken && !botToken.trim(),
+        planKey: selectedAgent.planKey ?? null,
+        billingCycle: selectedAgent.billingCycle ?? null,
       })
 
       if (result.sucesso) {
@@ -164,7 +181,8 @@ const TelegramBotPage = () => {
     }
   }
 
-  const hasRequiredFields = botName.trim() && botToken.trim()
+  const hasSavedToken = selectedAgent.hasTelegramBotToken && !removeToken
+  const hasRequiredFields = botName.trim() && (botToken.trim() || hasSavedToken)
   const botUrlVisible = botName.trim() && /bot$/i.test(botName.trim())
 
   const webhookBadge = !webhookInfo ? (
@@ -208,23 +226,43 @@ const TelegramBotPage = () => {
               />
             </Field>
 
-            <Field id="telegram-bot-token" label="Token do bot" hint="Obtido via @BotFather no Telegram.">
+            <Field
+              id="telegram-bot-token"
+              label="Token do bot"
+              hint={
+                hasSavedToken
+                  ? 'Token salvo. Ele não é exibido; preencha só para trocar.'
+                  : 'Obtido via @BotFather no Telegram.'
+              }
+            >
               <PasswordInput
                 mono
                 value={botToken}
-                onChange={(e) => setBotToken(e.target.value)}
-                placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+                onChange={(e) => {
+                  setBotToken(e.target.value)
+                  if (e.target.value) setRemoveToken(false)
+                }}
+                placeholder={hasSavedToken ? '•••••••••• (token salvo)' : '123456789:ABCdefGHIjklMNOpqrsTUVwxyz'}
                 autoComplete="off"
                 spellCheck={false}
               />
+              {selectedAgent.hasTelegramBotToken && !botToken && (
+                <label className="mt-2 flex items-center gap-2 text-[13px] text-ink-2">
+                  <input
+                    type="checkbox"
+                    checked={removeToken}
+                    onChange={(e) => setRemoveToken(e.target.checked)}
+                  />
+                  Remover o token salvo ao salvar
+                </label>
+              )}
             </Field>
 
             <Field id="telegram-webhook-secret" label="Webhook secret" hint="Usado para validar as requisições do Telegram.">
               <div className="flex min-w-0 gap-2 max-md:flex-col">
                 <Input
-                  mono
                   type="text"
-                  value={selectedAgent.telegramWebhookSecret || ''}
+                  value={selectedAgent.hasTelegramWebhookSecret ? 'Configurado (não é exibido)' : ''}
                   readOnly
                   placeholder="Gerado automaticamente ao salvar"
                   className="flex-1"
@@ -234,7 +272,7 @@ const TelegramBotPage = () => {
                   icon="refresh"
                   onClick={handleRegenerateSecret}
                   loading={regenerating}
-                  disabled={!selectedAgent.telegramWebhookSecret}
+                  disabled={!selectedAgent.hasTelegramWebhookSecret}
                 >
                   {regenerating ? 'Regenerando...' : 'Regenerar'}
                 </Button>

@@ -32,7 +32,8 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - 🛠️ **CLI Agent Loader** - Console app to create/sync agents from local files
 - 📊 **Chat History** - Paginated sessions and messages with user context in AI prompts
 - 🔢 **Token Usage** - Every AI call (chat, search rewrite, agent test) records its token count; the dashboard shows the total per period with a daily chart and a breakdown by agent and usage type (see [docs/TOKEN_USAGE.md](docs/TOKEN_USAGE.md))
-- 🧠 **AI Models & Token Quota** - Each agent answers through the AvaBot models (Qwen by default, provider set per environment) or its own OpenAI, Qwen or Claude key, configured in the "Modelos de IA" page; AvaBot models have a monthly quota of 1,000,000 tokens per agent, and the dashboard has a chat with the selected agent (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
+- 🧠 **AI Models & Token Quota** - Each agent answers through the AvaBot models (Qwen by default, provider set per environment) or its own OpenAI, Qwen or Claude key, configured in the "Modelos de IA" page; AvaBot models use the monthly token quota of the agent's plan plus extra token packs, and the dashboard has a chat with the selected agent (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
+- 💳 **Agent Plans** - Every agent has a plan (Gratuito, Basic, Pro, Business, Business + BI or Max, monthly or annual with 20% off) that sets custom name and image, monthly AvaBot tokens and the Telegram, WhatsApp, Power BI and MCP integrations; extra token packs never expire. No billing yet: choosing or changing a plan takes effect immediately (see [docs/PLANS.md](docs/PLANS.md))
 - 🐳 **Docker Ready** - Development and production compose files with health checks
 
 ---

@@ -37,7 +37,7 @@ public class ChannelToolsTest
         var protectorMock = new Mock<ISecretProtector>();
 
         var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>(),
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
         var toolProvider = new PowerBIToolProvider(
             new Mock<IAgentPowerBIConfigRepository<AgentPowerBIConfig>>().Object,
             new Mock<IPowerBIDatasetRepository<PowerBIDataset>>().Object,
@@ -45,11 +45,11 @@ public class ChannelToolsTest
         var chatService = new ChatService(new SearchService(chunkRepositoryMock.Object), new Mock<IAiService>().Object, sessionRepoMock.Object,
             messageRepoMock.Object, _agentRepoMock.Object, toolProvider, config, NullLogger<ChatService>.Instance);
         var telegramService = new TelegramService(new Mock<ITelegramChatRepository<TelegramChat>>().Object, sessionRepoMock.Object,
-            _agentRepoMock.Object, chatService, agentService, config, NullLogger<TelegramService>.Instance);
+            _agentRepoMock.Object, chatService, agentService, config, NullLogger<TelegramService>.Instance, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy());
         var whatsappService = new WhatsappService(_wppMock.Object, _agentRepoMock.Object, agentService, chatService,
-            new AvaBot.Tests.Application.Services.WhatsappAccessTestContext().Service, config, NullLogger<WhatsappService>.Instance);
+            new AvaBot.Tests.Application.Services.WhatsappAccessTestContext().Service, config, NullLogger<WhatsappService>.Instance, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy());
 
-        _sut = new ChannelTools(agentService, telegramService, whatsappService, NullLogger<ChannelTools>.Instance);
+        _sut = new ChannelTools(new AvaBot.API.Mcp.McpAgentAccess(agentService, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy()), telegramService, whatsappService, NullLogger<ChannelTools>.Instance);
     }
 
     private Agent ArrangeAgent(string? telegramToken)
@@ -138,5 +138,33 @@ public class ChannelToolsTest
 
         Assert.True(result.IsError);
         Assert.Equal("Nao foi possivel consultar o WhatsApp: connection refused", McpTestContext.Text(result));
+    }
+
+    // ---------- Plano (feature 028, T040) ----------
+
+    [Fact]
+    public async Task ObterTelegram_ShouldRefuseWithThePlanMessage_WhenTheAgentIsBasic()
+    {
+        var agent = ArrangeAgent("123:TOKEN");
+        agent.PlanKey = "basic";
+
+        var result = await _sut.ObterTelegramAsync(_caller, AgentId);
+
+        Assert.True(result.IsError);
+        Assert.Equal("O plano Basic não inclui o MCP. Disponível a partir do plano Business.", McpTestContext.Text(result));
+    }
+
+    [Fact]
+    public async Task ObterWhatsapp_ShouldRefuseWithoutCallingWppConnect_WhenTheAgentIsBasic()
+    {
+        var agent = ArrangeAgent(null);
+        agent.PlanKey = "basic";
+        agent.WhatsappToken = "WPP-TOKEN";
+
+        var result = await _sut.ObterWhatsappAsync(_caller, AgentId);
+
+        Assert.True(result.IsError);
+        Assert.Contains("não inclui o MCP", McpTestContext.Text(result));
+        _wppMock.Verify(w => w.GetSessionStateAsync(It.IsAny<string>()), Times.Never);
     }
 }

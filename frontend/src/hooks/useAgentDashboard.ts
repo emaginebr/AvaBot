@@ -43,7 +43,7 @@ const loadAgentDashboard = async (agent: AgentInfo): Promise<AgentDashboardData>
       settle(() => AgentService.getWhatsappStatus(slug)),
       settle(() => WhatsappAccessService.getConfig(slug)),
       settle(() => WhatsappAccessService.listRequests(slug, WHATSAPP_REQUEST_STATUS.PENDING)),
-      agent.telegramBotName || agent.telegramBotToken
+      agent.telegramBotName || agent.hasTelegramBotToken
         ? settle(() => AgentService.getTelegramWebhookInfo(agent.agentId))
         : Promise.resolve(null),
       settle(() => PowerBIService.getConfig(slug)),
@@ -69,7 +69,7 @@ export const useAgentDashboard = (agent: AgentInfo | null) => {
   const [state, setState] = useState<{ key: string; data: AgentDashboardData } | null>(null)
   // Só os campos que mudam as consultas entram na chave (id, Telegram, Power BI) + recarga manual.
   const key = agent
-    ? `${agent.agentId}|${agent.slug}|${!!(agent.telegramBotName || agent.telegramBotToken)}|${agent.powerBIEnabled}|${reloadToken}`
+    ? `${agent.agentId}|${agent.slug}|${!!(agent.telegramBotName || agent.hasTelegramBotToken)}|${agent.powerBIEnabled}|${reloadToken}`
     : `none|${reloadToken}`
 
   useEffect(() => {

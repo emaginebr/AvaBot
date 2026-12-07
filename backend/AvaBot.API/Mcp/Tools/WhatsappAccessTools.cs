@@ -32,7 +32,7 @@ public sealed class WhatsappAccessTools
         ["rejeitada"] = (int)WhatsappAccessRequestStatus.Rejected
     };
 
-    private readonly AgentService _agentService;
+    private readonly McpAgentAccess _agentAccess;
     private readonly WhatsappAccessService _accessService;
     private readonly IValidator<WhatsappAccessConfigUpdateInfo> _configValidator;
     private readonly IValidator<WhatsappContactInsertInfo> _contactValidator;
@@ -40,14 +40,14 @@ public sealed class WhatsappAccessTools
     private readonly ILogger<WhatsappAccessTools> _logger;
 
     public WhatsappAccessTools(
-        AgentService agentService,
+        McpAgentAccess agentAccess,
         WhatsappAccessService accessService,
         IValidator<WhatsappAccessConfigUpdateInfo> configValidator,
         IValidator<WhatsappContactInsertInfo> contactValidator,
         IValidator<WhatsappAccessRequestApproveInfo> approveValidator,
         ILogger<WhatsappAccessTools> logger)
     {
-        _agentService = agentService;
+        _agentAccess = agentAccess;
         _accessService = accessService;
         _configValidator = configValidator;
         _contactValidator = contactValidator;
@@ -55,8 +55,9 @@ public sealed class WhatsappAccessTools
         _logger = logger;
     }
 
-    private async Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
-        await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+    // Feature 028: MCP e WhatsApp no plano do agente.
+    private Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
+        _agentAccess.ResolveAsync(agentId, caller, PlanFeature.Whatsapp);
 
     private static async Task ValidateAsync<T>(IValidator<T> validator, T info)
     {

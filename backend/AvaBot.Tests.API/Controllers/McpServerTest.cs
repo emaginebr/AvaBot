@@ -200,6 +200,8 @@ public class McpServerTest : TestBase
     {
         var result = await CallAsync("criar_agente", new Dictionary<string, object?>
         {
+            ["plano"] = "max",
+            ["ciclo"] = "mensal",
             ["name"] = name,
             ["systemPrompt"] = "Voce responde so sobre trocas e devolucoes.",
             ["description"] = "Criado pelo McpServerTest",

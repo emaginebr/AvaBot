@@ -6,7 +6,7 @@ export type AdminIconName =
   | 'file' | 'search' | 'flask' | 'globe' | 'menu' | 'chevron' | 'arrow' | 'up' | 'down'
   | 'check' | 'x' | 'alert' | 'key' | 'plug' | 'clock' | 'logout'
   | 'info' | 'back' | 'plus' | 'edit' | 'trash' | 'eye' | 'copy' | 'refresh' | 'upload' | 'external'
-  | 'power' | 'shield' | 'lock' | 'spark' | 'link' | 'database' | 'qr'
+  | 'power' | 'shield' | 'lock' | 'spark' | 'link' | 'database' | 'qr' | 'card' | 'image'
 
 const PATHS: Record<AdminIconName, ReactNode> = {
   home: (
@@ -137,6 +137,19 @@ const PATHS: Record<AdminIconName, ReactNode> = {
       <rect x="14" y="3" width="7" height="7" rx="1" />
       <rect x="3" y="14" width="7" height="7" rx="1" />
       <path d="M14 14h3v3h-3zM17 17h4v4M20 14v.01M14 20v.01" />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="9.5" r="1.75" />
+      <path d="m21 16-5-5-9 9" />
     </>
   ),
   database: (

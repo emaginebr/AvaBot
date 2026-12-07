@@ -60,6 +60,13 @@ public class SessionQueryService
         return new SessionPage(sessions, total, page, pageSize, counts);
     }
 
+    /// <summary>Agente da sessao (feature 028: o MCP confere o plano antes de ler as mensagens); nulo se nao existe.</summary>
+    public async Task<long?> GetSessionAgentIdAsync(long sessionId)
+    {
+        var session = await _sessionRepository.GetByIdAsync(sessionId);
+        return session?.AgentId;
+    }
+
     /// <summary>Pagina de mensagens (entidades) para o painel; sessao de agente alheio responde como inexistente.</summary>
     public async Task<MessagePage> GetMessagePageAsync(long sessionId, long userId, int page, int pageSize)
     {

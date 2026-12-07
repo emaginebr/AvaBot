@@ -1,4 +1,4 @@
-using Xunit;
+﻿using Xunit;
 using Moq;
 using AvaBot.Application.Services.AiConfig;
 using AvaBot.Domain.Models;
@@ -24,9 +24,11 @@ public class TokenQuotaServiceTest
 
     public TokenQuotaServiceTest()
     {
+        // Feature 028: a cota mensal vem do plano; o Pro tem 1.000.000 (= Quota), sem saldo avulso.
+        _repoMock.Setup(r => r.GetAgentQuotaStateAsync(AgentId)).ReturnsAsync(new AgentQuotaState("pro", 0));
         _sut = new TokenQuotaService(
             _repoMock.Object,
-            Options.Create(new AvaBotModelsSettings { MonthlyTokenQuota = Quota }),
+            AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(),
             NullLogger<TokenQuotaService>.Instance,
             () => Now);
     }
@@ -102,18 +104,6 @@ public class TokenQuotaServiceTest
         await _sut.EnsureAvailableAsync(AgentId);
 
         _repoMock.Verify(r => r.IncrementBlockedAsync(It.IsAny<long>(), It.IsAny<DateOnly>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task EnsureAvailableAsync_ShouldUseTheDefaultQuota_WhenTheSettingIsNotPositive()
-    {
-        var sut = new TokenQuotaService(_repoMock.Object,
-            Options.Create(new AvaBotModelsSettings { MonthlyTokenQuota = 0 }),
-            NullLogger<TokenQuotaService>.Instance, () => Now);
-
-        await sut.EnsureAvailableAsync(AgentId);
-
-        _repoMock.Verify(r => r.EnsurePeriodAsync(AgentId, December, AvaBotModelsSettings.DEFAULT_MONTHLY_TOKEN_QUOTA), Times.Once);
     }
 
     // ---------- DebitAsync ----------
@@ -200,5 +190,256 @@ public class TokenQuotaServiceTest
         var status = await _sut.GetStatusAsync(AgentId, appliesToAgent: true);
 
         Assert.Equal(0, status.RemainingTokens);
+    }
+
+    // ---------- Cota por plano (feature 028, T015) ----------
+
+    private void ArrangePlan(string? planKey, long extra = 0) =>
+        _repoMock.Setup(r => r.GetAgentQuotaStateAsync(AgentId))
+            .ReturnsAsync(planKey == null ? null : new AgentQuotaState(planKey, extra));
+
+    [Theory]
+    [InlineData("free", 0)]
+    [InlineData("basic", 0)]
+    [InlineData("pro", 1_000_000)]
+    [InlineData("business", 3_000_000)]
+    [InlineData("business_bi", 5_000_000)]
+    [InlineData("max", 10_000_000)]
+    [InlineData("desconhecido", 0)]
+    public async Task EnsureAvailableAsync_ShouldCreateTheMonthWithThePlanQuota(string planKey, long expectedQuota)
+    {
+        ArrangePlan(planKey, extra: 1);
+
+        await _sut.EnsureAvailableAsync(AgentId);
+
+        _repoMock.Verify(r => r.EnsurePeriodAsync(AgentId, December, expectedQuota), Times.Once);
+    }
+
+    [Fact]
+    public async Task EnsureAvailableAsync_ShouldUseTheFreeQuota_WhenTheAgentStateIsMissing()
+    {
+        ArrangePlan(null);
+
+        await Assert.ThrowsAsync<TokenQuotaExceededException>(() => _sut.EnsureAvailableAsync(AgentId));
+
+        _repoMock.Verify(r => r.EnsurePeriodAsync(AgentId, December, 0), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ShouldStartTheProMonthWithOneMillion()
+    {
+        ArrangePlan("pro");
+        _repoMock.Setup(r => r.GetAsync(AgentId, December)).ReturnsAsync((AgentTokenBalance?)null);
+
+        var status = await _sut.GetStatusAsync(AgentId, appliesToAgent: true);
+
+        Assert.Equal(1_000_000, status.MonthlyQuotaTokens);
+        Assert.Equal(1_000_000, status.RemainingTokens);
+        Assert.Equal("ok", status.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ShouldStartTheFreeMonthWithZero_AndBeExhaustedWithoutExtra()
+    {
+        ArrangePlan("free");
+        _repoMock.Setup(r => r.GetAsync(AgentId, December)).ReturnsAsync((AgentTokenBalance?)null);
+
+        var status = await _sut.GetStatusAsync(AgentId, appliesToAgent: true);
+
+        Assert.Equal(0, status.MonthlyQuotaTokens);
+        Assert.Equal(0, status.RemainingTokens);
+        Assert.Equal("exhausted", status.Status);
+    }
+
+    // ---------- Mensal e avulso (feature 028, T056) ----------
+
+    [Fact]
+    public async Task EnsureAvailableAsync_ShouldThrowQuotaExceeded_WhenThereIsNoMonthlyNorExtraBalance()
+    {
+        ArrangePlan("free", extra: 0);
+        ArrangeBalance(used: 0, quota: 0);
+
+        var ex = await Assert.ThrowsAsync<TokenQuotaExceededException>(() => _sut.EnsureAvailableAsync(AgentId));
+
+        // Todos os canais trocam essa excecao por "Sistema nao disponivel".
+        Assert.True(AiServiceUnavailable.Is(ex));
+        _repoMock.Verify(r => r.IncrementBlockedAsync(AgentId, December), Times.Once);
+    }
+
+    [Fact]
+    public async Task EnsureAvailableAsync_ShouldPass_WhenOnlyTheExtraBalanceIsLeft()
+    {
+        ArrangePlan("free", extra: 1_000_000);
+        ArrangeBalance(used: 0, quota: 0);
+
+        await _sut.EnsureAvailableAsync(AgentId);
+
+        _repoMock.Verify(r => r.IncrementBlockedAsync(It.IsAny<long>(), It.IsAny<DateOnly>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task EnsureAvailableAsync_ShouldPass_WhenTheMonthlyIsExhaustedButThereIsExtra()
+    {
+        ArrangePlan("pro", extra: 50);
+        ArrangeBalance(used: Quota + 10);
+
+        await _sut.EnsureAvailableAsync(AgentId);
+
+        _repoMock.Verify(r => r.IncrementBlockedAsync(It.IsAny<long>(), It.IsAny<DateOnly>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DebitAsync_ShouldNotTouchTheExtra_WhenTheMonthlyCoversTheConsumption()
+    {
+        _repoMock.Setup(r => r.AddUsedAsync(AgentId, December, 300)).ReturnsAsync(new TokenBalanceAfterDebit(500_300, Quota));
+
+        await _sut.DebitAsync(AgentId, 300);
+
+        _repoMock.Verify(r => r.DebitExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DebitAsync_ShouldNotTouchTheExtra_WhenTheConsumptionReachesExactlyTheQuota()
+    {
+        _repoMock.Setup(r => r.AddUsedAsync(AgentId, December, 300)).ReturnsAsync(new TokenBalanceAfterDebit(Quota, Quota));
+
+        await _sut.DebitAsync(AgentId, 300);
+
+        _repoMock.Verify(r => r.DebitExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DebitAsync_ShouldDebitOnlyTheExcessFromTheExtra_WhenTheMonthlyRunsOut()
+    {
+        ArrangePlan("pro", extra: 5_000);
+        // Antes: 999.900 usados; a consulta gastou 300; 200 passaram da cota.
+        _repoMock.Setup(r => r.AddUsedAsync(AgentId, December, 300)).ReturnsAsync(new TokenBalanceAfterDebit(Quota + 200, Quota));
+
+        await _sut.DebitAsync(AgentId, 300);
+
+        _repoMock.Verify(r => r.DebitExtraAsync(AgentId, 200), Times.Once);
+    }
+
+    [Fact]
+    public async Task DebitAsync_ShouldDebitEverythingFromTheExtra_WhenTheMonthlyWasAlreadyExhausted()
+    {
+        ArrangePlan("pro", extra: 5_000);
+        _repoMock.Setup(r => r.AddUsedAsync(AgentId, December, 300)).ReturnsAsync(new TokenBalanceAfterDebit(Quota + 10_000, Quota));
+
+        await _sut.DebitAsync(AgentId, 300);
+
+        _repoMock.Verify(r => r.DebitExtraAsync(AgentId, 300), Times.Once);
+    }
+
+    [Fact]
+    public async Task DebitAsync_ShouldDebitEverythingFromTheExtra_WhenThePlanHasNoMonthlyTokens()
+    {
+        ArrangePlan("free", extra: 1_000_000);
+        _repoMock.Setup(r => r.AddUsedAsync(AgentId, December, 300)).ReturnsAsync(new TokenBalanceAfterDebit(300, 0));
+
+        await _sut.DebitAsync(AgentId, 300);
+
+        _repoMock.Verify(r => r.EnsurePeriodAsync(AgentId, December, 0), Times.Once);
+        _repoMock.Verify(r => r.DebitExtraAsync(AgentId, 300), Times.Once);
+    }
+
+    [Fact]
+    public async Task DebitAsync_ShouldNotDebitTheExtra_WhenTheMonthRowIsMissing()
+    {
+        _repoMock.Setup(r => r.AddUsedAsync(AgentId, December, 300)).ReturnsAsync((TokenBalanceAfterDebit?)null);
+
+        await _sut.DebitAsync(AgentId, 300);
+
+        _repoMock.Verify(r => r.DebitExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DebitAsync_ShouldNotThrow_WhenDebitingTheExtraFails()
+    {
+        _repoMock.Setup(r => r.AddUsedAsync(AgentId, December, 300)).ReturnsAsync(new TokenBalanceAfterDebit(Quota + 300, Quota));
+        _repoMock.Setup(r => r.DebitExtraAsync(AgentId, 300)).ThrowsAsync(new Exception("db fora"));
+
+        Assert.Null(await Record.ExceptionAsync(() => _sut.DebitAsync(AgentId, 300)));
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ShouldReportMonthlyAndExtraSeparately()
+    {
+        ArrangePlan("pro", extra: 2_000_000);
+        ArrangeBalance(used: 400_000);
+
+        var status = await _sut.GetStatusAsync(AgentId, appliesToAgent: true);
+
+        Assert.Equal(Quota, status.MonthlyQuotaTokens);
+        Assert.Equal(400_000, status.MonthlyUsedTokens);
+        Assert.Equal(600_000, status.MonthlyRemainingTokens);
+        Assert.Equal(2_000_000, status.ExtraTokens);
+        Assert.Equal(2_600_000, status.RemainingTokens);
+        Assert.Equal("ok", status.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ShouldBeOk_WhenTheMonthlyIsExhaustedButThereIsExtra()
+    {
+        ArrangePlan("pro", extra: 1_000);
+        ArrangeBalance(used: Quota + 50);
+
+        var status = await _sut.GetStatusAsync(AgentId, appliesToAgent: true);
+
+        Assert.Equal(0, status.MonthlyRemainingTokens);
+        Assert.Equal(1_000, status.RemainingTokens);
+        Assert.Equal("ok", status.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ShouldNotBeLow_WhenTheMonthlyIsLowButThereIsExtra()
+    {
+        ArrangePlan("pro", extra: 10);
+        ArrangeBalance(used: 999_999);
+
+        var status = await _sut.GetStatusAsync(AgentId, appliesToAgent: true);
+
+        Assert.Equal("ok", status.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ShouldKeepTheExtra_WhenTheMonthTurns()
+    {
+        // Janeiro: linha nova do mes com a cota cheia; o avulso fica no agente e nao expira.
+        var january = new DateOnly(2027, 1, 1);
+        var sut = new TokenQuotaService(_repoMock.Object, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(),
+            NullLogger<TokenQuotaService>.Instance, () => new DateTime(2027, 1, 2, 12, 0, 0, DateTimeKind.Utc));
+        ArrangePlan("pro", extra: 700_000);
+        _repoMock.Setup(r => r.GetAsync(AgentId, january)).ReturnsAsync((AgentTokenBalance?)null);
+
+        var status = await sut.GetStatusAsync(AgentId, appliesToAgent: true);
+
+        _repoMock.Verify(r => r.EnsurePeriodAsync(AgentId, january, Quota), Times.Once);
+        Assert.Equal("2027-01-01", status.PeriodStart);
+        Assert.Equal(Quota, status.MonthlyRemainingTokens);
+        Assert.Equal(700_000, status.ExtraTokens);
+        Assert.Equal(Quota + 700_000, status.RemainingTokens);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ShouldNotSubtractANegativeExtra_FromTheMonthlyRemaining()
+    {
+        // research R8: uma resposta em andamento pode deixar o avulso negativo; o proximo pacote cobre.
+        ArrangePlan("pro", extra: -200);
+        ArrangeBalance(used: 400_000);
+
+        var status = await _sut.GetStatusAsync(AgentId, appliesToAgent: true);
+
+        Assert.Equal(600_000, status.MonthlyRemainingTokens);
+        Assert.Equal(600_000, status.RemainingTokens);
+    }
+
+    [Fact]
+    public async Task EnsureAvailableAsync_ShouldThrow_WhenTheMonthlyIsExhaustedAndTheExtraIsNegative()
+    {
+        ArrangePlan("pro", extra: -200);
+        ArrangeBalance(used: Quota);
+
+        await Assert.ThrowsAsync<TokenQuotaExceededException>(() => _sut.EnsureAvailableAsync(AgentId));
     }
 }

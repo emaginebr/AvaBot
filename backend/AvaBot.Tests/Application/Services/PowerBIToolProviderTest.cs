@@ -837,4 +837,43 @@ public class PowerBIToolProviderTest
         Assert.Null(PowerBIToolset.ValidateLiterals("EVALUATE ROW(\"kg\", CALCULATE(SUM('IMP_COMPLETA'[KG]), 'IMP_COMPLETA'[CO_ANO] = 2024))", schema));
         Assert.Null(PowerBIToolset.ValidateLiterals("EVALUATE ROW(1,1)", null));
     }
+
+    // ---------- Plano sem Power BI (feature 028, T040) ----------
+
+    [Theory]
+    [InlineData("free")]
+    [InlineData("basic")]
+    [InlineData("pro")]
+    [InlineData("business")]
+    [InlineData("desconhecido")]
+    public async Task GetToolsetAsync_ShouldReturnNull_WhenThePlanHasNoPowerBI(string planKey)
+    {
+        // Arrange: Power BI ligado e configurado, mas fora do plano.
+        ArrangeDatasets(Dataset());
+        var agent = new Agent { AgentId = AgentId, PowerBIEnabled = true, PlanKey = planKey };
+
+        // Act
+        var toolset = await _sut.GetToolsetAsync(agent, null, "pergunta");
+
+        // Assert: nenhuma ferramenta; a configuracao fica guardada.
+        Assert.Null(toolset);
+        Assert.True(agent.PowerBIEnabled);
+        _configRepoMock.Verify(r => r.GetByAgentIdAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("business_bi")]
+    [InlineData("max")]
+    public async Task GetToolsetAsync_ShouldOfferTheTools_WhenThePlanIncludesPowerBI(string planKey)
+    {
+        // Arrange
+        ArrangeDatasets(Dataset());
+
+        // Act
+        var toolset = await _sut.GetToolsetAsync(new Agent { AgentId = AgentId, PowerBIEnabled = true, PlanKey = planKey }, null, "pergunta");
+
+        // Assert
+        Assert.NotNull(toolset);
+        Assert.Equal(2, toolset.Definitions.Count);
+    }
 }

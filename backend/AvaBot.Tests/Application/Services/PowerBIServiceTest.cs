@@ -41,7 +41,8 @@ public class PowerBIServiceTest
             _clientMock.Object,
             _protectorMock.Object,
             schemaBuilder,
-            NullLogger<PowerBIService>.Instance);
+            NullLogger<PowerBIService>.Instance,
+            AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy());
 
         _agentRepoMock.Setup(r => r.GetBySlugAsync(Slug, OwnerId))
             .ReturnsAsync(new Agent { AgentId = AgentId, Slug = Slug, Name = "Agente" });

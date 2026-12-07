@@ -1,6 +1,8 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAgentStore } from '../../stores/useAgentStore'
+import type { PlanFeature } from '../../types/plan'
+import { agentHasFeature } from './plans/planFormat'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useWhatsappPendingStore } from '../../stores/useWhatsappPendingStore'
 import BrandLogo from '../common/BrandLogo'
@@ -24,10 +26,13 @@ const AdminSidebar = ({ id, open, onNavigate }: AdminSidebarProps) => {
   const refreshPending = useWhatsappPendingStore((state) => state.refresh)
 
   // Contador do badge: consulta leve ao trocar de agente e a cada navegação (com intervalo mínimo).
-  const slug = selectedAgent?.slug ?? null
+  // Sem o WhatsApp no plano (feature 028) a API recusa a consulta; o contador fica zerado.
+  const slug = selectedAgent && agentHasFeature(selectedAgent, 'whatsapp') ? selectedAgent.slug : null
   useEffect(() => {
     refreshPending(slug)
   }, [slug, location.pathname, refreshPending])
+
+  const hasFeature = useCallback((feature: PlanFeature) => agentHasFeature(selectedAgent, feature), [selectedAgent])
 
   return (
     <aside
@@ -54,6 +59,7 @@ const AdminSidebar = ({ id, open, onNavigate }: AdminSidebarProps) => {
         hasAgent={!!selectedAgent}
         whatsappPending={pending}
         onNavigate={onNavigate}
+        hasFeature={hasFeature}
       />
 
       {user && (

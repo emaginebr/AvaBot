@@ -1,4 +1,5 @@
 import type { AgentTestPowerBIQueryInfo } from './powerbi'
+import type { BillingCycle, PlanFeatures } from './plan'
 
 export interface AgentInfo {
   agentId: number;
@@ -14,12 +15,23 @@ export interface AgentInfo {
   aiProvider: 'openai' | 'qwen' | 'claude' | null;
   aiModel: string | null;
   telegramBotName: string | null;
-  telegramBotToken: string | null;
-  telegramWebhookSecret: string | null;
+  /** Credenciais nunca vêm da API: só se estão configuradas. */
+  hasTelegramBotToken: boolean;
+  hasTelegramWebhookSecret: boolean;
+  hasWhatsappToken: boolean;
   powerBIEnabled: boolean;
   /** Quem pediu é o dono (só ele suspende/reativa e remove membros). */
   isOwner: boolean;
   ownerName: string | null;
+  /** Feature 028: plano do agente. */
+  planKey: string;
+  planName: string;
+  billingCycle: BillingCycle;
+  /** Nome que o visitante vê: "Ava" quando o plano não permite personalizar. */
+  displayName: string;
+  /** Relativo à API (ex.: /agents/{slug}/image?v=...); nulo = imagem padrão. */
+  imageUrl: string | null;
+  features: PlanFeatures;
   createdAt: string;
   updatedAt: string;
 }
@@ -31,7 +43,13 @@ export interface AgentInsertInfo {
   collectEmail: boolean;
   collectPhone: boolean;
   telegramBotName: string | null;
+  /** Na edição, vazio mantém o token salvo. */
   telegramBotToken: string | null;
+  /** Apaga o token salvo (só na edição). */
+  removeTelegramBotToken?: boolean;
+  /** Feature 028: obrigatórios na criação; na edição vão os valores atuais (a troca fica na página Plano). */
+  planKey: string | null;
+  billingCycle: BillingCycle | null;
 }
 
 export interface TelegramWebhookInfo {
@@ -56,6 +74,9 @@ export interface WhatsappStatusInfo {
 
 export interface AgentChatConfigInfo {
   name: string;
+  /** Feature 028: nome e imagem efetivos (o chat usa estes, não `name`). */
+  displayName?: string;
+  imageUrl?: string | null;
   description: string | null;
   collectName: boolean;
   collectEmail: boolean;

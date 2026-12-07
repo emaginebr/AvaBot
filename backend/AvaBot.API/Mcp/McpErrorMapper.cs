@@ -1,6 +1,7 @@
 using FluentValidation;
 using ModelContextProtocol;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Infra.Interfaces.AppServices;
 
 namespace AvaBot.API.Mcp;
@@ -15,6 +16,7 @@ public static class McpErrorMapper
         $"Erro interno ao executar {toolName}. Tente de novo; se persistir, avise o usuario.";
 
     public static bool IsKnown(Exception ex) => ex is KeyNotFoundException
+        or PlanFeatureUnavailableException
         or InvalidOperationException
         or ArgumentException
         or PowerBIApiException
@@ -26,6 +28,8 @@ public static class McpErrorMapper
     {
         // Feature 027: sem saldo ou sem modelos da AvaBot, a mesma frase de todos os canais.
         _ when AiServiceUnavailable.Is(ex) => AiServiceUnavailable.Message,
+        // Feature 028: a mesma mensagem do painel e da API (FR-013).
+        PlanFeatureUnavailableException => ex.Message,
         ValidationException validation => string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)),
         KeyNotFoundException or InvalidOperationException or ArgumentException or PowerBIApiException
             or AgentTestFailedException or McpException => ex.Message,

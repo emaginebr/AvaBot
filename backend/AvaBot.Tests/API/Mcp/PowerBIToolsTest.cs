@@ -40,13 +40,13 @@ public class PowerBIToolsTest
         protectorMock.Setup(p => p.Unprotect(It.IsAny<string>())).Returns("plain-secret");
 
         var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>(),
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
         var powerBIService = new PowerBIService(_agentRepoMock.Object, _configRepoMock.Object, _datasetRepoMock.Object,
             new Mock<IPowerBIQueryLogRepository<PowerBIQueryLog>>().Object, _clientMock.Object, protectorMock.Object,
-            new PowerBISchemaBuilder(_clientMock.Object), NullLogger<PowerBIService>.Instance);
+            new PowerBISchemaBuilder(_clientMock.Object), NullLogger<PowerBIService>.Instance, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy());
         IValidator<PowerBIDatasetInsertInfo> validator = new PowerBIDatasetInsertInfoValidator();
 
-        _sut = new PowerBITools(agentService, powerBIService, validator, NullLogger<PowerBITools>.Instance);
+        _sut = new PowerBITools(new AvaBot.API.Mcp.McpAgentAccess(agentService, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy()), powerBIService, validator, NullLogger<PowerBITools>.Instance);
 
         _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId, OwnerId)).ReturnsAsync(_agent);
         _agentRepoMock.Setup(r => r.GetBySlugAsync(Slug, OwnerId)).ReturnsAsync(_agent);

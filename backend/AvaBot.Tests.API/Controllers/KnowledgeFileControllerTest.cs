@@ -10,7 +10,7 @@ public class KnowledgeFileControllerTest : TestBase
     private async Task<long> CreateTestAgentAsync()
     {
         var response = await Api("agents")
-            .PostJsonAsync(new { name = $"KF Agent {Guid.NewGuid():N}"[..20] });
+            .PostJsonAsync(new { name = $"KF Agent {Guid.NewGuid():N}"[..20], planKey = "max", billingCycle = "monthly" });
         var body = await response.GetJsonAsync<ApiResult<AgentResponse>>();
         return body.Dados!.AgentId;
     }

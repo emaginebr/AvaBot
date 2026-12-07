@@ -33,11 +33,18 @@ export interface TokenQuotaInfo {
   appliesToAgent: boolean
   periodStart: string
   renewsAt: string
+  /** Iguais aos mensais (compatibilidade com a 027). */
   quotaTokens: number
   usedTokens: number
+  /** Mensal restante + avulso (feature 028). */
   remainingTokens: number
   blockedMessages: number
   status: TokenQuotaStatus
+  /** Feature 028: cota do plano e tokens avulsos, separados. Opcionais até o backend novo subir. */
+  monthlyQuotaTokens?: number
+  monthlyUsedTokens?: number
+  monthlyRemainingTokens?: number
+  extraTokens?: number
 }
 
 export interface AgentAiConfigInfo {

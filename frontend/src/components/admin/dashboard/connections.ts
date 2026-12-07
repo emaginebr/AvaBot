@@ -31,7 +31,7 @@ const whatsappItem = (data: AgentDashboardData): ConnectionItem => {
 const telegramItem = (agent: AgentInfo, data: AgentDashboardData): ConnectionItem => {
   const base = { key: 'telegram', label: 'Bot Telegram', icon: 'send' as const }
   const bot = agent.telegramBotName ? `@${agent.telegramBotName.replace(/^@/, '')}` : 'Bot configurado'
-  if (!agent.telegramBotName && !agent.telegramBotToken) {
+  if (!agent.telegramBotName && !agent.hasTelegramBotToken) {
     return { ...base, tone: 'idle', status: 'Não configurado', description: 'Nenhum bot vinculado ao agente' }
   }
   if (!data.telegram) {

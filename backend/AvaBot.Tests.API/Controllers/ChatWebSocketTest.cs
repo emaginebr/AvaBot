@@ -21,6 +21,8 @@ public class ChatWebSocketTest : TestBase
             .PostJsonAsync(new
             {
                 name = $"WS Agent {Guid.NewGuid():N}"[..20],
+                planKey = "max",
+                billingCycle = "monthly",
                 collectName,
                 collectEmail,
                 collectPhone = false

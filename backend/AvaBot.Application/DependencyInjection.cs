@@ -16,6 +16,7 @@ using AvaBot.Application.Services;
 using AvaBot.Application.Services.Email;
 using AvaBot.Application.Services.AiUsage;
 using AvaBot.Application.Services.AiConfig;
+using AvaBot.Application.Services.Plans;
 
 namespace AvaBot.Application;
 
@@ -47,6 +48,19 @@ public static class DependencyInjection
         services.AddScoped<IPasswordResetRepository<PasswordReset>, PasswordResetRepository>();
         services.AddScoped<IAiUsageRepository<AiUsageRecord>, AiUsageRepository>();
         services.AddScoped<IAgentTokenBalanceRepository<AgentTokenBalance>, AgentTokenBalanceRepository>();
+        services.AddScoped<IAgentPlanChangeRepository<AgentPlanChange>, AgentPlanChangeRepository>();
+        services.AddScoped<IAgentTokenPackRepository<AgentTokenPack>, AgentTokenPackRepository>();
+        services.AddScoped<IAgentImageRepository<AgentImage>, AgentImageRepository>();
+
+        // Planos dos agentes (feature 028): catalogo validado na subida; regras num servico so.
+        services.AddOptions<PlansSettings>()
+            .Bind(configuration.GetSection(PlansSettings.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PlansSettings>, PlansSettingsValidator>();
+        services.AddSingleton<IAgentPlanPolicy, AgentPlanPolicy>();
+        services.AddScoped<AgentPlanService>();
+        services.AddScoped<TokenPackService>();
+        services.AddScoped<AgentImageService>();
 
         // Domain Services
         services.AddScoped<UserService>();

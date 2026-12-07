@@ -33,9 +33,9 @@ public class WhatsappAccessToolsTest
 
         _ctx.Agents.Setup(r => r.GetByIdAsync(AgentId, OwnerId)).ReturnsAsync(_agent);
         var agentService = new AgentService(_ctx.Agents.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>(),
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
 
-        _sut = new WhatsappAccessTools(agentService, _ctx.Service, new WhatsappAccessConfigUpdateInfoValidator(),
+        _sut = new WhatsappAccessTools(new AvaBot.API.Mcp.McpAgentAccess(agentService, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy()), _ctx.Service, new WhatsappAccessConfigUpdateInfoValidator(),
             new WhatsappContactInsertInfoValidator(), new WhatsappAccessRequestApproveInfoValidator(), NullLogger<WhatsappAccessTools>.Instance);
     }
 

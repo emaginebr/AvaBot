@@ -7,6 +7,8 @@ import PowerBIDatasetForm from '../../components/admin/powerbi/PowerBIDatasetFor
 import PowerBIDatasetList from '../../components/admin/powerbi/PowerBIDatasetList'
 import PowerBIEnableToggle from '../../components/admin/powerbi/PowerBIEnableToggle'
 import PowerBIQueryLogTable from '../../components/admin/powerbi/PowerBIQueryLogTable'
+import PlanLock from '../../components/admin/plans/PlanLock'
+import { agentHasFeature } from '../../components/admin/plans/planFormat'
 import Button from '../../components/admin/ui/Button'
 import { Card } from '../../components/admin/ui/Card'
 import PageHeader from '../../components/admin/ui/PageHeader'
@@ -181,6 +183,19 @@ const PowerBIPage = () => {
       <div className="flex flex-col gap-5">
         <PageHeader title="Power BI" description="Credenciais, datasets e histórico de consultas do agente." />
         <NoAgentState purpose="configurar o Power BI" />
+      </div>
+    )
+  }
+
+  if (!agentHasFeature(selectedAgent, 'powerBI')) {
+    return (
+      <div className="flex flex-col gap-5">
+        <PageHeader
+          agentName={selectedAgent.name}
+          title="Power BI"
+          description="Credenciais, datasets e histórico de consultas do agente."
+        />
+        <PlanLock agent={selectedAgent} feature="powerBI" />
       </div>
     )
   }

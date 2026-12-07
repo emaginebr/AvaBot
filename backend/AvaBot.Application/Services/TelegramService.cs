@@ -1,5 +1,6 @@
 using AvaBot.Infra.Interfaces.AppServices;
 using System.Security.Cryptography;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.Repository;
@@ -23,6 +24,7 @@ public class TelegramService
     private readonly AgentService _agentService;
     private readonly IConfiguration _configuration;
     private readonly ILogger<TelegramService> _logger;
+    private readonly IAgentPlanPolicy _planPolicy;
 
     public TelegramService(
         ITelegramChatRepository<TelegramChat> telegramChatRepo,
@@ -31,8 +33,10 @@ public class TelegramService
         ChatService chatService,
         AgentService agentService,
         IConfiguration configuration,
-        ILogger<TelegramService> logger)
+        ILogger<TelegramService> logger,
+        IAgentPlanPolicy planPolicy)
     {
+        _planPolicy = planPolicy;
         _telegramChatRepo = telegramChatRepo;
         _sessionRepo = sessionRepo;
         _agentRepo = agentRepo;
@@ -44,6 +48,13 @@ public class TelegramService
 
     public async Task ProcessUpdateAsync(Agent agent, Update update)
     {
+        // Feature 028: fora do plano o bot nao responde; a configuracao fica guardada (FR-010, FR-014).
+        if (!_planPolicy.Has(agent, DTO.PlanFeature.Telegram))
+        {
+            _logger.LogInformation("Mensagem do Telegram ignorada: o plano do agente {AgentId} nao inclui o Telegram.", agent.AgentId);
+            return;
+        }
+
         var botClient = CreateBotClient(agent.TelegramBotToken!);
 
         if (update.Message is not { } message)
@@ -177,6 +188,7 @@ public class TelegramService
     {
         var agent = await _agentRepo.GetByIdAsync(agentId, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
+        _planPolicy.Ensure(agent, DTO.PlanFeature.Telegram);
 
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
             throw new InvalidOperationException("Agente nao possui TelegramBotToken configurado");
@@ -204,6 +216,7 @@ public class TelegramService
     {
         var agent = await _agentRepo.GetByIdAsync(agentId, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
+        _planPolicy.Ensure(agent, DTO.PlanFeature.Telegram);
 
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
             throw new InvalidOperationException("Agente nao possui TelegramBotToken configurado");
@@ -224,6 +237,7 @@ public class TelegramService
     {
         var agent = await _agentRepo.GetByIdAsync(agentId, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
+        _planPolicy.Ensure(agent, DTO.PlanFeature.Telegram);
 
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
             throw new InvalidOperationException("Agente nao possui TelegramBotToken configurado");

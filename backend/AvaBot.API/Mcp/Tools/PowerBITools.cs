@@ -15,14 +15,14 @@ namespace AvaBot.API.Mcp.Tools;
 [McpServerToolType]
 public sealed class PowerBITools
 {
-    private readonly AgentService _agentService;
+    private readonly McpAgentAccess _access;
     private readonly PowerBIService _powerBIService;
     private readonly IValidator<PowerBIDatasetInsertInfo> _datasetValidator;
     private readonly ILogger<PowerBITools> _logger;
 
-    public PowerBITools(AgentService agentService, PowerBIService powerBIService, IValidator<PowerBIDatasetInsertInfo> datasetValidator, ILogger<PowerBITools> logger)
+    public PowerBITools(McpAgentAccess access, PowerBIService powerBIService, IValidator<PowerBIDatasetInsertInfo> datasetValidator, ILogger<PowerBITools> logger)
     {
-        _agentService = agentService;
+        _access = access;
         _powerBIService = powerBIService;
         _datasetValidator = datasetValidator;
         _logger = logger;
@@ -31,8 +31,9 @@ public sealed class PowerBITools
     public static string MissingCredentialMessage(string agentName) =>
         $"O Power BI deste agente ainda nao tem credencial. Peca ao usuario para informar Directory ID, App ID e segredo no painel, em Agentes > {agentName} > Power BI, e tente de novo.";
 
-    private async Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
-        await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+    // Feature 028: MCP e Power BI no plano do agente.
+    private Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
+        _access.ResolveAsync(agentId, caller, PlanFeature.PowerBI);
 
     private static bool HasCredential(PowerBIConfigInfo config) => config.IsConfigured && config.HasClientSecret;
 

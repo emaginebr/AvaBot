@@ -16,7 +16,7 @@ public class AiConfigControllerTest : TestBase
 
     private async Task<AgentResponse> CreateAgentAsync()
     {
-        var response = await Api("agents").PostJsonAsync(new { name = $"IA {Guid.NewGuid():N}"[..20] });
+        var response = await Api("agents").PostJsonAsync(new { name = $"IA {Guid.NewGuid():N}"[..20], planKey = "max", billingCycle = "monthly" });
         return (await response.GetJsonAsync<ApiResult<AgentResponse>>()).Dados!;
     }
 

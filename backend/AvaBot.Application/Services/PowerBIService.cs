@@ -1,3 +1,4 @@
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
@@ -30,6 +31,7 @@ public class PowerBIService
     private readonly ISecretProtector _secretProtector;
     private readonly PowerBISchemaBuilder _schemaBuilder;
     private readonly ILogger<PowerBIService> _logger;
+    private readonly IAgentPlanPolicy _planPolicy;
 
     public PowerBIService(
         IAgentRepository<Agent> agentRepository,
@@ -39,8 +41,10 @@ public class PowerBIService
         IPowerBIClient powerBIClient,
         ISecretProtector secretProtector,
         PowerBISchemaBuilder schemaBuilder,
-        ILogger<PowerBIService> logger)
+        ILogger<PowerBIService> logger,
+        IAgentPlanPolicy planPolicy)
     {
+        _planPolicy = planPolicy;
         _agentRepository = agentRepository;
         _configRepository = configRepository;
         _datasetRepository = datasetRepository;
@@ -52,11 +56,15 @@ public class PowerBIService
     }
 
     // Filtrado pelo dono: agente de outro usuario responde como inexistente (FR-011).
-    private async Task<Agent> GetAgentBySlugOrThrowAsync(string slug, long userId)
+    // Feature 028: a configuracao do Power BI exige o recurso no plano; o historico de consultas nao.
+    private async Task<Agent> GetAgentBySlugOrThrowAsync(string slug, long userId, bool requirePlan = true)
     {
         var agent = await _agentRepository.GetBySlugAsync(slug, userId);
         if (agent == null)
             throw new KeyNotFoundException("Agente nao encontrado");
+
+        if (requirePlan)
+            _planPolicy.Ensure(agent, PlanFeature.PowerBI);
 
         return agent;
     }
@@ -495,7 +503,7 @@ public class PowerBIService
     // status filtra por situacao (success, error, timeout); nulo traz tudo (feature 017, FR-012).
     public async Task<PowerBIQueryLogPageInfo> GetQueryLogsAsync(string slug, long userId, int page, int pageSize, PowerBIQueryStatus? status = null)
     {
-        var agent = await GetAgentBySlugOrThrowAsync(slug, userId);
+        var agent = await GetAgentBySlugOrThrowAsync(slug, userId, requirePlan: false);
 
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 20;

@@ -31,13 +31,29 @@ public class AgentToolsTest
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
         var agentService = new AgentService(_repoMock.Object, new Mock<ISecretProtector>().Object, mapper, Mock.Of<IEmailNotificationService>(),
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
-        IValidator<AgentInsertInfo> validator = new AgentInsertInfoValidator();
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
+        IValidator<AgentInsertInfo> validator = new AgentInsertInfoValidator(Microsoft.Extensions.Options.Options.Create(AvaBot.DTO.Settings.PlansSettings.CreateDefault()));
 
         var aiConfig = AvaBot.Tests.API.Controllers.ControllerTestHelpers.AiConfigService(
             _repoMock.Object, new AvaBot.DTO.Settings.AvaBotModelsSettings { Provider = AiProvider.Qwen, Model = "qwen-plus" });
 
-        _sut = new AgentTools(agentService, aiConfig, validator, mapper, NullLogger<AgentTools>.Instance);
+        _sut = new AgentTools(agentService, aiConfig, validator, mapper, new AvaBot.API.Mcp.McpAgentAccess(agentService, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), NullLogger<AgentTools>.Instance);
+    }
+
+    private void ArrangeCreate(Action<Agent>? capture = null)
+    {
+        _repoMock.Setup(r => r.SlugExistsAsync(It.IsAny<string>(), It.IsAny<long?>())).ReturnsAsync(false);
+        _repoMock.Setup(r => r.CreateAsync(It.IsAny<Agent>()))
+            .Callback<Agent>(a => capture?.Invoke(a))
+            .ReturnsAsync((Agent a) => { a.AgentId = 20; return a; });
+    }
+
+    private static string? Aviso(ModelContextProtocol.Protocol.CallToolResult result)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(McpTestContext.Text(result));
+        return doc.RootElement.TryGetProperty("aviso", out var aviso) && aviso.ValueKind == System.Text.Json.JsonValueKind.String
+            ? aviso.GetString()
+            : null;
     }
 
     private static Agent AgentWithSecrets(long id = 12) => new()
@@ -63,7 +79,7 @@ public class AgentToolsTest
             .Callback<Agent>(a => created = a)
             .ReturnsAsync((Agent a) => { a.AgentId = 20; return a; });
 
-        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Name = "Suporte Loja", SystemPrompt = "Responda so sobre trocas", CollectEmail = true });
+        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = PlanKeys.Max, Name = "Suporte Loja", SystemPrompt = "Responda so sobre trocas", CollectEmail = true });
 
         Assert.NotEqual(true, result.IsError);
         Assert.NotNull(created);
@@ -85,7 +101,7 @@ public class AgentToolsTest
     [Fact]
     public async Task CriarAgente_ShouldReturnTheValidatorMessages_WhenTheNameIsEmpty()
     {
-        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Name = "", SystemPrompt = "" });
+        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = PlanKeys.Max, Name = "", SystemPrompt = "" });
 
         Assert.True(result.IsError);
         Assert.Equal("Nome e obrigatorio", McpTestContext.Text(result));
@@ -201,5 +217,137 @@ public class AgentToolsTest
 
         Assert.Equal(5, toolNames.Count);
         Assert.DoesNotContain(toolNames, n => n!.Contains("excluir") || n.Contains("remover") || n.Contains("deletar") || n.Contains("delete"));
+    }
+
+    // ---------- criar_agente com plano (feature 028) ----------
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("platinum")]
+    public async Task CriarAgente_ShouldReturnChooseAPlan_WithoutCreating_WhenThePlanIsMissingOrUnknown(string? plano)
+    {
+        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = plano, Name = "Loja" });
+
+        Assert.True(result.IsError);
+        Assert.Contains("Escolha um plano.", McpTestContext.Text(result));
+        _repoMock.Verify(r => r.CreateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CriarAgente_ShouldReturnInvalidCycle_WithoutCreating_WhenTheCycleIsUnknown()
+    {
+        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = PlanKeys.Max, Name = "Loja", Ciclo = "semanal" });
+
+        Assert.True(result.IsError);
+        Assert.Equal(AgentTools.InvalidCycleMessage, McpTestContext.Text(result));
+        _repoMock.Verify(r => r.CreateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CriarAgente_ShouldCreateWithoutWarning_WhenThePlanIncludesMcp()
+    {
+        Agent? created = null;
+        ArrangeCreate(a => created = a);
+
+        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = " Business ", Name = "Loja", Ciclo = "anual" });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal(PlanKeys.Business, created!.PlanKey);
+        Assert.Equal(BillingCycle.Annual, created.BillingCycle);
+        var text = McpTestContext.Text(result);
+        Assert.Contains("\"mcp\":true", text);
+        Assert.Contains("\"key\":\"business\"", text);
+        Assert.Null(Aviso(result));
+    }
+
+    [Theory]
+    [InlineData(PlanKeys.Free, "Gratuito")]
+    [InlineData(PlanKeys.Basic, "Basic")]
+    [InlineData(PlanKeys.Pro, "Pro")]
+    public async Task CriarAgente_ShouldCreateAndWarn_WhenThePlanDoesNotIncludeMcp(string plano, string planName)
+    {
+        Agent? created = null;
+        ArrangeCreate(a => created = a);
+
+        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = plano, Name = "Loja" });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.NotNull(created);
+        Assert.Equal(plano, created!.PlanKey);
+        Assert.Contains("\"mcp\":false", McpTestContext.Text(result));
+        Assert.Equal(AgentTools.NoMcpWarning(planName), Aviso(result));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("mensal")]
+    [InlineData("monthly")]
+    public async Task CriarAgente_ShouldUseTheMonthlyCycle_WhenTheCycleIsOmittedOrMonthly(string? ciclo)
+    {
+        Agent? created = null;
+        ArrangeCreate(a => created = a);
+
+        await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = PlanKeys.Max, Name = "Loja", Ciclo = ciclo });
+
+        Assert.Equal(BillingCycle.Monthly, created!.BillingCycle);
+    }
+
+    [Fact]
+    public async Task CriarAgente_ShouldNameTheAgentAva_WhenThePlanIsFree()
+    {
+        Agent? created = null;
+        ArrangeCreate(a => created = a);
+
+        var result = await _sut.CriarAgenteAsync(_caller, new AgentMcpCreateInfo { Plano = PlanKeys.Free, Name = "Nome Ignorado" });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal("Ava", created!.Name);
+        Assert.Equal("ava", created.Slug);
+    }
+
+    [Fact]
+    public async Task ListarAgentes_ShouldShowThePlanAndTheMcpFlag()
+    {
+        _repoMock.Setup(r => r.GetAllByMemberAsync(OwnerId)).ReturnsAsync(
+        [
+            new Agent { AgentId = 1, Name = "A", Slug = "a", Status = 1, PlanKey = PlanKeys.Max },
+            new Agent { AgentId = 2, Name = "B", Slug = "b", Status = 1, PlanKey = PlanKeys.Basic }
+        ]);
+
+        var result = await _sut.ListarAgentesAsync(_caller);
+
+        var text = McpTestContext.Text(result);
+        Assert.Contains("\"key\":\"max\"", text);
+        Assert.Contains("\"key\":\"basic\"", text);
+        Assert.Contains("\"mcp\":true", text);
+        Assert.Contains("\"mcp\":false", text);
+    }
+
+    [Fact]
+    public async Task ObterAgente_ShouldReturnThePlanMessage_WhenThePlanDoesNotIncludeMcp()
+    {
+        var agent = AgentWithSecrets();
+        agent.PlanKey = PlanKeys.Basic;
+        _repoMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
+
+        var result = await _sut.ObterAgenteAsync(_caller, 12);
+
+        Assert.True(result.IsError);
+        Assert.Equal("O plano Basic não inclui o MCP. Disponível a partir do plano Business.", McpTestContext.Text(result));
+    }
+
+    [Fact]
+    public async Task AtualizarAgente_ShouldRefuseWithoutSaving_WhenThePlanDoesNotIncludeMcp()
+    {
+        var agent = AgentWithSecrets();
+        agent.PlanKey = PlanKeys.Pro;
+        _repoMock.Setup(r => r.GetByIdAsync(12, OwnerId)).ReturnsAsync(agent);
+
+        var result = await _sut.AtualizarAgenteAsync(_caller, 12, new AgentProfileUpdateInfo { Description = "x" });
+
+        Assert.True(result.IsError);
+        Assert.Contains("não inclui o MCP", McpTestContext.Text(result));
+        _repoMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
     }
 }

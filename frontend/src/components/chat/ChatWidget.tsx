@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AgentImageService } from '../../Services/AgentImageService'
 import { AgentService } from '../../Services/AgentService'
 import type { AgentChatConfigInfo } from '../../types/agent'
 import useChatWidget from '../../hooks/useChatWidget'
@@ -10,6 +11,10 @@ interface BubbleProps {
   onClick: () => void
   isOpen: boolean
   color?: string
+  /** Nome efetivo do agente (feature 028). */
+  agentName?: string
+  /** Imagem efetiva do agente, já resolvida (feature 028). */
+  imageSrc?: string
 }
 
 interface ChatWidgetProps {
@@ -41,6 +46,13 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
     }).catch(() => setStatus('error'))
   }, [slug])
 
+  // Nome e imagem efetivos (feature 028): a imagem do agente vale mais que a do código de
+  // incorporação; sem nenhuma, a padrão da Ava.
+  const displayName = config?.displayName ?? config?.name
+  const avatar = config?.imageUrl
+    ? AgentImageService.resolveUrl(config.imageUrl)
+    : agentAvatar ?? AgentImageService.resolveUrl(null)
+
   const handleOpen = () => {
     setIsOpen(true)
     // Delay para o avatar sair antes do painel aparecer
@@ -54,8 +66,8 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
   return (
     <>
       {renderBubble
-        ? renderBubble({ message: greeting, onClick: handleOpen, isOpen, color })
-        : <ChatBubble message={greeting} onClick={handleOpen} isOpen={isOpen} color={color} agentAvatar={agentAvatar} />
+        ? renderBubble({ message: greeting, onClick: handleOpen, isOpen, color, agentName: displayName, imageSrc: avatar })
+        : <ChatBubble message={greeting} onClick={handleOpen} isOpen={isOpen} color={color} agentAvatar={avatar} />
       }
 
       {isOpen && (
@@ -73,8 +85,8 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
             style={{ backgroundColor: color }}
           >
             <div className="flex items-center gap-2.5">
-              {agentAvatar ? (
-                <img src={agentAvatar} alt="" className="h-8 w-8 rounded-full bg-gray-100 object-cover ring-2 ring-white/30" />
+              {avatar ? (
+                <img src={avatar} alt="" className="h-8 w-8 rounded-full bg-gray-100 object-cover ring-2 ring-white/30" />
               ) : (
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-white">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
@@ -84,7 +96,7 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
                 </div>
               )}
               <div>
-                <p className="text-sm font-semibold text-white">{config?.name ?? 'Assistente'}</p>
+                <p className="text-sm font-semibold text-white">{displayName ?? 'Assistente'}</p>
                 {isCollecting && <p className="text-xs text-white/70">Coletando dados...</p>}
               </div>
             </div>
@@ -133,8 +145,8 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
                   messages={messages}
                   streaming={streaming}
                   onSendMessage={sendMessage}
-                  agentName={config?.name}
-                  agentAvatar={agentAvatar}
+                  agentName={displayName}
+                  agentAvatar={avatar}
                   color={color}
                   inputDisabled={inputDisabled}
                   showActionButtons={showActionButtons}

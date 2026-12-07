@@ -16,12 +16,14 @@ public sealed class AiModelTools
 {
     private readonly AgentAiConfigService _service;
     private readonly IValidator<AgentAiConfigUpdateInfo> _validator;
+    private readonly McpAgentAccess _access;
     private readonly ILogger<AiModelTools> _logger;
 
-    public AiModelTools(AgentAiConfigService service, IValidator<AgentAiConfigUpdateInfo> validator, ILogger<AiModelTools> logger)
+    public AiModelTools(AgentAiConfigService service, IValidator<AgentAiConfigUpdateInfo> validator, McpAgentAccess access, ILogger<AiModelTools> logger)
     {
         _service = service;
         _validator = validator;
+        _access = access;
         _logger = logger;
     }
 
@@ -33,7 +35,11 @@ public sealed class AiModelTools
         => ObterModelosIaAsync(McpCaller.From(context), agentId);
 
     public Task<CallToolResult> ObterModelosIaAsync(McpCaller caller, long agentId) =>
-        McpToolResults.RunAsync(_logger, "obter_modelos_ia", () => _service.GetAsync(agentId, caller.UserId));
+        McpToolResults.RunAsync(_logger, "obter_modelos_ia", async () =>
+        {
+            await _access.ResolveAsync(agentId, caller);
+            return await _service.GetAsync(agentId, caller.UserId);
+        });
 
     [McpServerTool(Name = "atualizar_modelos_ia", Title = "Atualizar modelos de IA", ReadOnly = false, Idempotent = true)]
     [Description("Atualiza o prompt de sistema e o modelo de IA de um agente. Informe so o que muda. mode: avabot ou own. Com own, informe provider (openai, qwen, claude) e model; no Qwen, apiFormat (openai ou anthropic) e, se quiser, baseUrl https. Nao aceita chave de API: mudar para modelos proprios exige chave ja salva do mesmo provedor; sem ela, o usuario informa a chave no painel, em Modelos de IA.")]
@@ -59,6 +65,7 @@ public sealed class AiModelTools
     public Task<CallToolResult> AtualizarModelosIaAsync(McpCaller caller, long agentId, AgentAiConfigUpdateInfo info) =>
         McpToolResults.RunAsync(_logger, "atualizar_modelos_ia", async () =>
         {
+            await _access.ResolveAsync(agentId, caller);
             info.ApiKey = null;
             info.RemoveApiKey = false;
             await _validator.ValidateAndThrowAsync(info);

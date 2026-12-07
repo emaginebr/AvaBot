@@ -54,8 +54,24 @@ public class AgentMcpSummaryInfo
     [JsonPropertyName("telegramBotName")]
     public string? TelegramBotName { get; set; }
 
+    // Feature 028: plano do agente e se o MCP pode opera-lo (FR-015).
+    [JsonPropertyName("plano")]
+    public AgentMcpPlanInfo Plano { get; set; } = new();
+
+    [JsonPropertyName("mcp")]
+    public bool Mcp { get; set; }
+
     [JsonPropertyName("updatedAt")]
     public DateTime UpdatedAt { get; set; }
+}
+
+public class AgentMcpPlanInfo
+{
+    [JsonPropertyName("key")]
+    public string Key { get; set; } = string.Empty;
+
+    [JsonPropertyName("nome")]
+    public string Nome { get; set; } = string.Empty;
 }
 
 public class AgentMcpInfo : AgentMcpSummaryInfo
@@ -83,6 +99,10 @@ public class AgentMcpInfo : AgentMcpSummaryInfo
 
     [JsonPropertyName("createdAt")]
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>Aviso ao assistente (ex.: agente criado num plano sem MCP); nulo nos demais casos.</summary>
+    [JsonPropertyName("aviso")]
+    public string? Aviso { get; set; }
 }
 
 public class AgentMcpCreateInfo
@@ -114,6 +134,15 @@ public class AgentMcpCreateInfo
     [JsonPropertyName("telegramBotName")]
     [Description("Nome de exibicao do bot do Telegram (nao e o token).")]
     public string? TelegramBotName { get; set; }
+
+    // Feature 028: plano obrigatorio e ciclo (padrao mensal), como no cadastro do painel.
+    [JsonPropertyName("plano")]
+    [Description("Chave do plano: free, basic, pro, business, business_bi ou max.")]
+    public string? Plano { get; set; }
+
+    [JsonPropertyName("ciclo")]
+    [Description("Ciclo de cobranca: mensal ou anual (padrao mensal).")]
+    public string? Ciclo { get; set; }
 }
 
 /// <summary>Atualizacao parcial: campo nulo mantem o valor atual. Nunca inclui credenciais.</summary>

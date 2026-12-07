@@ -8,7 +8,6 @@ namespace AvaBot.DTO.Settings;
 public class AvaBotModelsSettings
 {
     public const string SectionName = "AvaBotModels";
-    public const long DEFAULT_MONTHLY_TOKEN_QUOTA = 1_000_000;
 
     public AiProvider Provider { get; set; } = AiProvider.Qwen;
     public string Model { get; set; } = "qwen3.7-plus";
@@ -19,10 +18,9 @@ public class AvaBotModelsSettings
     public string ApiKey { get; set; } = string.Empty;
     /// <summary>
     /// Raciocinio (thinking) dos modelos Qwen. Desligado por padrao: ligado, cada resposta gasta
-    /// centenas de tokens de raciocinio, que saem da cota mensal do agente.
+    /// centenas de tokens de raciocinio, que saem do saldo do agente (a cota mensal vem do plano, feature 028).
     /// </summary>
     public bool EnableThinking { get; set; }
-    public long MonthlyTokenQuota { get; set; } = DEFAULT_MONTHLY_TOKEN_QUOTA;
     /// <summary>Sobrescreve o prompt padrao embutido (Prompts/DefaultSystemPrompt.md).</summary>
     public string? DefaultSystemPrompt { get; set; }
 

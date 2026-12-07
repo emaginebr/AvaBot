@@ -5,6 +5,8 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using AvaBot.Application.Services;
 using AvaBot.Application.Services.AiConfig;
+using AvaBot.Application.Services.Plans;
+using AvaBot.Domain.Models;
 using AvaBot.DTO;
 
 namespace AvaBot.API.Mcp.Tools;
@@ -18,36 +20,62 @@ public sealed class AgentTools
 {
     public const string NotFoundMessage = "Agente nao encontrado";
 
+    public const string InvalidCycleMessage = "Ciclo invalido: use mensal ou anual.";
+
     private readonly AgentService _agentService;
     private readonly AgentAiConfigService _aiConfigService;
     private readonly IValidator<AgentInsertInfo> _insertValidator;
     private readonly IMapper _mapper;
+    private readonly McpAgentAccess _access;
+    private readonly IAgentPlanPolicy _planPolicy;
     private readonly ILogger<AgentTools> _logger;
 
-    public AgentTools(AgentService agentService, AgentAiConfigService aiConfigService, IValidator<AgentInsertInfo> insertValidator, IMapper mapper, ILogger<AgentTools> logger)
+    public AgentTools(
+        AgentService agentService,
+        AgentAiConfigService aiConfigService,
+        IValidator<AgentInsertInfo> insertValidator,
+        IMapper mapper,
+        McpAgentAccess access,
+        IAgentPlanPolicy planPolicy,
+        ILogger<AgentTools> logger)
     {
         _agentService = agentService;
         _aiConfigService = aiConfigService;
         _insertValidator = insertValidator;
         _mapper = mapper;
+        _access = access;
+        _planPolicy = planPolicy;
         _logger = logger;
     }
 
-    private T Effective<T>(T info) where T : AgentMcpSummaryInfo
+    private T Effective<T>(T info, Agent agent) where T : AgentMcpSummaryInfo
     {
         _aiConfigService.ApplyEffective(info);
+        _planPolicy.Apply(info, agent);
         return info;
     }
 
+    /// <summary>Aviso de contracts/api.md quando o plano escolhido nao inclui o MCP.</summary>
+    public static string NoMcpWarning(string planName) =>
+        $"Agente criado no plano {planName}, que não inclui o MCP: gerencie pelo painel.";
+
+    /// <summary>"mensal"/"anual" (MCP) ou "monthly"/"annual"; vazio = mensal.</summary>
+    public static string? ParseCycle(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "mensal" or "monthly" => BillingCycle.Monthly.ToKey(),
+        "anual" or "annual" => BillingCycle.Annual.ToKey(),
+        _ => null
+    };
+
     [McpServerTool(Name = "listar_agentes", Title = "Listar agentes", ReadOnly = true, Idempotent = true)]
-    [Description("Lista os agentes da conta com id, nome, endereco (slug), modo e modelo de IA (modelos da AvaBot ou proprios), se esta ativo, se ha chave de API configurada (sem o valor), se o Power BI esta ligado e o nome do bot do Telegram. Use obter_agente para ver o prompt e os detalhes.")]
+    [Description("Lista os agentes da conta com id, nome, endereco (slug), modo e modelo de IA (modelos da AvaBot ou proprios), se esta ativo, se ha chave de API configurada (sem o valor), se o Power BI esta ligado, o nome do bot do Telegram, o plano (key e nome) e se o plano inclui o MCP (mcp). So os agentes com mcp = true podem ser operados pelas demais ferramentas. Use obter_agente para ver o prompt e os detalhes.")]
     public Task<CallToolResult> ListarAgentes(RequestContext<CallToolRequestParams> context)
         => ListarAgentesAsync(McpCaller.From(context));
 
     public Task<CallToolResult> ListarAgentesAsync(McpCaller caller) => McpToolResults.RunAsync(_logger, "listar_agentes", async () =>
     {
         var agents = await _agentService.GetAllAsync(caller.UserId);
-        return _mapper.Map<List<AgentMcpSummaryInfo>>(agents).Select(Effective).ToList();
+        return agents.Select(a => Effective(_mapper.Map<AgentMcpSummaryInfo>(a), a)).ToList();
     });
 
     [McpServerTool(Name = "obter_agente", Title = "Obter agente", ReadOnly = true, Idempotent = true)]
@@ -59,24 +87,27 @@ public sealed class AgentTools
 
     public Task<CallToolResult> ObterAgenteAsync(McpCaller caller, long agentId) => McpToolResults.RunAsync(_logger, "obter_agente", async () =>
     {
-        var agent = await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId)
-            ?? throw new KeyNotFoundException(NotFoundMessage);
-        return Effective(_mapper.Map<AgentMcpInfo>(agent));
+        var agent = await _access.ResolveAsync(agentId, caller);
+        return Effective(_mapper.Map<AgentMcpInfo>(agent), agent);
     });
 
     [McpServerTool(Name = "criar_agente", Title = "Criar agente", ReadOnly = false, Idempotent = false)]
-    [Description("Cria um agente na conta com nome e, opcionalmente, prompt de sistema (vazio usa o prompt padrao), descricao, opcoes de coleta de dados do visitante e nome do bot do Telegram. O agente nasce nos modelos da AvaBot; para mudar modelo ou prompt use atualizar_modelos_ia. O slug e gerado a partir do nome. Nao aceita chave de API nem tokens; esses campos sao recusados e nada e gravado. Devolve o agente criado.")]
+    [Description("Cria um agente na conta com plano (obrigatorio: free, basic, pro, business, business_bi ou max), ciclo (mensal ou anual, padrao mensal), nome e, opcionalmente, prompt de sistema (vazio usa o prompt padrao), descricao, opcoes de coleta de dados do visitante e nome do bot do Telegram (so em planos com Telegram). No plano free o agente se chama Ava e o nome enviado e ignorado. Nao ha cobranca: o plano vale na hora. O agente nasce nos modelos da AvaBot; para mudar modelo ou prompt use atualizar_modelos_ia. O slug e gerado a partir do nome. Se o plano nao inclui o MCP, o agente e criado mas nao podera ser operado por estas ferramentas. Nao aceita chave de API nem tokens; esses campos sao recusados e nada e gravado. Devolve o agente criado.")]
     public Task<CallToolResult> CriarAgente(
         RequestContext<CallToolRequestParams> context,
-        [Description("Nome do agente (obrigatorio, ate 260 caracteres).")] string name,
+        [Description("Plano do agente: free, basic, pro, business, business_bi ou max (veja os planos no painel).")] string plano,
+        [Description("Nome do agente (obrigatorio, ate 260 caracteres; ignorado no plano free).")] string name,
         [Description("Prompt de sistema (opcional; vazio usa o prompt padrao da AvaBot).")] string? systemPrompt = null,
         [Description("Descricao curta exibida no painel e no chat.")] string? description = null,
         [Description("Pedir o nome do visitante antes da conversa (padrao false).")] bool? collectName = null,
         [Description("Pedir o e-mail do visitante antes da conversa (padrao false).")] bool? collectEmail = null,
         [Description("Pedir o telefone do visitante antes da conversa (padrao false).")] bool? collectPhone = null,
-        [Description("Nome de exibicao do bot do Telegram (nao e o token).")] string? telegramBotName = null)
+        [Description("Nome de exibicao do bot do Telegram (nao e o token).")] string? telegramBotName = null,
+        [Description("Ciclo de cobranca: mensal ou anual (padrao mensal).")] string? ciclo = null)
         => CriarAgenteAsync(McpCaller.From(context), new AgentMcpCreateInfo
         {
+            Plano = plano,
+            Ciclo = ciclo,
             Name = name,
             SystemPrompt = systemPrompt,
             Description = description,
@@ -89,6 +120,7 @@ public sealed class AgentTools
     public Task<CallToolResult> CriarAgenteAsync(McpCaller caller, AgentMcpCreateInfo info) => McpToolResults.RunAsync(_logger, "criar_agente", async () =>
     {
         // Monta o DTO do painel sem nenhum campo de segredo (openAIApiKey, telegramBotToken ficam nulos).
+        var cycle = ParseCycle(info.Ciclo) ?? throw new ArgumentException(InvalidCycleMessage);
         var insert = new AgentInsertInfo
         {
             Name = info.Name?.Trim() ?? string.Empty,
@@ -96,7 +128,9 @@ public sealed class AgentTools
             CollectName = info.CollectName ?? false,
             CollectEmail = info.CollectEmail ?? false,
             CollectPhone = info.CollectPhone ?? false,
-            TelegramBotName = info.TelegramBotName
+            TelegramBotName = info.TelegramBotName,
+            PlanKey = info.Plano?.Trim().ToLowerInvariant(),
+            BillingCycle = cycle
         };
 
         var validation = await _insertValidator.ValidateAsync(insert);
@@ -104,7 +138,10 @@ public sealed class AgentTools
             throw new ValidationException(validation.Errors);
 
         var agent = await _agentService.CreateAsync(insert, caller.UserId, info.SystemPrompt);
-        return Effective(_mapper.Map<AgentMcpInfo>(agent));
+        var result = Effective(_mapper.Map<AgentMcpInfo>(agent), agent);
+        if (!result.Mcp)
+            result.Aviso = NoMcpWarning(result.Plano.Nome);
+        return result;
     });
 
     [McpServerTool(Name = "atualizar_agente", Title = "Atualizar agente", ReadOnly = false, Idempotent = true)]
@@ -130,8 +167,9 @@ public sealed class AgentTools
 
     public Task<CallToolResult> AtualizarAgenteAsync(McpCaller caller, long agentId, AgentProfileUpdateInfo info) => McpToolResults.RunAsync(_logger, "atualizar_agente", async () =>
     {
+        await _access.ResolveAsync(agentId, caller);
         var agent = await _agentService.UpdateProfileAsync(agentId, info, caller.UserId);
-        return Effective(_mapper.Map<AgentMcpInfo>(agent));
+        return Effective(_mapper.Map<AgentMcpInfo>(agent), agent);
     });
 
     [McpServerTool(Name = "definir_agente_ativo", Title = "Suspender ou reativar agente", ReadOnly = false, Idempotent = true)]
@@ -144,7 +182,8 @@ public sealed class AgentTools
 
     public Task<CallToolResult> DefinirAgenteAtivoAsync(McpCaller caller, long agentId, bool active) => McpToolResults.RunAsync(_logger, "definir_agente_ativo", async () =>
     {
+        await _access.ResolveAsync(agentId, caller);
         var agent = await _agentService.SetActiveAsync(agentId, active, caller.UserId);
-        return Effective(_mapper.Map<AgentMcpInfo>(agent));
+        return Effective(_mapper.Map<AgentMcpInfo>(agent), agent);
     });
 }

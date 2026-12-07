@@ -49,7 +49,7 @@ public class AiModelToolsTest
             Options.Create(new AvaBotModelsSettings { Provider = AiProvider.Qwen, Model = "qwen3.7-plus", ApiKey = "k" }));
 
         IValidator<AgentAiConfigUpdateInfo> validator = new AgentAiConfigUpdateInfoValidator();
-        _sut = new AiModelTools(service, validator, NullLogger<AiModelTools>.Instance);
+        _sut = new AiModelTools(service, validator, AvaBot.Tests.API.Controllers.ControllerTestHelpers.McpAccess(_repoMock.Object), NullLogger<AiModelTools>.Instance);
     }
 
     private void ArrangeAgent(Agent agent)

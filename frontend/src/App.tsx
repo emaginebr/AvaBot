@@ -22,6 +22,7 @@ import WhatsappPage from './pages/admin/WhatsappPage'
 import PowerBIPage from './pages/admin/PowerBIPage'
 import AccountPage from './pages/admin/AccountPage'
 import AgentMembersPage from './pages/admin/AgentMembersPage'
+import PlanPage from './pages/admin/PlanPage'
 import InvitePage from './pages/InvitePage'
 import ChatPage from './pages/chat/ChatPage'
 import AbipescaPage from './pages/AbipescaPage'
@@ -53,6 +54,7 @@ const App = () => {
           <Route path="/admin/settings" element={<AgentSettingsPage />} />
           <Route path="/admin/ai-models" element={<AiModelsPage />} />
           <Route path="/admin/members" element={<AgentMembersPage />} />
+          <Route path="/admin/plan" element={<PlanPage />} />
           <Route path="/admin/telegram" element={<TelegramBotPage />} />
           <Route path="/admin/whatsapp" element={<WhatsappPage />} />
           <Route path="/admin/powerbi" element={<PowerBIPage />} />

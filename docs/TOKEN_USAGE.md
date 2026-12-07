@@ -1,7 +1,7 @@
 # Consumo de tokens
 
-> Registro do consumo de tokens de cada consulta ao provedor de IA (feature 026, ajustado pela
-> feature 027).
+> Registro do consumo de tokens de cada consulta ao provedor de IA (feature 026, ajustado pelas
+> features 027 e 028).
 
 **Last Updated:** 2026-12-07
 
@@ -15,6 +15,12 @@ tokens** do dashboard.
 Este registro é a medição; a **cota mensal** dos modelos da AvaBot é outra tabela
 (`avabot_agent_token_balances`), debitada na hora pelas mesmas rodadas. Veja
 [AI_MODELS.md](AI_MODELS.md#cota-mensal-de-tokens).
+
+Desde a feature 028, a cota mensal não vem mais de `AvaBotModels:MonthlyTokenQuota` (removida): ela
+é a do **plano** do agente (0 a 10 milhões de tokens por mês). Quando o saldo mensal acaba, o
+consumo sai dos **tokens avulsos** do agente (`avabot_agents.extra_token_balance`), que não expiram.
+A medição desta página não muda: toda rodada é registrada, venha o débito do saldo mensal, do
+avulso ou de nenhum dos dois (modelos próprios). Veja [PLANS.md](PLANS.md#tokens).
 
 ## O que é registrado
 
@@ -142,4 +148,4 @@ A feature 027 desligou essa geração: os trechos são gravados com o vetor vazi
 não chama nenhum provedor de IA. Por isso:
 - o tipo **Base de conhecimento** (`usage_type = 4`, `operation = 'embedding'`) não recebe
   registros novos; os antigos continuam na tabela e no cartão, nos períodos em que existiram;
-- enviar documentos não consome a cota dos modelos da AvaBot.
+- enviar documentos não consome a cota dos modelos da AvaBot nem os tokens avulsos.

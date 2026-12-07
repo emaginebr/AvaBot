@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 
@@ -23,14 +24,17 @@ public class WhatsappAccessController : ControllerBase
     private readonly IValidator<WhatsappAccessConfigUpdateInfo> _configValidator;
     private readonly IValidator<WhatsappContactInsertInfo> _contactValidator;
     private readonly IValidator<WhatsappAccessRequestApproveInfo> _approveValidator;
+    private readonly IAgentPlanPolicy _planPolicy;
 
     public WhatsappAccessController(
         AgentService agentService,
         WhatsappAccessService accessService,
         IValidator<WhatsappAccessConfigUpdateInfo> configValidator,
         IValidator<WhatsappContactInsertInfo> contactValidator,
-        IValidator<WhatsappAccessRequestApproveInfo> approveValidator)
+        IValidator<WhatsappAccessRequestApproveInfo> approveValidator,
+        IAgentPlanPolicy planPolicy)
     {
+        _planPolicy = planPolicy;
         _agentService = agentService;
         _accessService = accessService;
         _configValidator = configValidator;
@@ -117,9 +121,14 @@ public class WhatsappAccessController : ControllerBase
 
     // ------------------------------------------------------------------ Apoio
 
-    private async Task<Agent> ResolveAgentAsync(string slug) =>
-        await _agentService.GetAccessibleBySlugAsync(slug, User.GetUserId())
+    // Feature 028: contatos, pedidos e frases exigem o WhatsApp no plano.
+    private async Task<Agent> ResolveAgentAsync(string slug)
+    {
+        var agent = await _agentService.GetAccessibleBySlugAsync(slug, User.GetUserId())
             ?? throw new KeyNotFoundException(AgentNotFoundMessage);
+        _planPolicy.Ensure(agent, PlanFeature.Whatsapp);
+        return agent;
+    }
 
     private static async Task ValidateAsync<T>(IValidator<T> validator, T info)
     {
@@ -151,7 +160,7 @@ public class WhatsappAccessController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao {action}: {ex.Message}"));
         }

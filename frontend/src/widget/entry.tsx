@@ -80,6 +80,7 @@ function init(options: AvabotInitOptions) {
           isOpen={props.isOpen}
           color={props.color}
           avatarSrc={avatarImage}
+          agentName={props.agentName}
         />
       ) : undefined}
     />,

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useAgentStore } from '../../stores/useAgentStore'
+import { AgentImageService } from '../../Services/AgentImageService'
 import type { AgentInfo } from '../../types/agent'
 import Button, { ButtonLink } from '../../components/admin/ui/Button'
 import { Card, CardHeader } from '../../components/admin/ui/Card'
@@ -35,17 +36,25 @@ const AgentListPage = () => {
       header: 'Nome',
       kind: 'main',
       cell: (agent) => (
-        <>
-          <span className="block font-medium [overflow-wrap:anywhere] text-ink">{agent.name}</span>
-          {agent.description && (
-            <span className="mt-px line-clamp-2 block max-w-[420px] text-[12.5px] [overflow-wrap:anywhere] text-ink-3 max-md:max-w-none">
-              {agent.description}
-            </span>
-          )}
-        </>
+        <span className="flex items-start gap-3">
+          <img
+            src={AgentImageService.resolveUrl(agent.imageUrl)}
+            alt=""
+            className="mt-px h-8 w-8 flex-none rounded-full bg-ava-50 object-cover ring-1 ring-gray-200"
+          />
+          <span className="min-w-0">
+            <span className="block font-medium [overflow-wrap:anywhere] text-ink">{agent.name}</span>
+            {agent.description && (
+              <span className="mt-px line-clamp-2 block max-w-[420px] text-[12.5px] [overflow-wrap:anywhere] text-ink-3 max-md:max-w-none">
+                {agent.description}
+              </span>
+            )}
+          </span>
+        </span>
       ),
     },
     { key: 'slug', header: 'Slug', cell: (agent) => <CodeChip>{agent.slug}</CodeChip> },
+    { key: 'plan', header: 'Plano', cell: (agent) => (agent.planName ? <Chip>{agent.planName}</Chip> : <span className="text-ink-3">—</span>) },
     {
       key: 'access',
       header: 'Acesso',
