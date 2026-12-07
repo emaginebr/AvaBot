@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import useChat from '../../../hooks/useChat'
+import { AgentImageService } from '../../../Services/AgentImageService'
 import { AgentService } from '../../../Services/AgentService'
 import type { AgentInfo } from '../../../types/agent'
 import type { TokenQuotaInfo } from '../../../types/aiConfig'
@@ -64,7 +65,8 @@ const PanelChat = ({ agent, onTurnDone }: PanelChatProps) => {
             messages={messages}
             streaming={streaming}
             onSendMessage={sendMessage}
-            agentName={agent.name}
+            agentName={agent.displayName ?? agent.name}
+            agentAvatar={AgentImageService.resolveUrl(agent.imageUrl)}
             inputDisabled={!ready || Boolean(startError)}
           />
         )}
@@ -91,7 +93,11 @@ const AgentChatCard = ({ agent, quota, onTurnDone }: AgentChatCardProps) => {
   return (
     <DashboardCard
       title="Conversar com o agente"
-      subtitle={agent ? `Agente: ${agent.name} · as conversas aparecem em Sessões, no canal Painel` : 'Nenhum agente ativo'}
+      subtitle={
+        agent
+          ? `Agente: ${agent.displayName ?? agent.name} · as conversas aparecem em Sessões, no canal Painel`
+          : 'Nenhum agente ativo'
+      }
       action={agent ? { to: '/admin/ai-models', label: 'Modelos de IA' } : undefined}
     >
       {!agent ? (

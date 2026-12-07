@@ -16,6 +16,7 @@ public sealed class ConversationTools
     private readonly AgentService _agentService;
     private readonly PowerBIService _powerBIService;
     private readonly ChatService _chatService;
+    private readonly McpAgentAccess _access;
     private readonly ILogger<ConversationTools> _logger;
 
     public ConversationTools(
@@ -23,8 +24,10 @@ public sealed class ConversationTools
         AgentService agentService,
         PowerBIService powerBIService,
         ChatService chatService,
+        McpAgentAccess access,
         ILogger<ConversationTools> logger)
     {
+        _access = access;
         _sessionQuery = sessionQuery;
         _agentService = agentService;
         _powerBIService = powerBIService;
@@ -42,7 +45,11 @@ public sealed class ConversationTools
         => ListarSessoesAsync(McpCaller.From(context), agentId, page, pageSize);
 
     public Task<CallToolResult> ListarSessoesAsync(McpCaller caller, long agentId, int page, int pageSize) =>
-        McpToolResults.RunAsync(_logger, "listar_sessoes", () => _sessionQuery.GetSessionsAsync(agentId, caller.UserId, page, pageSize));
+        McpToolResults.RunAsync(_logger, "listar_sessoes", async () =>
+        {
+            await _access.ResolveAsync(agentId, caller);
+            return await _sessionQuery.GetSessionsAsync(agentId, caller.UserId, page, pageSize);
+        });
 
     [McpServerTool(Name = "listar_mensagens", Title = "Listar mensagens de uma sessao", ReadOnly = true, Idempotent = true)]
     [Description("Mensagens de uma sessao de conversa em ordem cronologica, paginadas, com papel (visitante ou agente), conteudo e horario. Sessao de outra conta responde 'Sessao nao encontrada'.")]
@@ -54,7 +61,12 @@ public sealed class ConversationTools
         => ListarMensagensAsync(McpCaller.From(context), sessionId, page, pageSize);
 
     public Task<CallToolResult> ListarMensagensAsync(McpCaller caller, long sessionId, int page, int pageSize) =>
-        McpToolResults.RunAsync(_logger, "listar_mensagens", () => _sessionQuery.GetMessagesAsync(sessionId, caller.UserId, page, pageSize));
+        McpToolResults.RunAsync(_logger, "listar_mensagens", async () =>
+        {
+            // Feature 028: o agente da sessao precisa ter o MCP no plano.
+            await _access.EnsureIfAccessibleAsync(await _sessionQuery.GetSessionAgentIdAsync(sessionId), caller);
+            return await _sessionQuery.GetMessagesAsync(sessionId, caller.UserId, page, pageSize);
+        });
 
     [McpServerTool(Name = "listar_consultas_bi", Title = "Listar consultas Power BI", ReadOnly = true, Idempotent = true)]
     [Description("Logs das consultas Power BI executadas pelo agente, mais recentes primeiro, paginados: pergunta do visitante, dataset, consulta DAX gerada, duracao, linhas retornadas, situacao e erro. Inclui as consultas feitas por perguntas de teste. Filtre por status = success, error ou timeout para ver so um tipo.")]
@@ -70,8 +82,7 @@ public sealed class ConversationTools
         McpToolResults.RunAsync(_logger, "listar_consultas_bi", async () =>
         {
             var parsed = PowerBIQueryStatusParser.ParseOrThrow(status);
-            var agent = await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId)
-                ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+            var agent = await _access.ResolveAsync(agentId, caller);
             return await _powerBIService.GetQueryLogsAsync(agent.Slug, caller.UserId, page, pageSize, parsed);
         });
 
@@ -92,8 +103,7 @@ public sealed class ConversationTools
 
             ValidateHistory(history);
 
-            var agent = await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId)
-                ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+            var agent = await _access.ResolveAsync(agentId, caller);
 
             return await _chatService.TestMessageAsync(agentId, agent.SystemPrompt, question, AiUsageChannel.Mcp, history);
         });

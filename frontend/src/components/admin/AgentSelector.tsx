@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useId } from 'react'
 import { useAgentStore } from '../../stores/useAgentStore'
+import { AgentImageService } from '../../Services/AgentImageService'
 import AdminIcon from './AdminIcon'
 import { initialsOf } from './layout/initials'
 
@@ -54,14 +55,20 @@ const AgentSelector = ({ variant = 'default' }: AgentSelectorProps) => {
           aria-label={`Trocar agente ativo: ${selectedAgent ? selectedAgent.name : 'nenhum selecionado'}`}
           className="flex w-full items-center gap-2.5 rounded-[10px] border border-white/12 bg-white/5 px-2 py-[7px] text-left text-white/75 transition-colors hover:border-white/20 hover:bg-white/10"
         >
-          <span
-            aria-hidden="true"
-            className={`grid h-[26px] w-[26px] flex-none place-items-center rounded-full text-[10.5px] font-semibold ${
-              selectedAgent ? 'bg-ava-100 text-ava-800' : 'bg-white/10 text-ava-200'
-            }`}
-          >
-            {selectedAgent ? initialsOf(selectedAgent.name, 'AG') : '?'}
-          </span>
+          {selectedAgent ? (
+            <img
+              src={AgentImageService.resolveUrl(selectedAgent.imageUrl)}
+              alt=""
+              className="h-[26px] w-[26px] flex-none rounded-full bg-ava-100 object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid h-[26px] w-[26px] flex-none place-items-center rounded-full bg-white/10 text-[10.5px] font-semibold text-ava-200"
+            >
+              {initialsOf(null, '?')}
+            </span>
+          )}
           <span className="min-w-0 flex-1">
             <small className="flex items-center gap-1.5 text-[10.5px] leading-tight text-ava-200">
               Agente ativo
@@ -133,7 +140,17 @@ const AgentSelector = ({ variant = 'default' }: AgentSelectorProps) => {
                     selected ? 'bg-ava-50 text-ava-700 font-medium' : 'text-gray-700 hover:bg-gray-50'
                   }`}
                 >
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${agent.status === 1 ? 'bg-green-500' : 'bg-gray-300'}`} />
+                  <span className="relative shrink-0">
+                    <img
+                      src={AgentImageService.resolveUrl(agent.imageUrl)}
+                      alt=""
+                      className="h-6 w-6 rounded-full bg-ava-50 object-cover ring-1 ring-gray-200"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-white ${agent.status === 1 ? 'bg-green-500' : 'bg-gray-300'}`}
+                    />
+                  </span>
                   <span className="truncate">{agent.name}</span>
                   <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-gray-500">
                     {agent.status === 0 && <span>Suspenso</span>}

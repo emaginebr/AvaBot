@@ -39,6 +39,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Uma tabela nova (`avabot_ai_usage`) com o índice `(agent_id, created_at)`. (026-token-usage-tracking)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + OpenAI SDK 2.10 (OpenAI e Qwen por endpoint compatível), **dependência nova** `Anthropic` 13.x (SDK oficial: Claude e Qwen compatível com Claude), `IOptions` (catálogo `AiModels` e modelos da AvaBot `AvaBotModels`). (027-ai-models-token-quota)
 - PostgreSQL. Migração `AddAiModelsAndTokenQuota`: colunas de IA em `avabot_agents`, tabela `avabot_agent_token_balances` (saldo por agente e mês), `channel` em `avabot_chat_sessions` e `ai_mode` em `avabot_ai_usage`. (027-ai-models-token-quota)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, `IOptions` (catálogo `Plans`). **Nenhuma dependência nova.** (028-agent-plans)
+- PostgreSQL. Migração `AddAgentPlans`: plano, ciclo, datas e saldo avulso em `avabot_agents`; tabelas `avabot_agent_plan_changes`, `avabot_agent_token_packs` e `avabot_agent_images`. (028-agent-plans)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -103,9 +105,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 028-agent-plans: Added planos por agente (Gratuito, Basic, Pro, Business, Business + BI, Max; mensal ou anual com 20% de desconto), regras de plano no painel, API e MCP, tokens avulsos e imagem do agente. Sem cobrança nesta fase. **Nenhuma dependência nova.**
 - 027-ai-models-token-quota: Added página "Modelos de IA" (modelos da AvaBot ou próprios: OpenAI, Qwen, Claude), prompt padrão, cota mensal de tokens por agente (1 milhão, só modelos da AvaBot) e chat do agente no dashboard. **Dependência nova:** `Anthropic` 13.x.
 - 026-token-usage-tracking: Added registro do consumo de tokens de toda consulta ao provedor de IA (`avabot_ai_usage`, migração `AddAiUsage`), endpoint `GET usage/summary` e cartão "Consumo de tokens" no dashboard. **Nenhuma dependência nova.**
-- 025-transactional-emails: Added emails transacionais via MailerSend (skill `dotnet-mailersend`, API REST v1 com `IHttpClientFactory`), modelos em `backend/AvaBot.Application/EmailTemplates/`, recuperação de senha (`auth/password/forgot|reset`). **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

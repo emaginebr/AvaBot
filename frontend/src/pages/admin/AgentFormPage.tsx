@@ -4,31 +4,40 @@ import { toast } from 'sonner'
 import AgentForm from '../../components/admin/AgentForm'
 import PageHeader from '../../components/admin/ui/PageHeader'
 import { AgentService } from '../../Services/AgentService'
-import type { AgentInsertInfo } from '../../types/agent'
+import { useAgentStore } from '../../stores/useAgentStore'
+import type { AgentInfo, AgentInsertInfo } from '../../types/agent'
 
 const AgentFormPage = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [initialData, setInitialData] = useState<AgentInsertInfo | undefined>()
+  const [agent, setAgent] = useState<AgentInfo | null>(null)
   const [loading, setLoading] = useState(false)
   // Muda a cada carga do agente; remonta o formulário para ele partir dos dados recebidos.
   const [formVersion, setFormVersion] = useState(0)
   const isEditing = Boolean(id)
+  // A imagem trocada no formulário atualiza a lista do store; o agente da página acompanha.
+  const storeAgent = useAgentStore((state) => state.agents.find((a) => a.agentId === Number(id)) ?? null)
 
   useEffect(() => {
     if (id) {
       AgentService.getAll().then((result) => {
         if (result.sucesso) {
-          const agent = result.dados.find((a) => a.agentId === Number(id))
-          if (agent) {
+          const found = result.dados.find((a) => a.agentId === Number(id))
+          if (found) {
+            setAgent(found)
             setInitialData({
-              name: agent.name,
-              description: agent.description,
-              collectName: agent.collectName,
-              collectEmail: agent.collectEmail,
-              collectPhone: agent.collectPhone,
-              telegramBotName: agent.telegramBotName,
-              telegramBotToken: agent.telegramBotToken,
+              name: found.name,
+              description: found.description,
+              collectName: found.collectName,
+              collectEmail: found.collectEmail,
+              collectPhone: found.collectPhone,
+              telegramBotName: found.telegramBotName,
+              // O token não vem da API; vazio mantém o salvo.
+              telegramBotToken: null,
+              // O plano não muda por aqui (página Plano); vai o atual.
+              planKey: found.planKey ?? null,
+              billingCycle: found.billingCycle ?? null,
             })
             setFormVersion((v) => v + 1)
           } else {
@@ -71,7 +80,7 @@ const AgentFormPage = () => {
         description={
           isEditing
             ? 'Atualize as informações do agente.'
-            : 'Preencha os dados para criar um novo agente. Ele começa com os modelos da AvaBot e um prompt padrão, que você ajusta em Modelos de IA.'
+            : 'Escolha o plano e preencha os dados para criar um novo agente. Ele começa com os modelos da AvaBot e um prompt padrão, que você ajusta em Modelos de IA.'
         }
       />
 
@@ -79,6 +88,7 @@ const AgentFormPage = () => {
         <AgentForm
           key={formVersion}
           initialData={initialData}
+          agent={storeAgent ?? agent}
           onSubmit={handleSubmit}
           loading={loading}
           isEditing={isEditing}

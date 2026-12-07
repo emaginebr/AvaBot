@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useAuthStore } from '../../stores/useAuthStore'
 import McpAccessKeysPanel from '../../components/admin/McpAccessKeysPanel'
+import McpAgentPlanList from '../../components/admin/plans/McpAgentPlanList'
 import Button from '../../components/admin/ui/Button'
 import { Card, CardFooter, CardHeader, CardSection } from '../../components/admin/ui/Card'
 import Field from '../../components/admin/ui/Field'
@@ -213,6 +214,7 @@ const AccountPage = () => {
             subtitle="Conecte o Claude, o Cursor, o VS Code ou outro assistente compatível com MCP à sua conta para criar, configurar e inspecionar os seus agentes por conversa."
           />
           <McpAccessKeysPanel />
+          <McpAgentPlanList />
         </Card>
       </div>
     </div>

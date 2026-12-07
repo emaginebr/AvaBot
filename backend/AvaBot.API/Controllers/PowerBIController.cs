@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Plans;
 using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.AppServices;
 
@@ -34,7 +35,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.GetConfigAsync(slug, User.GetUserId());
             return Ok(Result<PowerBIConfigInfo>.Success(result, "Configuracao obtida com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "obter a configuracao");
         }
@@ -50,7 +51,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.SaveConfigAsync(slug, User.GetUserId(), info);
             return Ok(Result<PowerBIConfigInfo>.Success(result, "Credenciais salvas com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "salvar as credenciais");
         }
@@ -65,7 +66,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.TestConnectionAsync(slug, User.GetUserId());
             return Ok(Result<PowerBIConnectionTestInfo>.Success(result, "Teste de conexao executado"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "testar a conexao");
         }
@@ -81,7 +82,7 @@ public class PowerBIController : ControllerBase
             return Ok(Result<PowerBIConfigInfo>.Success(result,
                 info.Enabled ? "Power BI ativado com sucesso" : "Power BI desativado com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "alterar o status do Power BI");
         }
@@ -96,7 +97,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.ListWorkspacesAsync(slug, User.GetUserId());
             return Ok(Result<List<PowerBIWorkspaceInfo>>.Success(result, "Workspaces listados com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "listar os workspaces");
         }
@@ -111,7 +112,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.GetDatasetsAsync(slug, User.GetUserId());
             return Ok(Result<List<PowerBIDatasetInfo>>.Success(result, "Datasets listados com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "listar os datasets");
         }
@@ -127,7 +128,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.CreateDatasetAsync(slug, User.GetUserId(), info);
             return Ok(Result<PowerBIDatasetInfo>.Success(result, "Dataset vinculado com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "vincular o dataset");
         }
@@ -143,7 +144,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.UpdateDatasetAsync(slug, User.GetUserId(), id, info);
             return Ok(Result<PowerBIDatasetInfo>.Success(result, "Dataset atualizado com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "atualizar o dataset");
         }
@@ -158,7 +159,7 @@ public class PowerBIController : ControllerBase
             var message = await _powerBIService.DeleteDatasetAsync(slug, User.GetUserId(), id);
             return Ok(Result<bool>.Success(true, message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "remover o dataset");
         }
@@ -173,7 +174,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.GenerateSchemaAsync(slug, User.GetUserId(), id);
             return Ok(Result<PowerBIDatasetSchemaInfo>.Success(result, "Schema gerado com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "gerar o schema");
         }
@@ -188,7 +189,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.GetSchemaAsync(slug, User.GetUserId(), id);
             return Ok(Result<PowerBIDatasetSchemaInfo>.Success(result, "Schema obtido com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "obter o schema");
         }
@@ -203,7 +204,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.UpdateSchemaDescriptionsAsync(slug, User.GetUserId(), id, info);
             return Ok(Result<PowerBIDatasetSchemaInfo>.Success(result, "Descricoes salvas com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "salvar as descricoes");
         }
@@ -222,7 +223,7 @@ public class PowerBIController : ControllerBase
             var result = await _powerBIService.GetQueryLogsAsync(slug, User.GetUserId(), page, pageSize, parsedStatus);
             return Ok(Result<PowerBIQueryLogPageInfo>.Success(result, "Historico obtido com sucesso"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return Failure(ex, "obter o historico");
         }

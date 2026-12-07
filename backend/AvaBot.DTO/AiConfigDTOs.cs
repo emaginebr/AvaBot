@@ -120,19 +120,36 @@ public class TokenQuotaInfo
     [JsonPropertyName("renewsAt")]
     public string RenewsAt { get; set; } = string.Empty;
 
+    /// <summary>Igual a monthlyQuotaTokens (mantido para o frontend atual).</summary>
     [JsonPropertyName("quotaTokens")]
     public long QuotaTokens { get; set; }
 
+    /// <summary>Igual a monthlyUsedTokens (mantido para o frontend atual).</summary>
     [JsonPropertyName("usedTokens")]
     public long UsedTokens { get; set; }
 
+    // Feature 028: cota mensal do plano e saldo avulso separados (contracts/api.md).
+    [JsonPropertyName("monthlyQuotaTokens")]
+    public long MonthlyQuotaTokens { get; set; }
+
+    [JsonPropertyName("monthlyUsedTokens")]
+    public long MonthlyUsedTokens { get; set; }
+
+    [JsonPropertyName("monthlyRemainingTokens")]
+    public long MonthlyRemainingTokens { get; set; }
+
+    /// <summary>Saldo de tokens avulsos; pode ficar negativo pela margem da resposta em andamento.</summary>
+    [JsonPropertyName("extraTokens")]
+    public long ExtraTokens { get; set; }
+
+    /// <summary>Mensal restante + avulso.</summary>
     [JsonPropertyName("remainingTokens")]
     public long RemainingTokens { get; set; }
 
     [JsonPropertyName("blockedMessages")]
     public int BlockedMessages { get; set; }
 
-    /// <summary>ok | low (abaixo de 10%) | exhausted.</summary>
+    /// <summary>ok | low (abaixo de 10% da cota mensal, sem avulso) | exhausted.</summary>
     [JsonPropertyName("status")]
     public string Status { get; set; } = "ok";
 }

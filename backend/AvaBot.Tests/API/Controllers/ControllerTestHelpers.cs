@@ -39,6 +39,27 @@ public static class ControllerTestHelpers
         return controller;
     }
 
+    /// <summary>Politica de plano com o catalogo inicial (feature 028).</summary>
+    public static AvaBot.Application.Services.Plans.IAgentPlanPolicy PlanPolicy() =>
+        new AvaBot.Application.Services.Plans.AgentPlanPolicy(
+            Options.Create(PlansSettings.CreateDefault()),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AvaBot.Application.Services.Plans.AgentPlanPolicy>.Instance);
+
+    /// <summary>AgentImageService com repositorio de imagens vazio (feature 028).</summary>
+    public static AvaBot.Application.Services.Plans.AgentImageService ImageService(IAgentRepository<Agent>? agents = null)
+    {
+        var images = new Mock<IAgentImageRepository<AgentImage>>();
+        images.Setup(i => i.GetHashesAsync(It.IsAny<IEnumerable<long>>())).ReturnsAsync(new Dictionary<long, string>());
+        return new(agents ?? new Mock<IAgentRepository<Agent>>().Object, images.Object, PlanPolicy());
+    }
+
+    /// <summary>McpAgentAccess sobre o repositorio de agentes dado (feature 028).</summary>
+    public static AvaBot.API.Mcp.McpAgentAccess McpAccess(IAgentRepository<Agent> agents) =>
+        new(new AvaBot.Application.Services.AgentService(agents, new Mock<ISecretProtector>().Object, new Mock<AutoMapper.IMapper>().Object,
+                Mock.Of<AvaBot.Application.Services.Email.IEmailNotificationService>(), Options.Create(new AvaBotModelsSettings()),
+                PlanPolicy(), Mock.Of<IAgentPlanChangeRepository<AgentPlanChange>>()),
+            PlanPolicy());
+
     /// <summary>AgentAiConfigService com dependencias falsas, para controllers e ferramentas MCP (feature 027).</summary>
     public static AgentAiConfigService AiConfigService(
         IAgentRepository<Agent>? agents = null,

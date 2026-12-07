@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Ava">
+  <title>Ava</title>
+  <defs>
+    <linearGradient id="ava-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3668fc"/>
+      <stop offset="1" stop-color="#1b2a8d"/>
+    </linearGradient>
+    <linearGradient id="ava-hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2a8d"/>
+      <stop offset="1" stop-color="#141b56"/>
+    </linearGradient>
+    <clipPath id="ava-clip">
+      <circle cx="64" cy="64" r="64"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#ava-clip)">
+    <rect width="128" height="128" fill="url(#ava-bg)"/>
+    <circle cx="104" cy="22" r="30" fill="#dae6ff" opacity="0.18"/>
+    <circle cx="18" cy="112" r="26" fill="#bdd4ff" opacity="0.14"/>
+    <!-- ombros -->
+    <path d="M22 128c3-22 20-34 42-34s39 12 42 34z" fill="#eef4ff"/>
+    <path d="M52 95h24l-12 13z" fill="#bdd4ff"/>
+    <!-- cabelo (atrás) -->
+    <path d="M30 62c0-24 15-40 34-40s34 16 34 40v22c0 6-4 9-9 9H39c-5 0-9-3-9-9z" fill="url(#ava-hair)"/>
+    <!-- pescoço e rosto -->
+    <rect x="56" y="80" width="16" height="14" rx="6" fill="#f4d3bf"/>
+    <ellipse cx="64" cy="60" rx="24" ry="26" fill="#fbe1d1"/>
+    <!-- franja -->
+    <path d="M38 56c2-17 13-27 28-27 11 0 20 6 23 17-9-1-19-6-25-13-4 10-14 19-26 23z" fill="url(#ava-hair)"/>
+    <!-- olhos -->
+    <ellipse cx="55" cy="62" rx="3.2" ry="3.8" fill="#141b56"/>
+    <ellipse cx="73" cy="62" rx="3.2" ry="3.8" fill="#141b56"/>
+    <circle cx="56.2" cy="60.6" r="1.1" fill="#fff"/>
+    <circle cx="74.2" cy="60.6" r="1.1" fill="#fff"/>
+    <!-- bochechas -->
+    <ellipse cx="49" cy="71" rx="4.5" ry="2.6" fill="#f6a5a0" opacity="0.55"/>
+    <ellipse cx="79" cy="71" rx="4.5" ry="2.6" fill="#f6a5a0" opacity="0.55"/>
+    <!-- sorriso -->
+    <path d="M57 73c4 4.5 10 4.5 14 0" fill="none" stroke="#141b56" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- fone de atendimento -->
+    <path d="M38 60c0-15 11-27 26-27s26 12 26 27" fill="none" stroke="#3668fc" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="33" y="56" width="9" height="14" rx="4.5" fill="#1f45f1"/>
+    <rect x="86" y="56" width="9" height="14" rx="4.5" fill="#1f45f1"/>
+    <path d="M37.5 70c0 8 5 12 13 12" fill="none" stroke="#1f45f1" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="52" cy="82" r="2.6" fill="#1f45f1"/>
+    <!-- brilho -->
+    <path d="M100 38l2 4.6 4.6 2-4.6 2-2 4.6-2-4.6-4.6-2 4.6-2z" fill="#fff" opacity="0.9"/>
+  </g>
+</svg>

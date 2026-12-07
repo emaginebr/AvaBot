@@ -37,7 +37,7 @@ public class AgentAccessNotificationTest
         expr.AddProfile<AgentProfile>();
         var mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
         return new AgentService(_agents.Object, Mock.Of<ISecretProtector>(), mapper, _emails.Object,
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
     }
 
     private AgentMemberService MemberService() =>

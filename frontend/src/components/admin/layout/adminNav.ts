@@ -1,3 +1,4 @@
+import type { PlanFeature } from '../../../types/plan'
 import type { AdminIconName } from '../AdminIcon'
 
 /** Âncora da seção de chaves MCP dentro de "Minha conta" (McpAccessKeysPanel). */
@@ -12,6 +13,8 @@ export interface AdminNavItem {
   requiresAgent: boolean
   /** Contador exibido ao lado do item (e no cabeçalho do grupo quando fechado). */
   badge?: 'whatsappPending'
+  /** Recurso do plano (feature 028): sem ele, o item ganha um cadeado, mas continua clicável. */
+  feature?: PlanFeature
 }
 
 export interface AdminNavGroup {
@@ -37,6 +40,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { id: 'agentes', label: 'Meus agentes', to: '/admin/agents', icon: 'bot', requiresAgent: false },
       { id: 'configuracoes', label: 'Configurações', to: '/admin/settings', icon: 'cog', requiresAgent: true },
       { id: 'modelos-ia', label: 'Modelos de IA', to: '/admin/ai-models', icon: 'spark', requiresAgent: true },
+      { id: 'plano', label: 'Plano', to: '/admin/plan', icon: 'card', requiresAgent: true },
       { id: 'membros', label: 'Membros', to: '/admin/members', icon: 'user', requiresAgent: true },
       { id: 'teste', label: 'Teste do agente', to: '/admin/knowledge/test', icon: 'flask', requiresAgent: true },
     ],
@@ -53,9 +57,17 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     id: 'canais',
     label: 'Canais e integrações',
     items: [
-      { id: 'telegram', label: 'Bot Telegram', to: '/admin/telegram', icon: 'send', requiresAgent: true },
-      { id: 'whatsapp', label: 'WhatsApp', to: '/admin/whatsapp', icon: 'whatsapp', requiresAgent: true, badge: 'whatsappPending' },
-      { id: 'powerbi', label: 'Power BI', to: '/admin/powerbi', icon: 'chart', requiresAgent: true },
+      { id: 'telegram', label: 'Bot Telegram', to: '/admin/telegram', icon: 'send', requiresAgent: true, feature: 'telegram' },
+      {
+        id: 'whatsapp',
+        label: 'WhatsApp',
+        to: '/admin/whatsapp',
+        icon: 'whatsapp',
+        requiresAgent: true,
+        badge: 'whatsappPending',
+        feature: 'whatsapp',
+      },
+      { id: 'powerbi', label: 'Power BI', to: '/admin/powerbi', icon: 'chart', requiresAgent: true, feature: 'powerBI' },
     ],
   },
   {

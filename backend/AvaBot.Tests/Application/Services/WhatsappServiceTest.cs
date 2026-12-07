@@ -49,7 +49,7 @@ public class WhatsappServiceTest
         var protectorMock = new Mock<ISecretProtector>();
 
         var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>(),
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
         var toolProvider = new PowerBIToolProvider(
             new Mock<IAgentPowerBIConfigRepository<AgentPowerBIConfig>>().Object,
             new Mock<IPowerBIDatasetRepository<PowerBIDataset>>().Object,
@@ -63,7 +63,7 @@ public class WhatsappServiceTest
         _sessionRepoMock.Setup(r => r.CreateAsync(It.IsAny<ChatSession>())).ReturnsAsync((ChatSession s) => { s.ChatSessionId = 1; return s; });
 
         _sut = new WhatsappService(_wppMock.Object, _agentRepoMock.Object, agentService, chatService, _access.Service, config,
-            NullLogger<WhatsappService>.Instance);
+            NullLogger<WhatsappService>.Instance, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy());
     }
 
     private static JsonElement Payload(string from, string body = "oi", string type = "chat", bool isGroup = false, string? author = null)
@@ -284,5 +284,70 @@ public class WhatsappServiceTest
         Assert.Equal("QRCODE", result.Status);
         Assert.False(result.IsConnected);
         Assert.Equal("data:image/png;base64,QR2", result.QrCode);
+    }
+
+    // ---------- Plano sem WhatsApp (feature 028, T040) ----------
+
+    [Theory]
+    [InlineData("free")]
+    [InlineData("basic")]
+    [InlineData("pro")]
+    public async Task ProcessWebhookAsync_ShouldIgnoreTheMessage_WhenThePlanHasNoWhatsapp(string planKey)
+    {
+        _agent.PlanKey = planKey;
+
+        await _sut.ProcessWebhookAsync(Slug, Payload("5511987654321@c.us"));
+
+        VerifyReachedChat(Times.Never());
+        _wppMock.Verify(w => w.SendMessageAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _access.Contacts.VerifyNoOtherCalls();
+        // A configuracao fica guardada (FR-010).
+        Assert.Equal("token", _agent.WhatsappToken);
+    }
+
+    [Fact]
+    public async Task ProcessWebhookAsync_ShouldIgnoreEvenTheTypeRejection_WhenThePlanHasNoWhatsapp()
+    {
+        _agent.PlanKey = "basic";
+
+        await _sut.ProcessWebhookAsync(Slug, Payload("5511987654321@c.us", "", "ptt"));
+
+        _wppMock.Verify(w => w.SendMessageAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessWebhookAsync_ShouldReachChat_WhenThePlanIncludesWhatsapp()
+    {
+        _agent.PlanKey = "business";
+
+        await _sut.ProcessWebhookAsync(Slug, Payload("5511987654321@c.us"));
+
+        VerifyReachedChat(Times.Once());
+    }
+
+    public static TheoryData<string, Func<WhatsappService, Task>> ConfigOperations() => new()
+    {
+        { "start-session", s => s.StartSessionAsync(Slug, OwnerId) },
+        { "qrcode", s => s.GetQrCodeAsync(Slug, OwnerId) },
+        { "status", s => s.GetStatusAsync(Slug, OwnerId) },
+        { "disconnect", s => s.DisconnectAsync(Slug, OwnerId) }
+    };
+
+    [Theory]
+    [MemberData(nameof(ConfigOperations))]
+    public async Task ConfigOperations_ShouldRefuseWithoutCallingWppConnect_WhenThePlanHasNoWhatsapp(string operation, Func<WhatsappService, Task> act)
+    {
+        _agent.PlanKey = "pro";
+        ArrangeOwnedAgent();
+
+        var ex = await Assert.ThrowsAsync<AvaBot.Application.Services.Plans.PlanFeatureUnavailableException>(() => act(_sut));
+
+        Assert.Equal(AvaBot.DTO.PlanFeature.Whatsapp, ex.Feature);
+        Assert.Equal("O plano Pro não inclui o WhatsApp. Disponível a partir do plano Business.", ex.Message);
+        Assert.False(string.IsNullOrEmpty(operation));
+        _wppMock.Verify(w => w.StartSessionAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _wppMock.Verify(w => w.GetQrCodeAsync(It.IsAny<string>()), Times.Never);
+        _wppMock.Verify(w => w.GetSessionStateAsync(It.IsAny<string>()), Times.Never);
+        _wppMock.Verify(w => w.LogoutSessionAsync(It.IsAny<string>()), Times.Never);
     }
 }

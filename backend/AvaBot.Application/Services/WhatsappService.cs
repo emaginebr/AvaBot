@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
@@ -17,6 +18,7 @@ public class WhatsappService
     private readonly ChatService _chatService;
     private readonly WhatsappAccessService _accessService;
     private readonly ILogger<WhatsappService> _logger;
+    private readonly IAgentPlanPolicy _planPolicy;
     private readonly string _webhookBaseUrl;
     private static readonly long _startTimestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _botLidCache = new();
@@ -29,8 +31,10 @@ public class WhatsappService
         ChatService chatService,
         WhatsappAccessService accessService,
         IConfiguration configuration,
-        ILogger<WhatsappService> logger)
+        ILogger<WhatsappService> logger,
+        IAgentPlanPolicy planPolicy)
     {
+        _planPolicy = planPolicy;
         _wppConnect = wppConnect;
         _agentRepo = agentRepo;
         _agentService = agentService;
@@ -44,6 +48,7 @@ public class WhatsappService
     {
         var agent = await _agentService.GetAccessibleBySlugAsync(slug, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
+        _planPolicy.Ensure(agent, PlanFeature.Whatsapp);
 
         var sessionName = slug;
         var webhookUrl = $"{_webhookBaseUrl}/whatsapp/{slug}/webhook";
@@ -254,6 +259,13 @@ public class WhatsappService
             return;
         }
 
+        // Feature 028: fora do plano o WhatsApp nao responde; a sessao e a configuracao ficam guardadas.
+        if (!_planPolicy.Has(resolvedAgent, PlanFeature.Whatsapp))
+        {
+            _logger.LogInformation("[WhatsApp Webhook] Mensagem ignorada: o plano do agente nao inclui o WhatsApp. agente={Slug}", slug);
+            return;
+        }
+
         // Controle de acesso (feature 018): antes de rejeicao de tipo, sessao e IA.
         if (resolvedAgent.WhatsappAccessMode == WhatsappAccessMode.Restricted)
         {
@@ -381,6 +393,7 @@ public class WhatsappService
     {
         var agent = await _agentService.GetAccessibleBySlugAsync(slug, userId)
             ?? throw new KeyNotFoundException("Agente nao encontrado");
+        _planPolicy.Ensure(agent, PlanFeature.Whatsapp);
 
         if (string.IsNullOrEmpty(agent.WhatsappToken))
             throw new InvalidOperationException("Agente nao possui sessao WhatsApp ativa. Chame /start-session primeiro.");

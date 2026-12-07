@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Plans;
 using AvaBot.DTO;
 
 namespace AvaBot.API.Controllers;
@@ -39,7 +40,7 @@ public class WhatsappController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao iniciar sessao: {ex.Message}"));
         }
@@ -67,7 +68,7 @@ public class WhatsappController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao obter QR code: {ex.Message}"));
         }
@@ -95,7 +96,7 @@ public class WhatsappController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao consultar status: {ex.Message}"));
         }
@@ -123,7 +124,7 @@ public class WhatsappController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao encerrar sessao: {ex.Message}"));
         }

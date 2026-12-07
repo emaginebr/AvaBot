@@ -14,14 +14,14 @@ namespace AvaBot.API.Mcp.Tools;
 [McpServerToolType]
 public sealed class ChannelTools
 {
-    private readonly AgentService _agentService;
+    private readonly McpAgentAccess _access;
     private readonly TelegramService _telegramService;
     private readonly WhatsappService _whatsappService;
     private readonly ILogger<ChannelTools> _logger;
 
-    public ChannelTools(AgentService agentService, TelegramService telegramService, WhatsappService whatsappService, ILogger<ChannelTools> logger)
+    public ChannelTools(McpAgentAccess access, TelegramService telegramService, WhatsappService whatsappService, ILogger<ChannelTools> logger)
     {
-        _agentService = agentService;
+        _access = access;
         _telegramService = telegramService;
         _whatsappService = whatsappService;
         _logger = logger;
@@ -33,8 +33,9 @@ public sealed class ChannelTools
     public static string MissingTokenMessage(string agentName) =>
         $"Este agente nao tem bot do Telegram configurado. Peca ao usuario para informar o token no painel, em Agentes > {agentName} > Telegram.";
 
-    private async Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller) =>
-        await _agentService.GetAccessibleByIdAsync(agentId, caller.UserId) ?? throw new KeyNotFoundException(AgentTools.NotFoundMessage);
+    // Feature 028: MCP e o canal da ferramenta no plano do agente.
+    private Task<Agent> ResolveAgentAsync(long agentId, McpCaller caller, PlanFeature channel) =>
+        _access.ResolveAsync(agentId, caller, channel);
 
     [McpServerTool(Name = "obter_telegram", Title = "Situacao do Telegram", ReadOnly = true, Idempotent = true)]
     [Description("Situacao do bot do Telegram de um agente: nome do bot, se o token foi configurado pelo usuario e se o webhook esta registrado (com a URL). Nunca devolve o token nem o segredo do webhook.")]
@@ -43,7 +44,7 @@ public sealed class ChannelTools
 
     public Task<CallToolResult> ObterTelegramAsync(McpCaller caller, long agentId) => McpToolResults.RunAsync(_logger, "obter_telegram", async () =>
     {
-        var agent = await ResolveAgentAsync(agentId, caller);
+        var agent = await ResolveAgentAsync(agentId, caller, PlanFeature.Telegram);
 
         // Sem token nao ha o que perguntar ao Telegram.
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
@@ -66,7 +67,7 @@ public sealed class ChannelTools
 
     public Task<CallToolResult> RegistrarWebhookTelegramAsync(McpCaller caller, long agentId) => McpToolResults.RunAsync(_logger, "registrar_webhook_telegram", async () =>
     {
-        var agent = await ResolveAgentAsync(agentId, caller);
+        var agent = await ResolveAgentAsync(agentId, caller, PlanFeature.Telegram);
         if (string.IsNullOrEmpty(agent.TelegramBotToken))
             throw new InvalidOperationException(MissingTokenMessage(agent.Name));
 
@@ -87,7 +88,7 @@ public sealed class ChannelTools
 
     public Task<CallToolResult> ObterWhatsappAsync(McpCaller caller, long agentId) => McpToolResults.RunAsync(_logger, "obter_whatsapp", async () =>
     {
-        var agent = await ResolveAgentAsync(agentId, caller);
+        var agent = await ResolveAgentAsync(agentId, caller, PlanFeature.Whatsapp);
 
         // Sem sessao iniciada no painel nao ha o que consultar no WPP Connect.
         if (string.IsNullOrEmpty(agent.WhatsappToken))

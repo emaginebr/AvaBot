@@ -6,6 +6,10 @@ import { AuthService } from './AuthService'
 let _apiUrl: string | undefined
 export function setApiUrl(url: string) { _apiUrl = url }
 const getApiUrl = () => _apiUrl ?? import.meta.env.VITE_API_URL
+/** Base da API em uso (no widget, a informada em Avabot.init). */
+export const getAgentApiUrl = (): string => getApiUrl() ?? ''
+/** O widget roda no site do cliente: caminhos relativos precisam da origem da AvaBot. */
+export const isApiUrlOverridden = () => _apiUrl !== undefined
 
 const getPublicHeaders = (): HeadersInit => ({
   'Content-Type': 'application/json',

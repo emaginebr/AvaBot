@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using AvaBot.Domain.Models;
 using AvaBot.Domain.Enums;
 using AvaBot.DTO;
@@ -32,6 +33,9 @@ public class AvaBotContext : DbContext
     public DbSet<WhatsappSenderState> WhatsappSenderStates { get; set; }
     public DbSet<AiUsageRecord> AiUsageRecords { get; set; }
     public DbSet<AgentTokenBalance> AgentTokenBalances { get; set; }
+    public DbSet<AgentPlanChange> AgentPlanChanges { get; set; }
+    public DbSet<AgentTokenPack> AgentTokenPacks { get; set; }
+    public DbSet<AgentImage> AgentImages { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -219,11 +223,90 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.PowerBIEnabled).HasColumnName("powerbi_enabled").HasDefaultValue(false).IsRequired();
             entity.Property(e => e.OwnerUserId).HasColumnName("owner_user_id");
             entity.HasIndex(e => e.OwnerUserId).HasDatabaseName("ix_avabot_agents_owner_user_id");
+            // Feature 028: plano do agente (catalogo na configuracao) e saldo de tokens avulsos.
+            entity.Property(e => e.PlanKey).HasColumnName("plan_key").HasMaxLength(40).HasDefaultValue(PlanKeys.Max).IsRequired();
+            entity.Property(e => e.BillingCycle).HasColumnName("billing_cycle").HasDefaultValue(BillingCycle.Monthly).IsRequired();
+            entity.Property(e => e.PlanStartedAt).HasColumnName("plan_started_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.PlanRenewsAt).HasColumnName("plan_renews_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.ExtraTokenBalance).HasColumnName("extra_token_balance").HasDefaultValue(0L).IsRequired();
+            // O saldo avulso so muda por UPDATE atomico (credito de pacote, debito do excedente): o
+            // UpdateAsync do agente nunca regrava um valor lido antes (research R8).
+            entity.Property(e => e.ExtraTokenBalance).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
 
             entity.HasOne(e => e.Owner)
                 .WithMany(u => u.Agents)
                 .HasForeignKey(e => e.OwnerUserId)
                 .HasConstraintName("avabot_fk_users_agents")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentPlanChange (feature 028): historico de planos do agente.
+        modelBuilder.Entity<AgentPlanChange>(entity =>
+        {
+            entity.ToTable("avabot_agent_plan_changes");
+            entity.HasKey(e => e.AgentPlanChangeId).HasName("avabot_agent_plan_changes_pkey");
+            entity.Property(e => e.AgentPlanChangeId).HasColumnName("agent_plan_change_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.FromPlanKey).HasColumnName("from_plan_key").HasMaxLength(40);
+            entity.Property(e => e.ToPlanKey).HasColumnName("to_plan_key").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.BillingCycle).HasColumnName("billing_cycle").IsRequired();
+            entity.Property(e => e.ChangedByUserId).HasColumnName("changed_by_user_id");
+            entity.Property(e => e.Reason).HasColumnName("reason").IsRequired();
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => new { e.AgentId, e.CreatedAt }).HasDatabaseName("ix_avabot_agent_plan_changes_agent_id_created_at");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany(a => a.PlanChanges)
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("fk_agent_plan_change")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.ChangedBy)
+                .WithMany()
+                .HasForeignKey(e => e.ChangedByUserId)
+                .HasConstraintName("fk_user_agent_plan_change")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentTokenPack (feature 028): pacotes de tokens avulsos.
+        modelBuilder.Entity<AgentTokenPack>(entity =>
+        {
+            entity.ToTable("avabot_agent_token_packs");
+            entity.HasKey(e => e.AgentTokenPackId).HasName("avabot_agent_token_packs_pkey");
+            entity.Property(e => e.AgentTokenPackId).HasColumnName("agent_token_pack_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.Tokens).HasColumnName("tokens").IsRequired();
+            entity.Property(e => e.AddedByUserId).HasColumnName("added_by_user_id").IsRequired();
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => new { e.AgentId, e.CreatedAt }).HasDatabaseName("ix_avabot_agent_token_packs_agent_id_created_at");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany(a => a.TokenPacks)
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("fk_agent_token_pack")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.AddedBy)
+                .WithMany()
+                .HasForeignKey(e => e.AddedByUserId)
+                .HasConstraintName("fk_user_agent_token_pack")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentImage (feature 028): imagem do agente, uma por agente.
+        modelBuilder.Entity<AgentImage>(entity =>
+        {
+            entity.ToTable("avabot_agent_images");
+            entity.HasKey(e => e.AgentId).HasName("avabot_agent_images_pkey");
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").ValueGeneratedNever();
+            entity.Property(e => e.Content).HasColumnName("content").HasColumnType("bytea").IsRequired();
+            entity.Property(e => e.ContentType).HasColumnName("content_type").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.SizeBytes).HasColumnName("size_bytes").IsRequired();
+            entity.Property(e => e.Sha256).HasColumnName("sha256").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
+
+            entity.HasOne(e => e.Agent)
+                .WithOne(a => a.Image)
+                .HasForeignKey<AgentImage>(e => e.AgentId)
+                .HasConstraintName("fk_agent_image")
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 

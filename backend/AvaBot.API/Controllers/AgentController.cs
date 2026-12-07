@@ -1,9 +1,11 @@
 using AutoMapper;
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.DTO;
 using AvaBot.Domain.Models;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Application.Services.AiConfig;
 using AvaBot.API.Auth;
 using AvaBot.Infra.Interfaces.AppServices;
@@ -19,6 +21,9 @@ public class AgentController : ControllerBase
     private readonly SearchService _searchService;
     private readonly ChatService _chatService;
     private readonly AgentAiConfigService _aiConfigService;
+    private readonly AgentImageService _imageService;
+    private readonly IAgentPlanPolicy _planPolicy;
+    private readonly IValidator<AgentInsertInfo> _insertValidator;
     private readonly IMapper _mapper;
 
     public AgentController(
@@ -26,12 +31,18 @@ public class AgentController : ControllerBase
         SearchService searchService,
         ChatService chatService,
         AgentAiConfigService aiConfigService,
+        AgentImageService imageService,
+        IAgentPlanPolicy planPolicy,
+        IValidator<AgentInsertInfo> insertValidator,
         IMapper mapper)
     {
         _agentService = agentService;
         _searchService = searchService;
         _chatService = chatService;
         _aiConfigService = aiConfigService;
+        _imageService = imageService;
+        _planPolicy = planPolicy;
+        _insertValidator = insertValidator;
         _mapper = mapper;
     }
 
@@ -42,7 +53,14 @@ public class AgentController : ControllerBase
         {
             var agents = await _agentService.GetAllAsync(User.GetUserId());
             var userId = User.GetUserId();
-            var result = agents.Select(a => ToInfo(a, userId)).ToList();
+            // Feature 028: imageUrl de todos os agentes numa consulta so.
+            var imageUrls = await _imageService.GetImageUrlsAsync(agents);
+            var result = agents.Select(a =>
+            {
+                var info = ToInfoWithoutImage(a, userId);
+                info.ImageUrl = imageUrls.GetValueOrDefault(a.AgentId);
+                return info;
+            }).ToList();
             return Ok(Result<List<AgentInfo>>.Success(result, "Agentes listados com sucesso"));
         }
         catch (UnauthorizedAccessException)
@@ -50,7 +68,7 @@ public class AgentController : ControllerBase
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
 
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
@@ -66,16 +84,20 @@ public class AgentController : ControllerBase
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
-            var publicInfo = _mapper.Map<AgentInfo>(agent);
-            _aiConfigService.ApplyEffective(publicInfo);
-            return Ok(Result<AgentInfo>.Success(publicInfo));
+            // Rota anonima: so dados publicos (nome exibido, imagem, coleta). Nunca credenciais,
+            // plano, dono ou configuracao interna do agente.
+            var publicInfo = _mapper.Map<AgentChatConfigInfo>(agent);
+            publicInfo.DisplayName = _planPolicy.EffectiveName(agent);
+            publicInfo.Name = publicInfo.DisplayName;
+            publicInfo.ImageUrl = await _imageService.GetImageUrlAsync(agent);
+            return Ok(Result<AgentChatConfigInfo>.Success(publicInfo));
         }
         catch (UnauthorizedAccessException)
         {
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
 
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
@@ -94,7 +116,12 @@ public class AgentController : ControllerBase
             if (agent.Status == 0)
                 return Ok(Result<object>.Failure("Agente temporariamente indisponivel"));
 
+            // Feature 028: nome e imagem efetivos; nunca o plano.
             var config = _mapper.Map<AgentChatConfigInfo>(agent);
+            config.DisplayName = _planPolicy.EffectiveName(agent);
+            // Endpoint publico: o nome escolhido nao aparece quando o plano nao permite personalizar (FR-006).
+            config.Name = config.DisplayName;
+            config.ImageUrl = await _imageService.GetImageUrlAsync(agent);
             return Ok(Result<AgentChatConfigInfo>.Success(config));
         }
         catch (UnauthorizedAccessException)
@@ -102,7 +129,7 @@ public class AgentController : ControllerBase
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
 
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
@@ -113,8 +140,16 @@ public class AgentController : ControllerBase
     {
         try
         {
+            // Feature 028: plano e ciclo obrigatorios na criacao (FR-005).
+            var validation = await _insertValidator.ValidateAsync(info);
+            if (!validation.IsValid)
+            {
+                var errors = validation.Errors.Select(e => e.ErrorMessage).Distinct().ToArray();
+                return BadRequest(Result<object>.Failure(errors[0], errors));
+            }
+
             var agent = await _agentService.CreateAsync(info, User.GetUserId());
-            return Created($"/agents/{agent.Slug}", Result<AgentInfo>.Success(ToInfo(agent, User.GetUserId()), "Agente criado com sucesso"));
+            return Created($"/agents/{agent.Slug}", Result<AgentInfo>.Success(await ToInfo(agent, User.GetUserId()), "Agente criado com sucesso"));
         }
         catch (InvalidOperationException ex)
         {
@@ -125,7 +160,7 @@ public class AgentController : ControllerBase
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
 
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
@@ -140,7 +175,7 @@ public class AgentController : ControllerBase
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
-            return Ok(Result<AgentInfo>.Success(ToInfo(agent, User.GetUserId()), "Agente atualizado com sucesso"));
+            return Ok(Result<AgentInfo>.Success(await ToInfo(agent, User.GetUserId()), "Agente atualizado com sucesso"));
         }
         catch (InvalidOperationException ex)
         {
@@ -151,7 +186,7 @@ public class AgentController : ControllerBase
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
 
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
@@ -172,7 +207,7 @@ public class AgentController : ControllerBase
         try
         {
             var agent = await change();
-            return Ok(Result<AgentInfo>.Success(ToInfo(agent, User.GetUserId()), message));
+            return Ok(Result<AgentInfo>.Success(await ToInfo(agent, User.GetUserId()), message));
         }
         catch (KeyNotFoundException)
         {
@@ -186,7 +221,7 @@ public class AgentController : ControllerBase
         {
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
@@ -211,7 +246,7 @@ public class AgentController : ControllerBase
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
 
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
@@ -266,18 +301,26 @@ public class AgentController : ControllerBase
             return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
         }
 
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure(ex.Message));
         }
     }
 
-    /// <summary>AgentInfo com o papel de quem pediu (feature 023).</summary>
-    private AgentInfo ToInfo(Agent agent, long userId)
+    /// <summary>AgentInfo com o papel de quem pediu (feature 023), o plano e a imagem (feature 028).</summary>
+    private async Task<AgentInfo> ToInfo(Agent agent, long userId)
+    {
+        var info = ToInfoWithoutImage(agent, userId);
+        info.ImageUrl = await _imageService.GetImageUrlAsync(agent);
+        return info;
+    }
+
+    private AgentInfo ToInfoWithoutImage(Agent agent, long userId)
     {
         var info = _mapper.Map<AgentInfo>(agent);
         info.IsOwner = agent.OwnerUserId == userId;
         _aiConfigService.ApplyEffective(info);
+        _planPolicy.Apply(info, agent);
         return info;
     }
 }

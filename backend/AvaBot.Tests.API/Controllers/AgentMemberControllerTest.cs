@@ -25,7 +25,7 @@ public class AgentMemberControllerTest : TestBase
 
     private async Task<long> CreateAgentAsync()
     {
-        var response = await Api("agents").PostJsonAsync(new { name = $"Compartilhado {Guid.NewGuid():N}" });
+        var response = await Api("agents").PostJsonAsync(new { name = $"Compartilhado {Guid.NewGuid():N}", planKey = "max", billingCycle = "monthly" });
         return (await response.GetJsonAsync<ApiResult<AgentResponse>>()).Dados!.AgentId;
     }
 

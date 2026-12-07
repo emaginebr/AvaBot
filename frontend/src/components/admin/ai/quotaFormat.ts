@@ -16,6 +16,16 @@ export const formatRenewal = (isoDate: string) => {
   return `${day === 1 ? '1º' : day} de ${MONTHS[month - 1]}`
 }
 
-/** Percentual usado, entre 0 e 100. */
-export const usedPercent = (quota: TokenQuotaInfo) =>
-  quota.quotaTokens > 0 ? Math.min(100, Math.round((quota.usedTokens / quota.quotaTokens) * 100)) : 100
+/** Saldo mensal (tokens do plano). Antes da feature 028 o servidor só mandava quota/used. */
+export const monthlyOf = (quota: TokenQuotaInfo) => {
+  const total = quota.monthlyQuotaTokens ?? quota.quotaTokens
+  const used = quota.monthlyUsedTokens ?? quota.usedTokens
+  const remaining = quota.monthlyRemainingTokens ?? Math.max(0, total - used)
+  return { quota: total, used, remaining }
+}
+
+/** Percentual usado da cota mensal, entre 0 e 100. */
+export const usedPercent = (quota: TokenQuotaInfo) => {
+  const monthly = monthlyOf(quota)
+  return monthly.quota > 0 ? Math.min(100, Math.round((monthly.used / monthly.quota) * 100)) : 100
+}

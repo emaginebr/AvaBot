@@ -10,7 +10,7 @@ public class AgentControllerTest : TestBase
     private async Task<AgentResponse> CreateAgentAsync(string name = "Test Agent")
     {
         var response = await Api("agents")
-            .PostJsonAsync(new { name });
+            .PostJsonAsync(new { name, planKey = "max", billingCycle = "monthly" });
         var body = await response.GetJsonAsync<ApiResult<AgentResponse>>();
         return body.Dados!;
     }
@@ -22,6 +22,8 @@ public class AgentControllerTest : TestBase
             .PostJsonAsync(new
             {
                 name = "Integration Test Agent",
+                planKey = "max",
+                billingCycle = "monthly",
                 description = "Created by integration test",
                 collectName = true,
                 collectEmail = false,
@@ -72,6 +74,11 @@ public class AgentControllerTest : TestBase
         var body = await response.GetJsonAsync<ApiResult<AgentResponse>>();
         body.Sucesso.Should().BeTrue();
         body.Dados!.Slug.Should().Be(created.Slug);
+
+        // Rota anonima: nenhuma credencial nem dado interno no corpo.
+        var raw = await Api($"agents/{created.Slug}").GetStringAsync();
+        raw.Should().NotContain("telegramBotToken").And.NotContain("telegramWebhookSecret")
+            .And.NotContain("whatsappToken").And.NotContain("planKey");
     }
 
     [Fact]
@@ -89,6 +96,8 @@ public class AgentControllerTest : TestBase
             .PostJsonAsync(new
             {
                 name = "Config Agent Test",
+                planKey = "max",
+                billingCycle = "monthly",
                 collectName = true,
                 collectEmail = true,
                 collectPhone = false

@@ -41,7 +41,8 @@ public class PowerBIToolProvider
 
     public async Task<PowerBIToolset?> GetToolsetAsync(Agent agent, long? sessionId, string userQuestion)
     {
-        if (!agent.PowerBIEnabled)
+        // Feature 028: fora do plano o chat nao oferece as ferramentas; a configuracao fica guardada.
+        if (!agent.PowerBIEnabled || !Plans.AgentPlanPolicy.Allows(_configuration, agent, PlanFeature.PowerBI))
             return null;
 
         var config = await _configRepository.GetByAgentIdAsync(agent.AgentId);

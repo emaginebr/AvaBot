@@ -15,12 +15,14 @@ public sealed class KnowledgeTools
 
     private readonly KnowledgeFileService _fileService;
     private readonly IMapper _mapper;
+    private readonly McpAgentAccess _access;
     private readonly ILogger<KnowledgeTools> _logger;
 
-    public KnowledgeTools(KnowledgeFileService fileService, IMapper mapper, ILogger<KnowledgeTools> logger)
+    public KnowledgeTools(KnowledgeFileService fileService, IMapper mapper, McpAgentAccess access, ILogger<KnowledgeTools> logger)
     {
         _fileService = fileService;
         _mapper = mapper;
+        _access = access;
         _logger = logger;
     }
 
@@ -44,6 +46,7 @@ public sealed class KnowledgeTools
 
     public Task<CallToolResult> ListarDocumentosAsync(McpCaller caller, long agentId) => McpToolResults.RunAsync(_logger, "listar_documentos", async () =>
     {
+        await _access.ResolveAsync(agentId, caller);
         var files = await _fileService.ListAsync(agentId, caller.UserId);
         return _mapper.Map<List<KnowledgeFileInfo>>(files);
     });
@@ -59,6 +62,7 @@ public sealed class KnowledgeTools
 
     public Task<CallToolResult> AdicionarDocumentoAsync(McpCaller caller, long agentId, KnowledgeDocumentMcpInsertInfo info) => McpToolResults.RunAsync(_logger, "adicionar_documento", async () =>
     {
+        await _access.ResolveAsync(agentId, caller);
         var file = await _fileService.AddTextAsync(agentId, caller.UserId, info.FileName, info.Content);
         return _mapper.Map<KnowledgeFileInfo>(file);
     });
@@ -74,6 +78,7 @@ public sealed class KnowledgeTools
     public Task<CallToolResult> ReprocessarDocumentoAsync(McpCaller caller, long agentId, long knowledgeFileId) => McpToolResults.RunAsync(_logger, "reprocessar_documento", () =>
         TranslateAsync(async () =>
         {
+            await _access.ResolveAsync(agentId, caller);
             var file = await _fileService.ReprocessAsync(agentId, caller.UserId, knowledgeFileId);
             return _mapper.Map<KnowledgeFileInfo>(file);
         }));
@@ -89,6 +94,7 @@ public sealed class KnowledgeTools
     public Task<CallToolResult> RemoverDocumentoAsync(McpCaller caller, long agentId, long knowledgeFileId) => McpToolResults.RunAsync(_logger, "remover_documento", () =>
         TranslateAsync(async () =>
         {
+            await _access.ResolveAsync(agentId, caller);
             await _fileService.DeleteAsync(agentId, caller.UserId, knowledgeFileId);
             return new McpMessageInfo { Message = "Documento removido" };
         }));

@@ -34,8 +34,8 @@ builder.Logging.AddConfiguration(builder.Configuration.GetSection("Logging"));
 // DI
 builder.Services.AddAvaBotServices(builder.Configuration);
 
-// Controllers
-builder.Services.AddControllers();
+// Controllers. Feature 028: recurso fora do plano vira 403 num ponto so.
+builder.Services.AddControllers(options => options.Filters.Add<AvaBot.API.Filters.PlanFeatureExceptionFilter>());
 
 // Validators: consumidos explicitamente pelos controllers (sem auto-validacao global)
 builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
@@ -89,6 +89,8 @@ builder.Services.AddAuthorization(options =>
         policy.AddAuthenticationSchemes(McpAccessKeyAuthenticationHandler.SchemeName).RequireAuthenticatedUser());
 });
 builder.Services.AddSingleton<JwtTokenIssuer>();
+// Feature 028: resolve o agente das ferramentas MCP conferindo o plano.
+builder.Services.AddScoped<McpAgentAccess>();
 
 // Servidor MCP (feature 017): Streamable HTTP sem estado em /mcp; uma classe de ferramentas por grupo.
 builder.Services.AddMcpServer(options =>

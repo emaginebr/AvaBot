@@ -13,5 +13,10 @@ public static class McpServerInstructions
         "(4) Listas sao paginadas; peca as proximas paginas. " +
         "(5) testar_agente nao cria conversa publica, mas as consultas Power BI do teste entram no log de consultas. " +
         "(6) Controle de acesso do WhatsApp: no modo 2 so contatos autorizados usam a IA; os demais recebem frases prontas " +
-        "e podem pedir acesso, que o usuario aprova ou rejeita (ferramentas *_whatsapp).";
+        "e podem pedir acesso, que o usuario aprova ou rejeita (ferramentas *_whatsapp). " +
+        "(7) Planos: cada agente tem um plano. So os agentes cujo plano inclui o MCP (mcp = true em listar_agentes) podem ser " +
+        "operados pelas ferramentas; os demais respondem com a mensagem do plano, que cita o plano minimo. Telegram, WhatsApp e " +
+        "Power BI tambem exigem o recurso no plano. criar_agente exige o plano (free, basic, pro, business, business_bi ou max) " +
+        "e aceita o ciclo (mensal ou anual, padrao mensal); no free o agente se chama Ava. Trocar de plano e adicionar tokens " +
+        "avulsos sao acoes do dono no painel, em Plano e em Modelos de IA.";
 }

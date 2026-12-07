@@ -38,7 +38,7 @@ public class SessionControllerTest
         _mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
         var agentService = new AgentService(_agentRepoMock.Object, new Mock<ISecretProtector>().Object, _mapper, Mock.Of<IEmailNotificationService>(),
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
 
         var chunkRepositoryMock = new Mock<IKnowledgeChunkRepository>();
         var openAIMock = new Mock<IAiService>();

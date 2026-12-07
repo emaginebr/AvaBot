@@ -12,6 +12,8 @@ public class ChatSessionControllerTest : TestBase
             .PostJsonAsync(new
             {
                 name = $"Chat Agent {Guid.NewGuid():N}"[..20],
+                planKey = "max",
+                billingCycle = "monthly",
                 collectName,
                 collectEmail = false,
                 collectPhone = false

@@ -35,6 +35,15 @@ public class Agent
     // Dono do agente: so ele suspende/reativa e remove membros (feature 023); sempre e membro.
     // Nulo so entre a migracao de schema e o bootstrap da conta do administrador (feature 016).
     public long? OwnerUserId { get; set; }
+    // Feature 028: plano do agente (chave do catalogo Plans), ciclo e datas. O padrao "max" so vale
+    // para objetos montados em memoria: a criacao sempre grava o plano escolhido e a migracao pos
+    // os agentes existentes no Max (research R9).
+    public string PlanKey { get; set; } = PlanKeys.Max;
+    public BillingCycle BillingCycle { get; set; } = BillingCycle.Monthly;
+    public DateTime PlanStartedAt { get; set; }
+    public DateTime PlanRenewsAt { get; set; }
+    /// <summary>Saldo de tokens avulsos (research R8). So muda por UPDATE atomico no repositorio.</summary>
+    public long ExtraTokenBalance { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
@@ -47,6 +56,13 @@ public class Agent
     public ICollection<AgentTokenBalance> TokenBalances { get; set; } = new List<AgentTokenBalance>();
     public ICollection<WhatsappContact> WhatsappContacts { get; set; } = new List<WhatsappContact>();
     public ICollection<WhatsappAccessRequest> WhatsappAccessRequests { get; set; } = new List<WhatsappAccessRequest>();
+    public AgentImage? Image { get; set; }
+    public ICollection<AgentPlanChange> PlanChanges { get; set; } = new List<AgentPlanChange>();
+    public ICollection<AgentTokenPack> TokenPacks { get; set; } = new List<AgentTokenPack>();
+
+    /// <summary>Data de renovacao do plano: um mes ou um ano apos o inicio (FR-012).</summary>
+    public static DateTime RenewalFor(DateTime startedAt, BillingCycle cycle) =>
+        cycle == BillingCycle.Annual ? startedAt.AddYears(1) : startedAt.AddMonths(1);
 
     /// <summary>Texto efetivo da frase pronta: o personalizado ou, se nulo, o padrao.</summary>
     public string GetWhatsappMessage(WhatsappAccessMessage kind) => kind switch

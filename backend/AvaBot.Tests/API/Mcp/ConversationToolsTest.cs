@@ -44,16 +44,16 @@ public class ConversationToolsTest
         var datasetRepoMock = new Mock<IPowerBIDatasetRepository<PowerBIDataset>>();
 
         var agentService = new AgentService(_agentRepoMock.Object, protectorMock.Object, mapper, Mock.Of<IEmailNotificationService>(),
-            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()));
+            Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.AvaBotModelsSettings()), AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Mock.Of<AvaBot.Infra.Interfaces.Repository.IAgentPlanChangeRepository<AvaBot.Domain.Models.AgentPlanChange>>());
         var sessionQuery = new SessionQueryService(_agentRepoMock.Object, _sessionRepoMock.Object, _messageRepoMock.Object, _telegramRepoMock.Object, mapper);
         var powerBIService = new PowerBIService(_agentRepoMock.Object, configRepoMock.Object, datasetRepoMock.Object, _queryLogRepoMock.Object,
-            clientMock.Object, protectorMock.Object, new PowerBISchemaBuilder(clientMock.Object), NullLogger<PowerBIService>.Instance);
+            clientMock.Object, protectorMock.Object, new PowerBISchemaBuilder(clientMock.Object), NullLogger<PowerBIService>.Instance, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy());
         var toolProvider = new PowerBIToolProvider(configRepoMock.Object, datasetRepoMock.Object, _queryLogRepoMock.Object, clientMock.Object,
             protectorMock.Object, config, NullLogger<PowerBIToolProvider>.Instance);
         var chatService = new ChatService(new SearchService(chunkRepositoryMock.Object), _openAIMock.Object, _sessionRepoMock.Object, _messageRepoMock.Object,
             _agentRepoMock.Object, toolProvider, config, NullLogger<ChatService>.Instance);
 
-        _sut = new ConversationTools(sessionQuery, agentService, powerBIService, chatService, NullLogger<ConversationTools>.Instance);
+        _sut = new ConversationTools(sessionQuery, agentService, powerBIService, chatService, new AvaBot.API.Mcp.McpAgentAccess(agentService, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy()), NullLogger<ConversationTools>.Instance);
 
         var agent = new Agent { AgentId = AgentId, OwnerUserId = OwnerId, Slug = "agente", Name = "Agente", ChatModel = "gpt-4o", SystemPrompt = "p" };
         _agentRepoMock.Setup(r => r.GetByIdAsync(AgentId, OwnerId)).ReturnsAsync(agent);

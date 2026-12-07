@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import QuotaCard from '../../components/admin/ai/QuotaCard'
+import { monthlyOf } from '../../components/admin/ai/quotaFormat'
+import TokenPacksCard from '../../components/admin/plans/TokenPacksCard'
+import Alert from '../../components/admin/ui/Alert'
 import ModelCard from '../../components/admin/ai/ModelCard'
 import type { ModelFieldErrors, ModelFormState } from '../../components/admin/ai/ModelCard'
 import Button from '../../components/admin/ui/Button'
@@ -72,7 +75,10 @@ const AiModelsEditor = ({ catalog, config, saving, testing, save, test }: Editor
   const [errors, setErrors] = useState<ModelFieldErrors>({})
   const [promptError, setPromptError] = useState<string>()
   const [testResult, setTestResult] = useState<AiConnectionTestResult | null>(null)
+  // Saldo exibido; muda na hora quando um pacote de tokens avulsos é adicionado (feature 028).
+  const [quota, setQuota] = useState(config.quota)
   const [confirm, confirmDialog] = useConfirm()
+  const noTokens = monthlyOf(quota).quota <= 0 && (quota.extraTokens ?? 0) <= 0
 
   const changeModel = (patch: Partial<ModelFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -138,7 +144,19 @@ const AiModelsEditor = ({ catalog, config, saving, testing, save, test }: Editor
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-5" noValidate>
-      {config.mode === 'avabot' && <QuotaCard quota={config.quota} />}
+      {config.mode === 'avabot' && (
+        <>
+          {noTokens && (
+            <Alert tone="warn" icon="alert">
+              Este plano não inclui tokens. Adicione tokens avulsos ou use modelos próprios.
+            </Alert>
+          )}
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <QuotaCard quota={quota} />
+            <TokenPacksCard agentId={config.agentId} onQuotaChange={setQuota} />
+          </div>
+        </>
+      )}
 
       <Card aria-labelledby="ia-prompt-titulo">
         <CardHeader

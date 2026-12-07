@@ -1,43 +1,43 @@
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
-using AvaBot.DTO.Settings;
 using AvaBot.Infra.Interfaces.AppServices;
 using AvaBot.Infra.Interfaces.Repository;
 using AvaBot.Infra.Repository;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace AvaBot.Application.Services.AiConfig;
 
 /// <summary>
-/// Cota mensal de tokens dos modelos da AvaBot (feature 027, research R5). O mes e o do horario de
-/// Brasilia; a linha do mes nasce na primeira consulta com a cota configurada, entao a virada do mes
-/// renova o saldo sem job.
+/// Saldo de tokens dos modelos da AvaBot (feature 027, research R5; feature 028, research R7/R8).
+/// A cota mensal vem do plano do agente; o mes e o do horario de Brasilia e a linha do mes nasce na
+/// primeira consulta, entao a virada do mes renova o saldo sem job. O saldo avulso fica no agente,
+/// nao expira e so e usado depois do mensal.
 /// </summary>
 public class TokenQuotaService : ITokenQuotaService
 {
-    /// <summary>Abaixo desta fracao do saldo, o status vira "low".</summary>
+    /// <summary>Abaixo desta fracao da cota mensal (sem avulso), o status vira "low".</summary>
     public const double LowBalanceFraction = 0.10;
 
     private readonly IAgentTokenBalanceRepository<AgentTokenBalance> _repository;
-    private readonly AvaBotModelsSettings _settings;
+    private readonly IAgentPlanPolicy _planPolicy;
     private readonly ILogger<TokenQuotaService> _logger;
     private readonly Func<DateTime> _utcNow;
 
     public TokenQuotaService(
         IAgentTokenBalanceRepository<AgentTokenBalance> repository,
-        IOptions<AvaBotModelsSettings> settings,
+        IAgentPlanPolicy planPolicy,
         ILogger<TokenQuotaService> logger)
-        : this(repository, settings, logger, () => DateTime.UtcNow) { }
+        : this(repository, planPolicy, logger, () => DateTime.UtcNow) { }
 
     public TokenQuotaService(
         IAgentTokenBalanceRepository<AgentTokenBalance> repository,
-        IOptions<AvaBotModelsSettings> settings,
+        IAgentPlanPolicy planPolicy,
         ILogger<TokenQuotaService> logger,
         Func<DateTime> utcNow)
     {
         _repository = repository;
-        _settings = settings.Value;
+        _planPolicy = planPolicy;
         _logger = logger;
         _utcNow = utcNow;
     }
@@ -48,20 +48,27 @@ public class TokenQuotaService : ITokenQuotaService
         return new DateOnly(local.Year, local.Month, 1);
     }
 
-    private long Quota => _settings.MonthlyTokenQuota > 0 ? _settings.MonthlyTokenQuota : AvaBotModelsSettings.DEFAULT_MONTHLY_TOKEN_QUOTA;
-
-    private async Task<AgentTokenBalance> LoadAsync(long agentId, DateOnly period)
+    /// <summary>Plano (cota mensal) e saldo avulso do agente; agente inexistente vale como Gratuito sem avulso.</summary>
+    private async Task<(long MonthlyQuota, long Extra)> LoadAgentAsync(long agentId)
     {
-        await _repository.EnsurePeriodAsync(agentId, period, Quota);
+        var state = await _repository.GetAgentQuotaStateAsync(agentId);
+        var plan = _planPolicy.Get(state?.PlanKey);
+        return (Math.Max(0, plan.MonthlyTokens), state?.ExtraTokenBalance ?? 0);
+    }
+
+    private async Task<AgentTokenBalance> LoadBalanceAsync(long agentId, DateOnly period, long monthlyQuota)
+    {
+        await _repository.EnsurePeriodAsync(agentId, period, monthlyQuota);
         return await _repository.GetAsync(agentId, period)
-            ?? new AgentTokenBalance { AgentId = agentId, PeriodStart = period, QuotaTokens = Quota };
+            ?? new AgentTokenBalance { AgentId = agentId, PeriodStart = period, QuotaTokens = monthlyQuota };
     }
 
     public async Task EnsureAvailableAsync(long agentId, CancellationToken cancellationToken = default)
     {
         var period = PeriodStartFor(_utcNow());
-        var balance = await LoadAsync(agentId, period);
-        if (balance.UsedTokens < balance.QuotaTokens)
+        var (quota, extra) = await LoadAgentAsync(agentId);
+        var balance = await LoadBalanceAsync(agentId, period, quota);
+        if (balance.UsedTokens < balance.QuotaTokens || extra > 0)
             return;
 
         try
@@ -83,8 +90,15 @@ public class TokenQuotaService : ITokenQuotaService
         var period = PeriodStartFor(_utcNow());
         try
         {
-            await _repository.EnsurePeriodAsync(agentId, period, Quota);
-            await _repository.AddUsedAsync(agentId, period, tokens);
+            var (quota, _) = await LoadAgentAsync(agentId);
+            await _repository.EnsurePeriodAsync(agentId, period, quota);
+            var after = await _repository.AddUsedAsync(agentId, period, tokens);
+            if (after == null) return;
+
+            // O que passou da cota mensal sai do saldo avulso (FR-019).
+            var excess = Math.Min(tokens, Math.Max(0, after.UsedTokens - after.QuotaTokens));
+            if (excess > 0)
+                await _repository.DebitExtraAsync(agentId, excess);
         }
         catch (Exception ex)
         {
@@ -96,8 +110,10 @@ public class TokenQuotaService : ITokenQuotaService
     public async Task<TokenQuotaInfo> GetStatusAsync(long agentId, bool appliesToAgent)
     {
         var period = PeriodStartFor(_utcNow());
-        var balance = await LoadAsync(agentId, period);
-        var remaining = balance.QuotaTokens - balance.UsedTokens;
+        var (quota, extra) = await LoadAgentAsync(agentId);
+        var balance = await LoadBalanceAsync(agentId, period, quota);
+        var monthlyRemaining = Math.Max(0, balance.QuotaTokens - balance.UsedTokens);
+        var remaining = monthlyRemaining + Math.Max(0, extra);
 
         return new TokenQuotaInfo
         {
@@ -106,11 +122,15 @@ public class TokenQuotaService : ITokenQuotaService
             RenewsAt = period.AddMonths(1).ToString("yyyy-MM-dd"),
             QuotaTokens = balance.QuotaTokens,
             UsedTokens = balance.UsedTokens,
-            RemainingTokens = Math.Max(0, remaining),
+            MonthlyQuotaTokens = balance.QuotaTokens,
+            MonthlyUsedTokens = balance.UsedTokens,
+            MonthlyRemainingTokens = monthlyRemaining,
+            ExtraTokens = extra,
+            RemainingTokens = remaining,
             BlockedMessages = balance.BlockedMessages,
             Status = remaining <= 0
                 ? "exhausted"
-                : remaining < balance.QuotaTokens * LowBalanceFraction ? "low" : "ok"
+                : extra <= 0 && monthlyRemaining < balance.QuotaTokens * LowBalanceFraction ? "low" : "ok"
         };
     }
 }

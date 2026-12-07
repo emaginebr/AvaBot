@@ -4,6 +4,7 @@ import AdminIcon from '../AdminIcon'
 import NavBadge from './NavBadge'
 import { ADMIN_NAV, findActiveNav, isNavItemActive } from './adminNav'
 import type { AdminNavItem } from './adminNav'
+import type { PlanFeature } from '../../../types/plan'
 
 interface SidebarAccordionProps {
   pathname: string
@@ -13,6 +14,8 @@ interface SidebarAccordionProps {
   whatsappPending: number
   /** Chamado ao clicar em um item (fecha o drawer no mobile). */
   onNavigate?: () => void
+  /** O plano do agente ativo inclui o recurso? Sem ele, o item ganha um cadeado (feature 028). */
+  hasFeature?: (feature: PlanFeature) => boolean
 }
 
 /** Escolha manual do usuário, válida enquanto o grupo da rota ativa não mudar. */
@@ -28,7 +31,7 @@ const itemBase =
  * Menu em sanfona da sidebar: um grupo aberto por vez; o grupo da rota ativa começa aberto.
  * A altura anima via grid-template-rows (0fr → 1fr) e respeita prefers-reduced-motion.
  */
-const SidebarAccordion = ({ pathname, hash, hasAgent, whatsappPending, onNavigate }: SidebarAccordionProps) => {
+const SidebarAccordion = ({ pathname, hash, hasAgent, whatsappPending, onNavigate, hasFeature }: SidebarAccordionProps) => {
   const activeGroupId = findActiveNav(pathname, hash)?.group.id ?? null
   const [manual, setManual] = useState<ManualChoice | null>(null)
   const headerRefs = useRef<(HTMLButtonElement | null)[]>([])
@@ -109,12 +112,14 @@ const SidebarAccordion = ({ pathname, hash, hasAgent, whatsappPending, onNavigat
                     )
                   }
                   const active = isNavItemActive(item, pathname, hash)
+                  const locked = Boolean(item.feature && hasAgent && hasFeature && !hasFeature(item.feature))
                   return (
                     <Link
                       key={item.id}
                       to={item.to}
                       onClick={onNavigate}
                       aria-current={active ? 'page' : undefined}
+                      title={locked ? 'Fora do plano do agente' : undefined}
                       className={`${itemBase} ${
                         active
                           ? 'bg-ava-600 font-medium text-white shadow-[0_4px_12px_-4px_rgb(31_69_241/0.7)]'
@@ -123,7 +128,13 @@ const SidebarAccordion = ({ pathname, hash, hasAgent, whatsappPending, onNavigat
                     >
                       <AdminIcon name={item.icon} className={`h-4 w-4 ${active ? '' : 'opacity-85'}`} />
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {badge > 0 && <NavBadge count={badge} label={`${badge} pedidos pendentes`} />}
+                      {badge > 0 && !locked && <NavBadge count={badge} label={`${badge} pedidos pendentes`} />}
+                      {locked && (
+                        <>
+                          <AdminIcon name="lock" className="h-3.5 w-3.5 opacity-70" />
+                          <span className="sr-only">(fora do plano)</span>
+                        </>
+                      )}
                     </Link>
                   )
                 })}

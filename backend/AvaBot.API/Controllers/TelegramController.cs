@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Plans;
 using AvaBot.DTO;
 using Telegram.Bot.Types;
 
@@ -64,7 +65,7 @@ public class TelegramController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao registrar webhook: {ex.Message}"));
         }
@@ -92,7 +93,7 @@ public class TelegramController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao consultar webhook: {ex.Message}"));
         }
@@ -120,7 +121,7 @@ public class TelegramController : ControllerBase
         {
             return BadRequest(Result<object>.Failure(ex.Message));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
             return StatusCode(500, Result<object>.Failure($"Erro ao regenerar secret: {ex.Message}"));
         }

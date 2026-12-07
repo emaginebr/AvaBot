@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
+import { AgentImageService } from '../../Services/AgentImageService'
 
 interface AvatarBubbleProps {
   message: string
   onClick: () => void
   isOpen: boolean
-  avatarSrc: string
+  /** Ilustração do site; sem ela, a imagem do agente ou a padrão da Ava (feature 028). */
+  avatarSrc?: string
+  /** Nome efetivo do agente (feature 028), usado no texto alternativo. */
+  agentName?: string
   color?: string
 }
 
-const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, color = '#3668fc' }: AvatarBubbleProps) => {
+const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, agentName, color = '#3668fc' }: AvatarBubbleProps) => {
+  const imageSrc = avatarSrc ?? AgentImageService.resolveUrl(null)
   const [showAvatar, setShowAvatar] = useState(false)
   const [showBubble, setShowBubble] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -57,7 +62,7 @@ const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, color = '#3668fc' }
       <button
         onClick={onClick}
         className="group flex flex-col items-end pointer-events-auto"
-        aria-label="Abrir chat"
+        aria-label={agentName ? `Abrir chat com ${agentName}` : 'Abrir chat'}
         disabled={leaving}
       >
         {/* Balao de fala */}
@@ -89,8 +94,8 @@ const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, color = '#3668fc' }
           }}
         >
           <img
-            src={avatarSrc}
-            alt="Assistente"
+            src={imageSrc}
+            alt={agentName ?? 'Assistente'}
             className="h-full w-auto object-contain transition-transform duration-300 group-hover:scale-105"
           />
         </div>
