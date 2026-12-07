@@ -128,7 +128,8 @@ public class TelegramService
                 telegramChat.ChatSessionId,
                 agent.ChatModel,
                 agent.SystemPrompt,
-                message.Text!))
+                message.Text!,
+                AiUsageChannel.Telegram))
             {
                 fullResponse += token;
             }

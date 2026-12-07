@@ -29,6 +29,7 @@ public class AvaBotContext : DbContext
     public DbSet<WhatsappContact> WhatsappContacts { get; set; }
     public DbSet<WhatsappAccessRequest> WhatsappAccessRequests { get; set; }
     public DbSet<WhatsappSenderState> WhatsappSenderStates { get; set; }
+    public DbSet<AiUsageRecord> AiUsageRecords { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -485,6 +486,41 @@ public class AvaBotContext : DbContext
                 .WithMany(a => a.PowerBIDatasets)
                 .HasForeignKey(e => e.AgentId)
                 .HasConstraintName("avabot_fk_agents_powerbi_datasets")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AiUsageRecord (feature 026): consumo de cada consulta ao provedor de IA, so numeros.
+        modelBuilder.Entity<AiUsageRecord>(entity =>
+        {
+            entity.ToTable("avabot_ai_usage");
+            entity.HasKey(e => e.AiUsageId).HasName("avabot_ai_usage_pkey");
+            entity.Property(e => e.AiUsageId).HasColumnName("ai_usage_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.ChatSessionId).HasColumnName("chat_session_id");
+            entity.Property(e => e.UsageType).HasColumnName("usage_type").IsRequired();
+            entity.Property(e => e.Channel).HasColumnName("channel");
+            entity.Property(e => e.Provider).HasColumnName("provider").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.Model).HasColumnName("model").HasMaxLength(120).IsRequired();
+            entity.Property(e => e.Operation).HasColumnName("operation").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.InputTokens).HasColumnName("input_tokens");
+            entity.Property(e => e.OutputTokens).HasColumnName("output_tokens");
+            entity.Property(e => e.CachedInputTokens).HasColumnName("cached_input_tokens");
+            entity.Property(e => e.ReasoningTokens).HasColumnName("reasoning_tokens");
+            entity.Property(e => e.DurationMs).HasColumnName("duration_ms").IsRequired();
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => new { e.AgentId, e.CreatedAt }).HasDatabaseName("ix_avabot_ai_usage_agent_created");
+            entity.HasIndex(e => e.ChatSessionId).HasDatabaseName("ix_avabot_ai_usage_chat_session_id");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany()
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("avabot_fk_agents_ai_usage")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+
+            entity.HasOne(e => e.ChatSession)
+                .WithMany()
+                .HasForeignKey(e => e.ChatSessionId)
+                .HasConstraintName("avabot_fk_chat_sessions_ai_usage")
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 

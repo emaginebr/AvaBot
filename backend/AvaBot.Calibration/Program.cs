@@ -134,6 +134,7 @@ async Task<int> RunAsync()
     services.AddSingleton<IKnowledgeChunkRepository>(knowledgeBase);
 
     services.AddSingleton<IPowerBIClient, PowerBIClient>();
+    services.AddSingleton<IAiUsageRecorder<AiUsageRecord>, NullAiUsageRecorder>();
     services.AddSingleton<IOpenAIService, OpenAIService>();
     services.AddSingleton<SearchService>();
     services.AddSingleton<PowerBISchemaBuilder>();
@@ -391,7 +392,7 @@ async Task<CalibrationConversation> RunConversationAsync(ChatService chatService
         try
         {
             turn.Result = await chatService.TestMessageAsync(
-                agent.AgentId, agent.ChatModel, agent.SystemPrompt, turn.Question, turn.History);
+                agent.AgentId, agent.ChatModel, agent.SystemPrompt, turn.Question, AiUsageChannel.Panel, turn.History);
             turn.Status = CalibrationTurnStatus.Concluida;
 
             history.Add(new AgentTestMessageInfo { Role = "user", Content = turn.Question });

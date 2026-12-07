@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using AvaBot.Application.Services;
+using AvaBot.DTO;
 
 namespace AvaBot.API.WebSocket;
 
@@ -26,6 +27,11 @@ public static class ChatWebSocketHandler
                 context.Response.StatusCode = 404;
                 return;
             }
+
+            // O widget envia channel=widget; o valor so rotula o consumo de tokens (feature 026, R6).
+            var channel = string.Equals(context.Request.Query["channel"], "widget", StringComparison.OrdinalIgnoreCase)
+                ? AiUsageChannel.Widget
+                : AiUsageChannel.Web;
 
             var ws = await context.WebSockets.AcceptWebSocketAsync();
             long? sessionId = null;
@@ -102,7 +108,7 @@ public static class ChatWebSocketHandler
                         try
                         {
                             await foreach (var token in chatService.ProcessMessageAsync(
-                                agent.AgentId, sessionId.Value, agent.ChatModel, agent.SystemPrompt, content))
+                                agent.AgentId, sessionId.Value, agent.ChatModel, agent.SystemPrompt, content, channel))
                             {
                                 await SendJsonAsync(ws, new { type = "chunk", content = token });
                             }

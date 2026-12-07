@@ -20,6 +20,8 @@ interface ChannelChartProps {
   /** Descrição para leitores de tela. */
   description: string
   unitLabel?: string
+  /** Formata eixo, legenda, dica e rótulo de cada dia (padrão: inteiro pt-BR). */
+  formatValue?: (n: number) => string
 }
 
 const HEIGHT = 260
@@ -51,7 +53,7 @@ const stackDay = (values: Record<string, number>, series: ChartSeries[], max: nu
  * Barras empilhadas por dia em SVG próprio, com legenda, eixo, rótulos e dica por foco/hover.
  * A largura acompanha o contêiner via ResizeObserver.
  */
-const ChannelChart = ({ days, series, description, unitLabel = 'sessões' }: ChannelChartProps) => {
+const ChannelChart = ({ days, series, description, unitLabel = 'sessões', formatValue = fmtInt }: ChannelChartProps) => {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(600)
   const [hover, setHover] = useState<number | null>(null)
@@ -90,7 +92,7 @@ const ChannelChart = ({ days, series, description, unitLabel = 'sessões' }: Cha
           <li key={s.key} className="flex items-center gap-2 text-[13px] text-ink-2">
             <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />
             {s.label}
-            <strong className="font-ui-mono text-[12.5px] font-medium text-ink">{fmtInt(seriesTotals[i])}</strong>
+            <strong className="font-ui-mono text-[12.5px] font-medium text-ink">{formatValue(seriesTotals[i])}</strong>
             {series.length > 1 && grandTotal > 0 && (
               <span className="text-xs text-ink-3">({Math.round((seriesTotals[i] / grandTotal) * 100)}%)</span>
             )}
@@ -113,7 +115,7 @@ const ChannelChart = ({ days, series, description, unitLabel = 'sessões' }: Cha
               <g key={g}>
                 <line x1={PAD.left} x2={width - PAD.right} y1={y} y2={y} stroke="#eff1f7" />
                 <text x={PAD.left - 8} y={y + 4} textAnchor="end" fontSize={11} fill="#5d6683" className="font-ui-mono">
-                  {fmtInt(v)}
+                  {formatValue(v)}
                 </text>
               </g>
             )
@@ -174,13 +176,13 @@ const ChannelChart = ({ days, series, description, unitLabel = 'sessões' }: Cha
             {series.map((s) => (
               <div key={s.key} className="flex justify-between gap-3.5">
                 <span>{s.label}</span>
-                <span className="font-ui-mono">{fmtInt(hovered.values[s.key] ?? 0)}</span>
+                <span className="font-ui-mono">{formatValue(hovered.values[s.key] ?? 0)}</span>
               </div>
             ))}
             {series.length > 1 && (
               <div className="mt-1 flex justify-between gap-3.5 border-t border-white/15 pt-1">
                 <span>Total</span>
-                <span className="font-ui-mono">{fmtInt(totals[hover])}</span>
+                <span className="font-ui-mono">{formatValue(totals[hover])}</span>
               </div>
             )}
           </div>

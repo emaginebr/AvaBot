@@ -11,6 +11,21 @@ export const fmtInt = (n: number): string => n.toLocaleString('pt-BR')
 export const fmtDecimal = (n: number, digits = 1): string =>
   n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
+/** Valor compacto pt-BR: "850", "1,2 mil", "345 mil", "1,4 mi", "2,1 bi". */
+export const fmtCompact = (n: number): string => {
+  const abs = Math.abs(n)
+  const scaled = (value: number, unit: string) => {
+    const text = value < 10 && !Number.isInteger(Math.round(value * 10) / 10)
+      ? fmtDecimal(value, 1)
+      : fmtInt(Math.round(value))
+    return `${n < 0 ? '-' : ''}${text} ${unit}`
+  }
+  if (abs < 999.5) return fmtInt(Math.round(n))
+  if (abs < 999_500) return scaled(abs / 1_000, 'mil')
+  if (abs < 999_500_000) return scaled(abs / 1_000_000, 'mi')
+  return scaled(abs / 1_000_000_000, 'bi')
+}
+
 export const fmtPercent = (fraction: number, digits = 1): string => `${fmtDecimal(fraction * 100, digits)}%`
 
 export const fmtBytes = (bytes: number): string => {

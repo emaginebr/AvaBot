@@ -24,7 +24,7 @@ public class KnowledgeChunkBackfillServiceTest
             .ReturnsAsync((long id) => _files.GetValueOrDefault(id));
         _fileRepoMock.Setup(r => r.UpdateAsync(It.IsAny<KnowledgeFile>()))
             .ReturnsAsync((KnowledgeFile f) => f);
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<string>()))
+        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()))
             .ReturnsAsync(new float[] { 0.1f, 0.2f });
     }
 
@@ -88,7 +88,7 @@ public class KnowledgeChunkBackfillServiceTest
         AddFile(1, "conteudo que falha");
         AddFile(2, "conteudo ok");
         _chunkRepositoryMock.Setup(r => r.GetFileIdsMissingChunksAsync()).ReturnsAsync(new List<long> { 1, 2 });
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), "conteudo que falha"))
+        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), "conteudo que falha"))
             .ThrowsAsync(new InvalidOperationException("sem chave OpenAI"));
 
         var result = await CreateSut().RunAsync();
@@ -126,7 +126,7 @@ public class KnowledgeChunkBackfillServiceTest
     {
         AddFile(1, "Primeiro parágrafo.\n\nSegundo parágrafo.");
         _chunkRepositoryMock.Setup(r => r.GetFileIdsMissingChunksAsync()).ReturnsAsync(new List<long> { 1 });
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<string>()))
+        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()))
             .ThrowsAsync(new MissingOpenAIKeyException());
 
         var result = await CreateSut().RunAsync();
@@ -136,14 +136,14 @@ public class KnowledgeChunkBackfillServiceTest
         _chunkRepositoryMock.Verify(r => r.IndexChunksAsync(7, 1,
             It.Is<List<ChunkData>>(c => c.Count > 0 && c.All(x => x.Embedding.Length == 0 && x.Content.Length > 0))), Times.Once);
         // Sem chave, nao adianta chamar a OpenAI de novo a cada trecho.
-        _openAIMock.Verify(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Once);
+        _openAIMock.Verify(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()), Times.Once);
     }
 
     [Fact]
     public async Task ProcessFileAsync_ShouldStillFail_WhenAgentHasNoOpenAIKey_OutsideBackfill()
     {
         AddFile(1, "conteudo");
-        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<string>()))
+        _openAIMock.Setup(o => o.GenerateEmbeddingAsync(It.IsAny<long>(), It.IsAny<AiUsageContext>(), It.IsAny<string>()))
             .ThrowsAsync(new MissingOpenAIKeyException());
         var ingestion = new IngestionService(_fileRepoMock.Object, _chunkRepositoryMock.Object, _openAIMock.Object,
             NullLogger<IngestionService>.Instance);

@@ -1,5 +1,6 @@
 using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
+using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.AppServices;
 using AvaBot.Infra.Interfaces.Repository;
 using Microsoft.Extensions.Logging;
@@ -8,6 +9,9 @@ namespace AvaBot.Application.Services;
 
 public class IngestionService
 {
+    // Feature 026: o embedding de cada trecho conta como uso da base de conhecimento.
+    private static readonly AiUsageContext KnowledgeUsage = new() { Type = AiUsageType.KnowledgeIngestion };
+
     private readonly IKnowledgeFileRepository<KnowledgeFile> _fileRepository;
     private readonly IKnowledgeChunkRepository _chunkRepository;
     private readonly IOpenAIService _openAIService;
@@ -85,7 +89,7 @@ public class IngestionService
                 float[] embedding;
                 try
                 {
-                    embedding = await _openAIService.GenerateEmbeddingAsync(file.AgentId!.Value, chunks[i]);
+                    embedding = await _openAIService.GenerateEmbeddingAsync(file.AgentId!.Value, KnowledgeUsage, chunks[i]);
                 }
                 catch (MissingOpenAIKeyException) when (allowMissingEmbeddings)
                 {

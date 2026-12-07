@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using OpenAI;
 using OpenAI.Chat;
 using OpenAI.Embeddings;
@@ -20,6 +21,8 @@ public class OpenAIService : IOpenAIService
     private readonly IAgentRepository<Agent> _agentRepository;
     private readonly ISecretProtector _secretProtector;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IAiUsageRecorder<AiUsageRecord> _usageRecorder;
+    private readonly ILogger<OpenAIService> _logger;
     private readonly string _embeddingModel;
     private readonly string _openAIBaseUrl;
 
@@ -27,11 +30,15 @@ public class OpenAIService : IOpenAIService
         IAgentRepository<Agent> agentRepository,
         ISecretProtector secretProtector,
         IHttpClientFactory httpClientFactory,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IAiUsageRecorder<AiUsageRecord> usageRecorder,
+        ILogger<OpenAIService> logger)
     {
         _agentRepository = agentRepository;
         _secretProtector = secretProtector;
         _httpClientFactory = httpClientFactory;
+        _usageRecorder = usageRecorder;
+        _logger = logger;
         _embeddingModel = configuration["OpenAI:EmbeddingModel"] ?? "text-embedding-3-small";
         _openAIBaseUrl = (configuration["OpenAI:BaseUrl"] ?? "https://api.openai.com/v1").TrimEnd('/');
     }
@@ -56,16 +63,29 @@ public class OpenAIService : IOpenAIService
         return client.GetChatClient(model);
     }
 
-    public async Task<float[]> GenerateEmbeddingAsync(long agentId, string text)
+    public async Task<float[]> GenerateEmbeddingAsync(long agentId, AiUsageContext usage, string text)
     {
         var client = await ResolveClientAsync(agentId);
         var embeddingClient = client.GetEmbeddingClient(_embeddingModel);
-        var result = await embeddingClient.GenerateEmbeddingAsync(text);
-        return result.Value.ToFloats().ToArray();
+
+        // GenerateEmbeddingsAsync devolve o usage; o metodo de item unico nao (research R3).
+        var stopwatch = Stopwatch.StartNew();
+        EmbeddingTokenUsage? tokens = null;
+        try
+        {
+            var result = await embeddingClient.GenerateEmbeddingsAsync(new[] { text });
+            tokens = result.Value.Usage;
+            return result.Value[0].ToFloats().ToArray();
+        }
+        finally
+        {
+            RecordUsage(OpenAIUsageMapper.FromEmbedding(agentId, usage, _embeddingModel, tokens, stopwatch.ElapsedMilliseconds));
+        }
     }
 
     public async Task<string> ChatCompletionAsync(
         long agentId,
+        AiUsageContext usage,
         string model,
         string systemPrompt,
         List<ChatCompletionMessage> messages,
@@ -76,12 +96,14 @@ public class OpenAIService : IOpenAIService
         var chatMessages = BuildChatMessages(systemPrompt, messages);
 
         var round = StartRound(trace, chatMessages, toolsOffered: false, toolChoiceNone: false);
+        var stopwatch = Stopwatch.StartNew();
+        ChatTokenUsage? tokens = null;
 
         try
         {
-            var stopwatch = Stopwatch.StartNew();
             var result = await chatClient.CompleteChatAsync(chatMessages, cancellationToken: cancellationToken);
             stopwatch.Stop();
+            tokens = result.Value.Usage;
 
             CompleteRound(round, result.Value, stopwatch.ElapsedMilliseconds);
             return result.Value.Content[0].Text;
@@ -91,10 +113,15 @@ public class OpenAIService : IOpenAIService
             trace.Error = ex.Message;
             throw;
         }
+        finally
+        {
+            RecordUsage(OpenAIUsageMapper.FromChat(agentId, usage, model, tokens, stopwatch.ElapsedMilliseconds));
+        }
     }
 
     public async IAsyncEnumerable<string> StreamChatCompletionAsync(
         long agentId,
+        AiUsageContext usage,
         string model,
         string systemPrompt,
         List<ChatCompletionMessage> messages,
@@ -105,20 +132,35 @@ public class OpenAIService : IOpenAIService
 
         var streamingResult = chatClient.CompleteChatStreamingAsync(chatMessages, cancellationToken: cancellationToken);
 
-        await foreach (var update in streamingResult.WithCancellation(cancellationToken))
+        // O SDK 2.10 pede include_usage em todo streaming: o usage chega no ultimo pedaco (research R2).
+        // O finally cobre tambem o cancelamento: sem o pedaco final, os tokens ficam nulos.
+        var stopwatch = Stopwatch.StartNew();
+        ChatTokenUsage? tokens = null;
+        try
         {
-            foreach (var part in update.ContentUpdate)
+            await foreach (var update in streamingResult.WithCancellation(cancellationToken))
             {
-                if (!string.IsNullOrEmpty(part.Text))
+                if (update.Usage != null)
+                    tokens = update.Usage;
+
+                foreach (var part in update.ContentUpdate)
                 {
-                    yield return part.Text;
+                    if (!string.IsNullOrEmpty(part.Text))
+                    {
+                        yield return part.Text;
+                    }
                 }
             }
+        }
+        finally
+        {
+            RecordUsage(OpenAIUsageMapper.FromChat(agentId, usage, model, tokens, stopwatch.ElapsedMilliseconds));
         }
     }
 
     public async IAsyncEnumerable<string> StreamChatCompletionWithToolsAsync(
         long agentId,
+        AiUsageContext usage,
         string model,
         string systemPrompt,
         List<ChatCompletionMessage> messages,
@@ -140,19 +182,32 @@ public class OpenAIService : IOpenAIService
 
             var streamingResult = chatClient.CompleteChatStreamingAsync(chatMessages, options, cancellationToken);
 
-            await foreach (var update in streamingResult.WithCancellation(cancellationToken))
+            // Um registro de consumo por rodada (feature 026).
+            var stopwatch = Stopwatch.StartNew();
+            ChatTokenUsage? tokens = null;
+            try
             {
-                if (update.FinishReason.HasValue)
-                    finishReason = update.FinishReason;
-
-                foreach (var part in update.ContentUpdate)
+                await foreach (var update in streamingResult.WithCancellation(cancellationToken))
                 {
-                    if (!string.IsNullOrEmpty(part.Text))
-                        yield return part.Text;
-                }
+                    if (update.Usage != null)
+                        tokens = update.Usage;
 
-                foreach (var toolCallUpdate in update.ToolCallUpdates)
-                    AccumulateToolCall(pending, toolCallUpdate);
+                    if (update.FinishReason.HasValue)
+                        finishReason = update.FinishReason;
+
+                    foreach (var part in update.ContentUpdate)
+                    {
+                        if (!string.IsNullOrEmpty(part.Text))
+                            yield return part.Text;
+                    }
+
+                    foreach (var toolCallUpdate in update.ToolCallUpdates)
+                        AccumulateToolCall(pending, toolCallUpdate);
+                }
+            }
+            finally
+            {
+                RecordUsage(OpenAIUsageMapper.FromChat(agentId, usage, model, tokens, stopwatch.ElapsedMilliseconds));
             }
 
             if (finishReason != ChatFinishReason.ToolCalls || pending.Count == 0)
@@ -186,6 +241,7 @@ public class OpenAIService : IOpenAIService
 
     public async Task<string> ChatCompletionWithToolsAsync(
         long agentId,
+        AiUsageContext usage,
         string model,
         string systemPrompt,
         List<ChatCompletionMessage> messages,
@@ -208,8 +264,18 @@ public class OpenAIService : IOpenAIService
                 var round = StartRound(trace, chatMessages, toolsOffered: tools.Count > 0, toolChoiceNone: forceFinalAnswer);
 
                 var stopwatch = Stopwatch.StartNew();
-                var result = await chatClient.CompleteChatAsync(chatMessages, options, cancellationToken);
-                stopwatch.Stop();
+                ChatTokenUsage? tokens = null;
+                ClientResult<ChatCompletion> result;
+                try
+                {
+                    result = await chatClient.CompleteChatAsync(chatMessages, options, cancellationToken);
+                    stopwatch.Stop();
+                    tokens = result.Value.Usage;
+                }
+                finally
+                {
+                    RecordUsage(OpenAIUsageMapper.FromChat(agentId, usage, model, tokens, stopwatch.ElapsedMilliseconds));
+                }
 
                 var completion = result.Value;
                 CompleteRound(round, completion, stopwatch.ElapsedMilliseconds);
@@ -242,6 +308,20 @@ public class OpenAIService : IOpenAIService
         {
             trace.Error = ex.Message;
             throw;
+        }
+    }
+
+    // Feature 026: o registro de consumo nunca derruba nem atrasa a consulta (FR-006).
+    // O log nao leva texto do prompt nem da resposta (FR-008).
+    private void RecordUsage(AiUsageRecord record)
+    {
+        try
+        {
+            _usageRecorder.Record(record);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Consumo de IA nao registrado (agentId={AgentId}): {Error}", record.AgentId, ex.GetType().Name);
         }
     }
 
