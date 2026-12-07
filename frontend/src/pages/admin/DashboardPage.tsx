@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAgentDashboard } from '../../hooks/useAgentDashboard'
@@ -14,7 +14,7 @@ import { WHATSAPP_ACCESS_MODE } from '../../types/whatsappAccess'
 import type { WhatsappAccessRequestInfo } from '../../types/whatsappAccess'
 import type { TokenQuotaInfo } from '../../types/aiConfig'
 import AccessRequestList from '../../components/admin/dashboard/AccessRequestList'
-import AgentChatWidget from '../../components/admin/dashboard/AgentChatWidget'
+import { AGENT_CHAT_TURN_EVENT } from '../../components/admin/layout/AdminAgentChat'
 import AgentRanking from '../../components/admin/dashboard/AgentRanking'
 import ChannelChart from '../../components/admin/dashboard/ChannelChart'
 import ConnectionStatusList from '../../components/admin/dashboard/ConnectionStatusList'
@@ -82,6 +82,11 @@ const DashboardPage = () => {
     reloadQuota()
     reloadUsage()
   }, [reloadQuota, reloadUsage])
+  // O chat flutuante fica no layout (todas as páginas) e avisa o fim de cada resposta.
+  useEffect(() => {
+    window.addEventListener(AGENT_CHAT_TURN_EVENT, reloadAfterTurn)
+    return () => window.removeEventListener(AGENT_CHAT_TURN_EVENT, reloadAfterTurn)
+  }, [reloadAfterTurn])
   const [today] = useState(() => new Date())
   const [busyId, setBusyId] = useState<number | null>(null)
   const [rejecting, setRejecting] = useState<WhatsappAccessRequestInfo | null>(null)
@@ -427,20 +432,6 @@ const DashboardPage = () => {
         />
       )}
 
-      {/* Chat flutuante do agente ativo (canto inferior direito, como na landing). Trocar de
-          agente remonta o widget: janela fechada, conversa zerada, avatar e nome novos. */}
-      {activeAgent && (
-        <>
-          {/* Espaço para o fim da página não ficar sob o avatar fixo. */}
-          <div aria-hidden="true" className="h-24 sm:h-52" />
-          <AgentChatWidget
-            key={activeAgent.agentId}
-            agent={activeAgent}
-            quota={quota}
-            onTurnDone={reloadAfterTurn}
-          />
-        </>
-      )}
     </div>
   )
 }
