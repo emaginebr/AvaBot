@@ -16,7 +16,7 @@
 ## R2. Onde ficam as imagens e o catálogo
 
 - **Decision**: as imagens ficam como recurso embutido em `backend/AvaBot.Application/AgentImagePresets/`
-  (`ava.jpg`, `bia.jpg`), como os modelos de email da feature 025. Um catálogo em código,
+  (`ava.png`, `bia.png`), como os modelos de email da feature 025. Um catálogo em código,
   `AgentImagePresetCatalog` (singleton), lista chave, nome exibido, recurso e `Active`. Ele carrega os
   bytes e calcula o SHA-256 uma vez, na subida.
 - **Rationale**:
@@ -32,7 +32,7 @@
 
 ## R3. Preparo dos arquivos
 
-- **Decision**: retrato quadrado de 512×512, recortado no rosto e nos ombros, em JPEG (qualidade 90), com cerca de 40 KB
+- **Decision** (revista em 2026-12-08, a pedido do usuário): usar as mesmas fotos do chat da landing, `frontend/public/ava-foto.png` e `frontend/public/biia-foto.png`, copiadas como `ava.png` e `bia.png`. A decisão original era um retrato quadrado de 512×512, recortado no rosto e nos ombros, em JPEG (qualidade 90), com cerca de 40 KB
   KB.
   - **Ava**: gerado de `agent_input/ava/fotos/ava-inicial.png` (alta resolução).
   - **Bia**: gerado de `agent_input/biia/fotos/Biia (6).png` (retrato frontal, fundo claro, mesma roupa

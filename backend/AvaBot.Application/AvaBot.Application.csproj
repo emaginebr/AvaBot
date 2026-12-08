@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\AvaBot.Domain\AvaBot.Domain.csproj" />
@@ -18,7 +18,7 @@
     <!-- Feature 027: prompt de sistema padrao dos agentes novos. -->
     <EmbeddedResource Include="Prompts\DefaultSystemPrompt.md" LogicalName="Prompts/DefaultSystemPrompt.md" />
     <!-- Feature 030: imagens prontas do agente (nome logico AgentImagePresets/<arquivo>). -->
-    <EmbeddedResource Include="AgentImagePresets\*.jpg" LogicalName="AgentImagePresets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="AgentImagePresets\*.png" LogicalName="AgentImagePresets/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -18,7 +18,7 @@ Continua guardando só a imagem própria enviada.
 |---|---|---|
 | `Key` | string, minúsculas, estável | `ava`, `bia` |
 | `Name` | string exibida | `Ava`, `Bia` |
-| `ResourceName` | recurso embutido | `AvaBot.Application.AgentImagePresets.ava.jpg` |
+| `ResourceName` | recurso embutido | `AvaBot.Application.AgentImagePresets.ava.png` |
 | `ContentType` | string | `image/jpeg` |
 | `Content` | bytes, carregados na subida | — |
 | `Sha256` | hex minúsculo, calculado na subida | — |
