@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useAgentPlan } from '../../../hooks/useAgentPlan'
 import { useTokenPacks } from '../../../hooks/useTokenPacks'
-import { AiConfigService } from '../../../Services/AiConfigService'
 import { usePlanStore } from '../../../stores/usePlanStore'
-import type { TokenQuotaInfo } from '../../../types/aiConfig'
 import type { TokenPackPriceInfo } from '../../../types/payment'
 import { formatTokens } from '../ai/quotaFormat'
-import PaymentDialog from '../payments/PaymentDialog'
+import { checkoutUrl } from '../payments/checkout/checkoutParams'
 import { formatBrl, formatUsd } from '../payments/paymentFormat'
-import Button from '../ui/Button'
+import Button, { ButtonLink } from '../ui/Button'
 import { Card, CardHeader, CardSection } from '../ui/Card'
 import { ErrorState, LoadingState } from '../ui/States'
 import { cx } from '../ui/cx'
@@ -21,8 +19,6 @@ const PAYMENT_UNAVAILABLE = 'Pagamento indisponível no momento.'
 
 interface TokenPacksCardProps {
   agentId: number
-  /** Saldo atualizado depois de uma compra paga (atualiza o cartão de saldo). */
-  onQuotaChange?: (quota: TokenQuotaInfo) => void
 }
 
 const formatDateTime = (iso: string) =>
@@ -30,15 +26,15 @@ const formatDateTime = (iso: string) =>
 
 /**
  * Tokens avulsos (features 028 e 032): créditos que somam ao saldo e não vencem na virada do mês.
- * Cada pacote mostra o preço em R$ (US$ na dica); "Comprar" abre o `PaymentDialog` e o crédito
- * entra só na confirmação do pagamento. Comprar é só para o dono (`canChange` do plano).
+ * Cada pacote mostra o preço em R$ (US$ na dica); "Comprar" leva ao checkout em página e o crédito
+ * entra só na confirmação do pagamento (o saldo é relido ao voltar para Modelos de IA). Comprar é
+ * só para o dono (`canChange` do plano).
  */
-const TokenPacksCard = ({ agentId, onQuotaChange }: TokenPacksCardProps) => {
+const TokenPacksCard = ({ agentId }: TokenPacksCardProps) => {
   const { packs, loading, error, reload } = useTokenPacks(agentId)
   const { plan } = useAgentPlan(agentId)
   const catalog = usePlanStore((state) => state.catalog)
   const loadCatalog = usePlanStore((state) => state.loadCatalog)
-  const [buying, setBuying] = useState<number | null>(null)
 
   useEffect(() => {
     loadCatalog()
@@ -48,17 +44,6 @@ const TokenPacksCard = ({ agentId, onQuotaChange }: TokenPacksCardProps) => {
   const paymentsEnabled = Boolean(catalog?.payments?.enabled)
   const sizes = catalog?.tokenPacks?.length ? catalog.tokenPacks : FALLBACK_PACKS
   const priceOf = (tokens: number): TokenPackPriceInfo | undefined => catalog?.tokenPackPrices?.find((p) => p.tokens === tokens)
-
-  const handlePaid = useCallback(() => {
-    reload()
-    AiConfigService.getQuota(agentId)
-      .then((result) => {
-        if (result.sucesso && result.dados) onQuotaChange?.(result.dados)
-      })
-      .catch(() => {
-        // O saldo é recarregado na próxima visita; a compra já foi confirmada.
-      })
-  }, [agentId, onQuotaChange, reload])
 
   return (
     <Card aria-labelledby="ia-avulsos-titulo">
@@ -96,22 +81,33 @@ const TokenPacksCard = ({ agentId, onQuotaChange }: TokenPacksCardProps) => {
               {unavailable && price?.unavailableReason && (
                 <p className="m-0 text-[12px] text-ink-3">{price.unavailableReason}</p>
               )}
-              {isOwner && (
-                // O span carrega a dica: botões desabilitados não mostram title em todos os navegadores.
-                <span title={blockedReason ?? undefined} className="mt-auto">
-                  <Button
+              {isOwner &&
+                (blockedReason != null || !price ? (
+                  // O span carrega a dica: botões desabilitados não mostram title em todos os navegadores.
+                  <span title={blockedReason ?? undefined} className="mt-auto">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="card"
+                      className="w-full"
+                      disabled
+                      aria-label={`Comprar ${formatTokenAmount(tokens)} de tokens`}
+                    >
+                      Comprar
+                    </Button>
+                  </span>
+                ) : (
+                  <ButtonLink
+                    to={checkoutUrl({ tipo: 'tokens', agente: agentId, tokens, origem: 'ia' })}
                     size="sm"
-                    variant={blockedReason ? 'secondary' : 'primary'}
+                    variant="primary"
                     icon="card"
-                    className="w-full"
-                    onClick={() => setBuying(tokens)}
-                    disabled={blockedReason != null || !price}
+                    className="mt-auto w-full"
                     aria-label={`Comprar ${formatTokenAmount(tokens)} de tokens`}
                   >
                     Comprar
-                  </Button>
-                </span>
-              )}
+                  </ButtonLink>
+                ))}
             </li>
           )
         })}
@@ -149,14 +145,6 @@ const TokenPacksCard = ({ agentId, onQuotaChange }: TokenPacksCardProps) => {
           </ul>
         )}
       </CardSection>
-
-      {buying != null && (
-        <PaymentDialog
-          mode={{ kind: 'tokens', agentId, tokens: buying }}
-          onClose={() => setBuying(null)}
-          onPaid={handlePaid}
-        />
-      )}
     </Card>
   )
 }

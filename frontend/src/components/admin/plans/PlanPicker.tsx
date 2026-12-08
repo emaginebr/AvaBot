@@ -29,6 +29,8 @@ interface PlanPickerProps {
   invalid?: boolean
   /** change: rótulo e trava do botão de cada plano (feature 032); sem isso, "Escolher". */
   actionFor?: (plan: PlanInfo) => PlanActionInfo | null
+  /** change: plano com a confirmação inline aberta (design/plan-wizard §8.1). */
+  review?: { planKey: string; tone: 'primary' | 'danger'; controlsId: string } | null
 }
 
 /**
@@ -48,6 +50,7 @@ const PlanPicker = ({
   describedBy,
   invalid = false,
   actionFor,
+  review = null,
 }: PlanPickerProps) => {
   const list = (
     <div className="@container">
@@ -75,6 +78,7 @@ const PlanPicker = ({
               locked={busyKey != null && busyKey !== plan.key}
               action={mode === 'change' ? (actionFor?.(plan) ?? null) : null}
               onChoose={onChoose}
+              review={mode === 'change' && review?.planKey === plan.key ? { tone: review.tone, controlsId: review.controlsId } : null}
             />
           )
         })}

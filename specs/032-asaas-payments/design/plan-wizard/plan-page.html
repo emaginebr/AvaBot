@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Página de plano sem modais · mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!-- Mesmo @theme de frontend/src/index.css (recorte). -->
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef; --color-warn: #9a5b00; --color-warn-bg: #fff4de;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --shadow-ava-lg: 0 10px 15px -3px rgb(31 69 241 / 0.25), 0 4px 6px -4px rgb(31 69 241 / 0.25);
+  --animate-blink: blink 1.4s ease-in-out infinite;
+  --animate-modal-fade: modal-fade 0.15s ease both;
+  @keyframes blink { 50% { opacity: 0.25; } }
+  @keyframes modal-fade { from { opacity: 0; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+</style>
+<style>
+  .proto-bar{position:sticky;top:0;z-index:50;background:#0f1430;color:#fff;font:500 12.5px/1.4 Geist,system-ui,sans-serif}
+  .proto-bar a,.proto-bar button{color:#bdd4ff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:none;font:inherit;cursor:pointer}
+  .proto-bar a:hover,.proto-bar button:hover{background:rgba(255,255,255,.08)}
+  .frame{background:#fff;border-radius:14px;box-shadow:0 30px 60px -30px rgba(20,27,86,.35);overflow:hidden}
+  .frame iframe{border:0;display:block;transform-origin:0 0}
+  .phone{width:390px;border:10px solid #0f1430;border-radius:34px;overflow:hidden;background:#fff;flex:none}
+  .phone iframe{border:0;display:block;width:370px}
+  svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* Marcadores dos pontos de entrada (só no protótipo). */
+  .pin{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:999px;background:#c026d3;color:#fff;font:700 11px/1 Geist,sans-serif;box-shadow:0 0 0 3px #fae8ff;flex:none}
+  body.no-pins .pin{display:none}
+  body.embed .proto-only{display:none!important}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+</svg>
+
+<nav class="proto-bar proto-only" aria-label="Telas do protótipo">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
+    <b class="mr-2 text-[10.5px] tracking-[.08em] text-[#bdd4ff] uppercase">Página de plano · sem modais</b>
+    <a href="#s-plano">Pontos de entrada</a>
+    <a href="#s-agendar">Agendar troca (inline)</a>
+    <a href="#s-cancelar">Cancelar assinatura (inline)</a>
+    <a href="#s-cartao">Trocar cartão (página)</a>
+    <a href="#s-tokens">Tokens avulsos</a>
+    <button type="button" id="toggle-pins" aria-pressed="true">Marcadores: ligados</button>
+    <a href="checkout-wizard.html" class="ml-auto">← Checkout</a>
+  </div>
+</nav>
+
+<div id="gallery" class="proto-only mx-auto flex max-w-[1440px] flex-col gap-14 px-4 py-8">
+
+  <section id="s-plano" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Página de plano: pontos de entrada</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Agente no Pro mensal com assinatura no cartão e um upgrade para Business aguardando PIX. Nenhum botão abre modal; os marcadores mostram para onde cada um leva.</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="plano"></div>
+      <div class="phone" data-mobile="plano"></div>
+    </div>
+    <div class="overflow-x-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <table class="w-full min-w-[720px] border-collapse text-left text-[13px]">
+        <caption class="mb-3 text-left font-brand text-[15px] font-semibold">Destinos</caption>
+        <thead><tr class="border-b border-gray-200 text-ink-3"><th class="py-2 pr-3 font-medium">#</th><th class="py-2 pr-3 font-medium">Botão</th><th class="py-2 pr-3 font-medium">Antes</th><th class="py-2 font-medium">Agora</th></tr></thead>
+        <tbody class="[&>tr]:border-b [&>tr]:border-gray-100 [&_td]:py-2.5 [&_td]:pr-3 [&_td]:align-top">
+          <tr><td><span class="pin">1</span></td><td>"Assinar e pagar" (Business)</td><td>preview + diálogo de confirmação + diálogo de pagamento</td><td><code>/admin/plan/checkout?tipo=assinatura&amp;plano=business&amp;ciclo=monthly&amp;agente=12</code> (passo 1)</td></tr>
+          <tr><td><span class="pin">2</span></td><td>"Agendar troca" (Basic)</td><td>diálogo de confirmação</td><td>preview e <b>InlineConfirm</b> abaixo dos planos (ver "Agendar troca")</td></tr>
+          <tr><td><span class="pin">3</span></td><td>"Cancelar assinatura" (Gratuito)</td><td>diálogo</td><td><b>InlineConfirm</b> (perigo) abaixo dos planos</td></tr>
+          <tr><td><span class="pin">4</span></td><td>"Ver pagamento" (Assinatura)</td><td>diálogo na etapa 4</td><td><code>checkout?compra=987&amp;agente=12&amp;origem=plano</code> (passo 4)</td></tr>
+          <tr><td><span class="pin">5</span></td><td>"Trocar cartão"</td><td>modal com o formulário</td><td><code>/admin/plan/cartao?agente=12</code></td></tr>
+          <tr><td><span class="pin">6</span></td><td>"Cancelar assinatura" (Assinatura)</td><td>diálogo</td><td><b>InlineConfirm</b> no lugar do rodapé do cartão</td></tr>
+          <tr><td><span class="pin">7</span></td><td>"Ver PIX" (histórico)</td><td>diálogo na etapa 4</td><td><code>checkout?compra=987&amp;agente=12&amp;origem=plano</code></td></tr>
+          <tr><td><span class="pin">8</span></td><td>"Cancelar" (histórico)</td><td>diálogo</td><td><code>checkout?compra=987&amp;acao=cancelar&amp;…</code> (passo 4 com a confirmação aberta)</td></tr>
+          <tr><td>—</td><td>"Pagar agora" (atraso) · "Assinar" (agente antigo)</td><td>diálogo</td><td><code>checkout?compra=…</code> · <code>checkout?tipo=assinatura&amp;plano=atual&amp;ciclo=atual</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="s-agendar" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">"Agendar troca" com confirmação inline</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Pro → Basic (downgrade com perda do MCP e do Power BI). O cartão do Basic ganha um anel; a região expande abaixo da grade de planos, recebe o foco no título e fecha com "Voltar" ou Esc, devolvendo o foco ao botão.</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="agendar"></div>
+      <div class="phone" data-mobile="agendar"></div>
+    </div>
+  </section>
+
+  <section id="s-cancelar" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">"Cancelar assinatura" com confirmação inline</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">A região de confirmação toma o lugar do rodapé cinza do cartão "Assinatura".</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="cancelar"></div>
+      <div class="phone" data-mobile="cancelar"></div>
+    </div>
+  </section>
+
+  <section id="s-cartao" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Trocar cartão: página <code class="text-[18px]">/admin/plan/cartao</code></h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Mesmo layout do checkout (coluna + resumo), sem stepper. "Salvar cartão" no rodapé; sucesso volta para o plano com toast.</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="cartao"></div>
+      <div class="phone" data-mobile="cartao"></div>
+    </div>
+  </section>
+
+  <section id="s-tokens" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Tokens avulsos (Modelos de IA)</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">"Comprar" vira link para <code>checkout?tipo=tokens&amp;tokens=5000000&amp;agente=12&amp;origem=ia</code>. Indisponível continua botão desabilitado com o motivo.</p>
+    </header>
+    <article aria-labelledby="ia-avulsos-titulo" class="max-w-[820px] rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-4 flex items-center gap-3">
+        <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-plus"/></svg></span>
+        <div><h2 id="ia-avulsos-titulo" class="font-brand text-[17px] font-semibold">Tokens avulsos</h2><p class="mt-[3px] text-[12.5px] text-ink-3">Somam ao saldo e são usados depois dos tokens do plano. Não vencem.</p></div>
+      </div>
+      <ul class="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-3" aria-label="Pacotes de tokens avulsos">
+        <li class="flex flex-col gap-2 rounded-xl border border-gray-200 p-3.5"><div><b class="block font-brand text-[15px] font-semibold">1 milhão</b><span class="text-[12px] text-ink-3">tokens</span></div><span class="font-ui-mono text-[14px] font-semibold tabular-nums">R$ 4,95</span>
+          <a href="checkout-wizard.html" aria-label="Comprar 1 milhão de tokens" class="mt-auto inline-flex min-h-[34px] w-full items-center justify-center gap-[7px] rounded-[10px] border border-ava-600 bg-ava-600 px-3 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11"><svg class="i h-3.5 w-3.5"><use href="#i-card"/></svg>Comprar</a></li>
+        <li class="flex flex-col gap-2 rounded-xl border border-gray-200 p-3.5"><div><b class="block font-brand text-[15px] font-semibold">5 milhões</b><span class="text-[12px] text-ink-3">tokens</span></div><span class="font-ui-mono text-[14px] font-semibold tabular-nums">R$ 24,75</span>
+          <a href="checkout-wizard.html" aria-label="Comprar 5 milhões de tokens" class="mt-auto inline-flex min-h-[34px] w-full items-center justify-center gap-[7px] rounded-[10px] border border-ava-600 bg-ava-600 px-3 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11"><svg class="i h-3.5 w-3.5"><use href="#i-card"/></svg>Comprar</a></li>
+        <li class="flex flex-col gap-2 rounded-xl border border-gray-200 bg-gray-50 p-3.5"><div><b class="block font-brand text-[15px] font-semibold">10 milhões</b><span class="text-[12px] text-ink-3">tokens</span></div><span class="font-ui-mono text-[14px] font-semibold tabular-nums text-ink-3">R$ 49,50</span><p class="text-[12px] text-ink-3">Valor acima do limite por cobrança.</p>
+          <span title="Valor acima do limite por cobrança." class="mt-auto"><button type="button" disabled class="inline-flex min-h-[34px] w-full cursor-not-allowed items-center justify-center gap-[7px] rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 opacity-50 pointer-coarse:min-h-11"><svg class="i h-3.5 w-3.5"><use href="#i-card"/></svg>Comprar</button></span></li>
+      </ul>
+    </article>
+  </section>
+</div>
+
+<div id="embed-root"></div>
+
+<!-- ============================== SHELL ============================== -->
+<template id="shell">
+  <div class="min-h-dvh bg-white font-ui text-ink antialiased lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+    <aside class="flex flex-col gap-3 bg-[linear-gradient(180deg,var(--color-ava-950)_0%,#161f66_60%,var(--color-ava-900)_140%)] px-2.5 py-3.5 text-[13px] text-white/75 max-lg:hidden" aria-label="Menu do painel">
+      <div class="flex items-center gap-2.5 px-1.5 text-lg font-bold tracking-[-.025em] text-white"><span class="grid h-8 w-8 place-items-center rounded-[10px] bg-ava-600"><svg class="i h-4 w-4"><use href="#i-bot"/></svg></span>AvaBot</div>
+      <p class="px-2 pt-2 text-[11px] font-semibold tracking-[.08em] text-ava-200 uppercase">Visão geral</p>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-home"/></svg>Painel</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-chat"/></svg>Sessões</span>
+      <p class="px-2 pt-2 text-[11px] font-semibold tracking-[.08em] text-ava-200 uppercase">Agentes</p>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-bot"/></svg>Meus agentes</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-cog"/></svg>Configurações</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-spark"/></svg>Modelos de IA</span>
+      <span aria-current="page" class="flex min-h-9 items-center gap-2.5 rounded-lg bg-ava-600 px-2.5 font-medium text-white"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Plano</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-user"/></svg>Membros</span>
+    </aside>
+    <div class="flex min-h-dvh min-w-0 flex-col">
+      <div class="flex min-h-14 items-center gap-3 border-b border-gray-100 bg-white px-4 sm:px-8">
+        <span class="grid h-11 w-11 place-items-center rounded-xl text-ink-2 lg:hidden" aria-hidden="true"><svg class="i h-5 w-5"><use href="#i-menu"/></svg></span>
+        <span class="font-brand text-[15px] font-semibold lg:hidden">AvaBot</span>
+        <span class="ml-auto inline-flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-1.5 text-[13px] text-ink-2"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span>Ava Atendimento</span>
+      </div>
+      <main class="flex-1 px-4 pt-6 pb-12 sm:px-8 lg:pt-8"><div class="w-full max-w-[1440px]" data-slot></div></main>
+    </div>
+  </div>
+</template>
+
+<!-- ============================== PÁGINA DE PLANO ==============================
+     Uma marcação para as telas "plano", "agendar" e "cancelar".
+     data-only="a b" mantém o elemento só nessas telas.
+-->
+<template id="screen-plano">
+  <div class="flex flex-col gap-5">
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute top-[30px] -left-[120px] h-[300px] w-[300px] rounded-full bg-ava-200/45 blur-[56px]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <span class="mb-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-ava-200 bg-ava-50 py-[3px] pr-3 pl-1 text-[12.5px] font-medium text-ava-700"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span><span class="truncate">Agente ativo · Ava Atendimento</span></span>
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] md:text-[30px]">Plano</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">O que o agente pode usar: nome e imagem, canais, Power BI, MCP e tokens do mês.</p>
+      </div>
+    </header>
+
+    <!-- CurrentPlanCard (resumido) -->
+    <article class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card" data-only="plano">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="grid h-[34px] w-[34px] place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+          <div><p class="text-[12.5px] text-ink-3">Plano atual</p><h2 class="font-brand text-[17px] font-semibold">Pro <span class="text-[13px] font-normal text-ink-3">(mensal)</span></h2></div>
+        </div>
+        <p class="text-[13px] text-ink-2"><span class="font-ui-mono tabular-nums">2.412.300</span> de 5 milhões de tokens usados neste mês</p>
+      </div>
+    </article>
+
+    <!-- Trocar plano -->
+    <section aria-labelledby="plano-trocar-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div class="flex min-w-0 flex-[1_1_240px] items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+          <div class="min-w-0">
+            <h2 id="plano-trocar-titulo" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">Trocar plano</h2>
+            <p class="mt-[3px] text-[12.5px] text-ink-3">Compare e escolha. Upgrade vale na confirmação do pagamento; downgrade, na renovação. Recursos que saem do plano são desligados e as configurações ficam guardadas.</p>
+          </div>
+        </div>
+        <div role="group" aria-label="Ciclo de cobrança" class="inline-flex rounded-xl border border-gray-200 bg-white p-[3px]">
+          <button type="button" aria-pressed="true" class="min-h-[34px] rounded-lg bg-ava-600 px-3 text-[13px] text-white shadow-ava pointer-coarse:min-h-11">Mensal</button>
+          <button type="button" aria-pressed="false" class="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-[13px] text-ink-2 pointer-coarse:min-h-11">Anual <span class="rounded-full bg-ok-bg px-[7px] py-px text-[11px] font-semibold text-ok">−20%</span></button>
+        </div>
+      </div>
+
+      <div class="@container">
+        <ul class="m-0 grid list-none grid-cols-1 gap-2.5 p-0 @xl:grid-cols-2 @4xl:grid-cols-4" aria-label="Planos">
+          <!-- Gratuito -->
+          <li class="flex flex-col gap-2.5 rounded-[14px] border border-gray-200 bg-white p-3.5">
+            <h3 class="font-brand text-base font-semibold">Gratuito</h3>
+            <p><strong class="font-brand text-[22px] font-semibold">Grátis</strong><span class="block text-xs text-ink-3">Sem custo</span></p>
+            <p class="self-start rounded-[9px] bg-gray-50 px-2.5 py-1.5 text-[12.5px] font-medium text-ink-3">Sem tokens incluídos</p>
+            <div class="mt-auto flex items-center gap-2">
+              <button type="button" aria-expanded="false" class="inline-flex min-h-[34px] w-full items-center justify-center rounded-[10px] border border-err-line bg-white px-3 text-[13px] font-medium text-err hover:bg-err-bg pointer-coarse:min-h-11">Cancelar assinatura</button><span class="pin">3</span>
+            </div>
+          </li>
+          <!-- Basic -->
+          <li class="flex flex-col gap-2.5 rounded-[14px] border border-gray-200 bg-white p-3.5" data-only="plano cancelar">
+            <h3 class="font-brand text-base font-semibold">Basic</h3>
+            <p><strong class="font-brand text-[22px] font-semibold">R$ 190</strong><span class="text-[12.5px] text-ink-3">/mês</span></p>
+            <p class="self-start rounded-[9px] bg-ava-50 px-2.5 py-1.5 text-[12.5px] font-medium text-ava-800">1 milhão de tokens/mês</p>
+            <div class="mt-auto flex items-center gap-2">
+              <button type="button" aria-expanded="false" class="inline-flex min-h-[34px] w-full items-center justify-center rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50 pointer-coarse:min-h-11">Agendar troca</button><span class="pin">2</span>
+            </div>
+          </li>
+          <li class="flex flex-col gap-2.5 rounded-[14px] border border-err-line bg-white p-3.5 ring-2 ring-err-line ring-offset-2" data-only="agendar">
+            <h3 class="font-brand text-base font-semibold">Basic</h3>
+            <p><strong class="font-brand text-[22px] font-semibold">R$ 190</strong><span class="text-[12.5px] text-ink-3">/mês</span></p>
+            <p class="self-start rounded-[9px] bg-ava-50 px-2.5 py-1.5 text-[12.5px] font-medium text-ava-800">1 milhão de tokens/mês</p>
+            <button type="button" aria-expanded="true" aria-controls="confirmar-troca" class="mt-auto inline-flex min-h-[34px] w-full items-center justify-center rounded-[10px] border border-gray-300 bg-gray-50 px-3 text-[13px] font-medium text-gray-700 pointer-coarse:min-h-11">Agendar troca</button>
+          </li>
+          <!-- Pro (atual) -->
+          <li class="flex flex-col gap-2.5 rounded-[14px] border border-ava-500 bg-[linear-gradient(180deg,var(--color-ava-50),#fff_55%)] p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+            <span class="inline-flex items-center gap-1 self-start rounded-full bg-ava-600 px-2 py-0.5 text-[11px] font-semibold text-white"><svg class="i h-[11px] w-[11px]"><use href="#i-check"/></svg>Plano atual</span>
+            <h3 class="font-brand text-base font-semibold">Pro</h3>
+            <p><strong class="font-brand text-[22px] font-semibold">R$ 490</strong><span class="text-[12.5px] text-ink-3">/mês</span></p>
+            <p class="self-start rounded-[9px] bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-ava-800">5 milhões de tokens/mês</p>
+            <p class="mt-auto flex min-h-[34px] items-center justify-center rounded-[10px] bg-ava-50 text-[13px] font-medium text-ava-700">Seu plano</p>
+          </li>
+          <!-- Business -->
+          <li class="flex flex-col gap-2.5 rounded-[14px] border border-ava-300 bg-white p-3.5">
+            <span class="inline-flex items-center gap-1 self-start rounded-full border border-ava-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-ava-700"><svg class="i h-[11px] w-[11px]"><use href="#i-spark"/></svg>Recomendado</span>
+            <h3 class="font-brand text-base font-semibold">Business</h3>
+            <p><strong class="font-brand text-[22px] font-semibold">R$ 990</strong><span class="text-[12.5px] text-ink-3">/mês</span><span class="block text-xs text-ink-3">ou R$ 792/mês no anual</span></p>
+            <p class="self-start rounded-[9px] bg-ava-50 px-2.5 py-1.5 text-[12.5px] font-medium text-ava-800">10 milhões de tokens/mês</p>
+            <div class="mt-auto flex items-center gap-2">
+              <a href="checkout-wizard.html#s-plano" target="_top" class="inline-flex min-h-[34px] w-full items-center justify-center gap-[7px] rounded-[10px] border border-ava-600 bg-ava-600 px-3 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Assinar e pagar</a><span class="pin">1</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- InlineConfirm: Agendar troca (tom perigo, porque há perdas) -->
+      <div id="confirmar-troca" role="region" aria-labelledby="confirmar-troca-titulo" data-only="agendar" class="mt-4 animate-modal-fade rounded-2xl border border-err-line bg-err-bg/50 p-4 motion-reduce:animate-none md:p-5">
+        <div class="flex items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-err-bg text-err"><svg class="i h-[18px] w-[18px]"><use href="#i-clock"/></svg></span>
+          <h3 id="confirmar-troca-titulo" tabindex="-1" class="font-brand text-[15px] font-semibold outline-none">Agendar a troca para o plano Basic?</h3>
+        </div>
+        <div class="mt-3 text-[13px]">
+          <span class="text-ink-2">A troca vale a partir de 08/01/2027, na renovação. Até lá, o plano atual continua e não há cobrança extra.</span>
+          <div class="mt-3 grid gap-3 md:grid-cols-2">
+            <div class="rounded-xl border border-err-line bg-white px-3.5 py-3">
+              <b class="mb-1.5 block text-[13px] font-semibold text-[#8a1a12]">Serão desligados</b>
+              <ul class="m-0 flex list-none flex-col gap-[5px] p-0 text-[#8a1a12]">
+                <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>Power BI</li>
+                <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>MCP</li>
+              </ul>
+            </div>
+            <dl class="m-0 grid grid-cols-[auto_1fr] content-start gap-x-3.5 gap-y-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5">
+              <dt class="text-[12.5px] text-ink-3">Tokens do mês</dt><dd class="m-0 font-medium">5 milhões → 1 milhão</dd>
+              <dt class="text-[12.5px] text-ink-3">Valor de referência</dt><dd class="m-0 font-medium">R$ 190/mês</dd>
+            </dl>
+          </div>
+          <p class="mt-3 flex gap-2 text-[12.5px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>As configurações ficam guardadas e voltam se você mudar de plano de novo. Tokens avulsos não mudam.</p>
+        </div>
+        <div class="mt-4 flex flex-wrap justify-end gap-2.5 max-md:flex-col-reverse max-md:[&>button]:w-full">
+          <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 text-[13.5px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Voltar</button>
+          <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-err bg-err px-4 text-[13.5px] font-medium text-white hover:bg-[#912018] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Agendar troca</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Assinatura -->
+    <section aria-labelledby="plano-assinatura-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div class="flex min-w-0 flex-[1_1_240px] items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-refresh"/></svg></span>
+          <div><h2 id="plano-assinatura-titulo" class="font-brand text-[17px] font-semibold">Assinatura</h2><p class="mt-[3px] text-[12.5px] text-ink-3">Cobrança recorrente do plano do agente.</p></div>
+        </div>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-1 text-xs font-medium text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Ativa</span>
+      </div>
+      <dl class="m-0 grid grid-cols-[minmax(110px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13.5px]">
+        <dt class="text-ink-3">Plano</dt><dd class="m-0 font-medium">Pro (mensal)</dd>
+        <dt class="text-ink-3">Forma de pagamento</dt><dd class="m-0 font-medium">Visa •••• 4242</dd>
+        <dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono font-medium tabular-nums">08/01/2027</dd>
+        <dt class="text-ink-3">Valor</dt><dd class="m-0 font-ui-mono font-medium tabular-nums">R$ 490,00</dd>
+      </dl>
+
+      <!-- Rodapé normal -->
+      <div data-only="plano agendar" class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+        <span class="flex items-center gap-2 max-md:justify-center"><a href="checkout-wizard.html#s-pix" target="_top" class="inline-flex min-h-10 flex-1 items-center justify-center gap-[7px] rounded-xl border border-gray-200 bg-white px-4 text-[13.5px] font-medium text-gray-700 hover:bg-gray-50 pointer-coarse:min-h-11"><svg class="i h-4 w-4"><use href="#i-eye"/></svg>Ver pagamento</a><span class="pin">4</span></span>
+        <span class="flex items-center gap-2 max-md:justify-center"><a href="#s-cartao" target="_top" class="inline-flex min-h-10 flex-1 items-center justify-center gap-[7px] rounded-xl border border-gray-200 bg-white px-4 text-[13.5px] font-medium text-gray-700 hover:bg-gray-50 pointer-coarse:min-h-11"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Trocar cartão</a><span class="pin">5</span></span>
+        <span class="flex items-center gap-2 max-md:justify-center"><button type="button" aria-expanded="false" class="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl border border-err-line bg-white px-4 text-[13.5px] font-medium text-err hover:bg-err-bg pointer-coarse:min-h-11">Cancelar assinatura</button><span class="pin">6</span></span>
+      </div>
+
+      <!-- InlineConfirm: cancelar assinatura (no lugar do rodapé) -->
+      <div role="region" aria-labelledby="cancelar-assinatura-titulo" data-only="cancelar" class="mt-5 animate-modal-fade rounded-2xl border border-err-line bg-err-bg/50 p-4 motion-reduce:animate-none md:p-5">
+        <div class="flex items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-err-bg text-err"><svg class="i h-[18px] w-[18px]"><use href="#i-alert"/></svg></span>
+          <h3 id="cancelar-assinatura-titulo" tabindex="-1" class="font-brand text-[15px] font-semibold outline-none">Cancelar a assinatura?</h3>
+        </div>
+        <p class="mt-3 text-[13px] text-ink-2">O plano Pro continua valendo até 08/01/2027, o fim do período já pago. Depois disso, o agente passa para o Gratuito e as configurações ficam guardadas. Nenhuma nova cobrança será feita.</p>
+        <div class="mt-4 flex flex-wrap justify-end gap-2.5 max-md:flex-col-reverse max-md:[&>button]:w-full">
+          <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 text-[13.5px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Manter assinatura</button>
+          <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-err bg-err px-4 text-[13.5px] font-medium text-white hover:bg-[#912018] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Cancelar assinatura</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Histórico de compras -->
+    <section id="plano-historico" aria-labelledby="plano-historico-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card" data-only="plano">
+      <div class="mb-4 flex items-center gap-3">
+        <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-clock"/></svg></span>
+        <div><h2 id="plano-historico-titulo" class="font-brand text-[17px] font-semibold">Histórico de compras</h2><p class="mt-[3px] text-[12.5px] text-ink-3">Trocas de plano e tokens avulsos deste agente.</p></div>
+      </div>
+      <!-- Desktop: tabela; celular: linha empilhada (como o DataTable faz) -->
+      <div class="overflow-x-auto max-md:hidden">
+        <table class="w-full border-collapse text-left text-[13px]">
+          <thead><tr class="border-b border-gray-200 text-[12px] text-ink-3"><th class="py-2 pr-3 font-medium">Data</th><th class="py-2 pr-3 font-medium">Tipo</th><th class="py-2 pr-3 font-medium">Descrição</th><th class="py-2 pr-3 text-right font-medium">Valor</th><th class="py-2 pr-3 font-medium">Pagamento</th><th class="py-2 pr-3 font-medium">Forma</th><th class="py-2"><span class="sr-only">Ações</span></th></tr></thead>
+          <tbody>
+            <tr class="border-b border-gray-100">
+              <td class="py-2.5 pr-3 font-ui-mono text-[12.5px] whitespace-nowrap text-ink-2">08/12/2026 10:00</td>
+              <td class="py-2.5 pr-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-1 text-xs font-medium text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span></td>
+              <td class="py-2.5 pr-3">Pro → Business, mensal</td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">R$ 990,00</td>
+              <td class="py-2.5 pr-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-1 text-xs font-medium whitespace-nowrap text-warn"><svg class="i h-3 w-3"><use href="#i-clock"/></svg>Aguardando pagamento</span></td>
+              <td class="py-2.5 pr-3">PIX</td>
+              <td class="py-2.5"><span class="flex items-center justify-end gap-2">
+                <a href="checkout-wizard.html#s-pix" target="_top" class="inline-flex min-h-[34px] items-center gap-[7px] rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50"><svg class="i h-3.5 w-3.5"><use href="#i-qr"/></svg>Ver PIX</a><span class="pin">7</span>
+                <a href="checkout-wizard.html#s-estados" target="_top" class="inline-flex min-h-[34px] items-center rounded-[10px] border border-err-line bg-white px-3 text-[13px] font-medium text-err hover:bg-err-bg">Cancelar</a><span class="pin">8</span>
+              </span></td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-3 font-ui-mono text-[12.5px] whitespace-nowrap text-ink-2">08/11/2026 09:12</td>
+              <td class="py-2.5 pr-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ava-50 px-2.5 py-1 text-xs font-medium text-ava-700"><svg class="i h-3 w-3"><use href="#i-refresh"/></svg>Renovação</span></td>
+              <td class="py-2.5 pr-3">Pro, mensal</td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">R$ 490,00</td>
+              <td class="py-2.5 pr-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-1 text-xs font-medium text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Paga</span></td>
+              <td class="py-2.5 pr-3 whitespace-nowrap">Cartão •••• 4242</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="m-0 flex list-none flex-col gap-2.5 p-0 md:hidden">
+        <li class="rounded-xl border border-gray-200 p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2"><b class="text-[13.5px] font-semibold">Pro → Business, mensal</b><span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-1 text-xs font-medium text-warn"><svg class="i h-3 w-3"><use href="#i-clock"/></svg>Aguardando pagamento</span></div>
+          <p class="mt-1 text-[12.5px] text-ink-3"><span class="font-ui-mono">08/12/2026 10:00</span> · PIX · <span class="tabular-nums">R$ 990,00</span></p>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            <a href="checkout-wizard.html#s-pix" target="_top" class="inline-flex min-h-11 items-center justify-center gap-[7px] rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700"><svg class="i h-3.5 w-3.5"><use href="#i-qr"/></svg>Ver PIX <span class="pin">7</span></a>
+            <a href="checkout-wizard.html#s-estados" target="_top" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-err-line bg-white px-3 text-[13px] font-medium text-err">Cancelar <span class="pin">8</span></a>
+          </div>
+        </li>
+      </ul>
+      <p class="mt-4 text-[12.5px] text-ink-3">Pagamentos processados pelo Asaas. Os dados do cartão não ficam guardados no AvaBot.</p>
+    </section>
+  </div>
+</template>
+
+<!-- ============================== TROCAR CARTÃO ============================== -->
+<template id="screen-cartao">
+  <div class="flex flex-col gap-5">
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <a href="#" class="mb-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 hover:underline"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Plano</a><br>
+        <span class="mb-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-ava-200 bg-ava-50 py-[3px] pr-3 pl-1 text-[12.5px] font-medium text-ava-700"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span><span class="truncate">Agente ativo · Ava Atendimento</span></span>
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] md:text-[30px]">Trocar cartão</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">O cartão novo vale para as próximas cobranças da assinatura.</p>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <details class="group rounded-2xl border border-gray-200 bg-white shadow-card lg:hidden">
+        <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 [&::-webkit-details-marker]:hidden">
+          <span class="text-[13px] font-medium text-ink-2">Assinatura</span>
+          <span class="min-w-0 flex-1 truncate text-[13px] text-ink-3">Pro · Visa •••• 4242</span>
+          <svg class="i h-4 w-4 text-ink-3 transition-transform group-open:rotate-180"><use href="#i-chevron"/></svg>
+        </summary>
+      </details>
+
+      <form id="assinatura-cartao-form" novalidate aria-labelledby="cartao-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card" onsubmit="return false">
+        <div class="mb-4 flex items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+          <h2 id="cartao-titulo" tabindex="-1" class="font-brand text-[17px] font-semibold outline-none">Cartão novo</h2>
+        </div>
+        <p class="mb-3.5 flex gap-2 text-[12.5px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>Os dados do cartão são enviados com segurança para o processamento e não ficam guardados no AvaBot.</p>
+        <div class="flex max-w-[620px] flex-col gap-3.5">
+          <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Número do cartão <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="cc-number" inputmode="numeric" placeholder="0000 0000 0000 0000" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] font-ui-mono text-[13px] placeholder:text-[#6b7389] focus:border-ava-500 focus:shadow-[0_0_0_3px_var(--color-ava-100)] focus:outline-none"></div>
+          <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Nome impresso no cartão <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="cc-name" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] text-sm focus:border-ava-500 focus:outline-none"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Validade <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="cc-exp" placeholder="MM/AA" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] font-ui-mono text-[13px] placeholder:text-[#6b7389] focus:border-ava-500 focus:outline-none"></div>
+            <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">CVV <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="cc-csc" placeholder="000" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] font-ui-mono text-[13px] placeholder:text-[#6b7389] focus:border-ava-500 focus:outline-none"></div>
+          </div>
+          <p class="border-t border-gray-100 pt-3.5 text-[13px] font-semibold">Dados do titular <span class="font-normal text-ink-3">· preenchidos com os dados da conta</span></p>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Nome</label><input value="Marina Costa Souza" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] text-sm"></div>
+            <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Email</label><input value="marina@exemplo.com.br" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] text-sm"></div>
+          </div>
+        </div>
+        <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+          <a href="#" class="mr-auto inline-flex min-h-10 items-center justify-center rounded-xl border border-transparent px-4 text-[13.5px] font-medium text-ava-700 hover:bg-ava-50 max-md:mr-0 pointer-coarse:min-h-11">Cancelar</a>
+          <button type="submit" form="assinatura-cartao-form" class="inline-flex min-h-11 items-center justify-center gap-[7px] rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600"><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Salvar cartão</button>
+        </div>
+      </form>
+
+      <aside aria-labelledby="cartao-resumo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card max-lg:hidden lg:sticky lg:top-6">
+        <h2 id="cartao-resumo-titulo" class="font-brand text-[15px] font-semibold">Assinatura</h2>
+        <dl class="mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Plano</dt><dd class="m-0 text-right font-medium">Pro (mensal)</dd>
+          <dt class="text-ink-3">Cartão atual</dt><dd class="m-0 text-right font-medium">Visa •••• 4242</dd>
+          <dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums">08/01/2027</dd>
+          <dt class="text-ink-3">Valor</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums">R$ 490,00</dd>
+        </dl>
+        <p class="mt-4 flex gap-2 rounded-xl bg-gray-50 px-3.5 py-3 text-[12px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>Pagamentos processados pelo Asaas. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.</p>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search)
+  const embed = params.get('embed')
+  const TEMPLATE = { plano: 'plano', agendar: 'plano', cancelar: 'plano', cartao: 'cartao' }
+
+  const mount = (screen, target) => {
+    const shell = document.getElementById('shell').content.cloneNode(true)
+    const content = document.getElementById('screen-' + TEMPLATE[screen]).content.cloneNode(true)
+    content.querySelectorAll('[data-only]').forEach((el) => {
+      if (!el.dataset.only.split(' ').includes(screen)) el.remove()
+    })
+    if (screen !== 'plano') content.querySelectorAll('.pin').forEach((p) => p.remove())
+    shell.querySelector('[data-slot]').append(content)
+    target.append(shell)
+  }
+
+  if (embed) {
+    document.body.classList.add('embed')
+    document.body.classList.remove('bg-[#e9ecf3]')
+    if (params.get('pins') === '0') document.body.classList.add('no-pins')
+    mount(embed, document.getElementById('embed-root'))
+    const report = () => parent.postMessage({ mockupHeight: document.documentElement.scrollHeight }, '*')
+    addEventListener('load', report)
+    new ResizeObserver(report).observe(document.body)
+    return
+  }
+
+  const frames = []
+  const build = (selector, desktop) => document.querySelectorAll(selector).forEach((box) => {
+    const screen = desktop ? box.dataset.desktop : box.dataset.mobile
+    const f = document.createElement('iframe')
+    f.src = '?embed=' + screen
+    f.title = (desktop ? 'Desktop: ' : 'Celular: ') + screen
+    f.style.width = desktop ? '1280px' : ''
+    f.style.height = '900px'
+    box.append(f)
+    frames.push({ box, f, desktop, screen })
+  })
+  build('[data-desktop]', true)
+  build('[data-mobile]', false)
+
+  const fit = () => frames.forEach(({ box, f, desktop }) => {
+    const h = Number(f.dataset.h || 900)
+    f.style.height = h + 'px'
+    if (desktop) {
+      const scale = Math.min(1, box.clientWidth / 1280)
+      f.style.transform = `scale(${scale})`
+      box.style.height = Math.ceil(h * scale) + 'px'
+    }
+  })
+  addEventListener('message', (e) => {
+    if (!e.data || !e.data.mockupHeight) return
+    const item = frames.find(({ f }) => f.contentWindow === e.source)
+    if (item) { item.f.dataset.h = e.data.mockupHeight; fit() }
+  })
+  addEventListener('resize', fit)
+  fit()
+
+  const toggle = document.getElementById('toggle-pins')
+  toggle.addEventListener('click', () => {
+    const on = toggle.getAttribute('aria-pressed') !== 'true'
+    toggle.setAttribute('aria-pressed', String(on))
+    toggle.textContent = 'Marcadores: ' + (on ? 'ligados' : 'desligados')
+    document.body.classList.toggle('no-pins', !on)
+    frames.filter((x) => x.screen === 'plano').forEach(({ f }) => { f.src = '?embed=plano' + (on ? '' : '&pins=0') })
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,23 +1,21 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { SubscriptionState } from '../../../hooks/useSubscription'
-import type { AgentSubscriptionInfo, CreditCardHolderInfo, CreditCardInfo } from '../../../types/payment'
+import type { AgentSubscriptionInfo } from '../../../types/payment'
 import { PAYMENT_METHOD_LABELS } from '../../../types/payment'
 import type { AgentPlanInfo } from '../../../types/plan'
 import { FREE_PLAN_KEY } from '../../../types/plan'
 import Alert from '../ui/Alert'
-import Button from '../ui/Button'
+import Button, { ButtonLink } from '../ui/Button'
 import { Card, CardFooter, CardHeader } from '../ui/Card'
+import InlineConfirm from '../ui/InlineConfirm'
 import KeyValueList from '../ui/KeyValueList'
 import type { KeyValueItem } from '../ui/KeyValueList'
-import Modal from '../ui/Modal'
 import { ErrorState, LoadingState } from '../ui/States'
 import StatusBadge from '../ui/StatusBadge'
 import type { StatusTone } from '../ui/StatusBadge'
-import { useConfirm } from '../ui/useConfirm'
-import { CYCLE_LABELS, formatDate } from '../plans/planFormat'
-import CreditCardForm from './CreditCardForm'
-import type { CardSubmitOutcome } from './CreditCardForm'
+import { CYCLE_LABELS, SUBSCRIPTION_TITLE_ID, formatDate } from '../plans/planFormat'
+import { changeCardUrl, checkoutUrl } from './checkout/checkoutParams'
 import { formatBrl, formatCardSummary, formatDateOnly, formatDayMonth } from './paymentFormat'
 
 /**
@@ -25,6 +23,9 @@ import { formatBrl, formatCardSummary, formatDateOnly, formatDayMonth } from './
  * não trouxer `graceEndsAt`.
  */
 const OVERDUE_GRACE_DAYS = 7
+
+const CANCEL_ID = 'plano-assinatura-cancelar'
+const CANCEL_OPENER_ID = 'plano-assinatura-cancelar-botao'
 
 /** "Pagamento em atraso desde 08/01. Pague até 15/01 para manter o plano." */
 const overdueText = (subscription: AgentSubscriptionInfo) => {
@@ -35,15 +36,14 @@ const overdueText = (subscription: AgentSubscriptionInfo) => {
     : formatDayMonth(since, OVERDUE_GRACE_DAYS)
   return `Pagamento em atraso desde ${formatDayMonth(since)}. Pague até ${deadline} para manter o plano.`
 }
-const REFUSED_MESSAGE = 'Pagamento recusado pelo emissor do cartão. Confira os dados ou use outro cartão.'
 
 interface SubscriptionCardProps {
   state: SubscriptionState
   plan: AgentPlanInfo
-  /** Abre o diálogo de pagamento de uma compra pendente ("Ver pagamento", "Pagar agora"). */
-  onOpenPayment: (purchaseId: number) => void
-  /** Abre o diálogo de assinatura do plano atual (agente antigo sem assinatura). */
-  onSubscribe: () => void
+  /** Agente do cartão (monta os links do checkout e da troca de cartão). */
+  agentId: number
+  /** Assinatura cancelada (o histórico ganha a mudança). */
+  onCanceled?: () => void
 }
 
 const statusBadge = (subscription: AgentSubscriptionInfo): { tone: StatusTone; label: string } => {
@@ -66,19 +66,19 @@ const statusBadge = (subscription: AgentSubscriptionInfo): { tone: StatusTone; l
 
 /**
  * Cartão "Assinatura" da página de plano (feature 032, contracts/ui.md): situação, forma de
- * pagamento, próxima cobrança, troca agendada, atraso e as ações do dono (trocar cartão, cancelar,
- * ver pagamento, assinar). Membros veem tudo sem as ações.
+ * pagamento, próxima cobrança, troca agendada, atraso e as ações do dono. Pagar e trocar o cartão
+ * levam ao checkout em página; cancelar abre a confirmação no próprio cartão (design/plan-wizard
+ * §8.2). Membros veem tudo sem as ações.
  */
-const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: SubscriptionCardProps) => {
-  const { subscription, loading, error, canceling, reload, cancel, updateCard } = state
-  const [confirm, confirmDialog] = useConfirm()
-  const [changingCard, setChangingCard] = useState(false)
-  const [cardError, setCardError] = useState<string | null>(null)
+const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCardProps) => {
+  const { subscription, loading, error, canceling, reload, cancel } = state
+  const [confirmingCancel, setConfirmingCancel] = useState(false)
   const isOwner = plan.canChange
 
   const header = (badge?: { tone: StatusTone; label: string }) => (
     <CardHeader
-      titleId="plano-assinatura-titulo"
+      titleId={SUBSCRIPTION_TITLE_ID}
+      titleFocusable
       icon="refresh"
       title="Assinatura"
       subtitle="Cobrança recorrente do plano do agente."
@@ -88,7 +88,7 @@ const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: Subscript
 
   if (loading) {
     return (
-      <Card as="section" aria-labelledby="plano-assinatura-titulo">
+      <Card as="section" aria-labelledby={SUBSCRIPTION_TITLE_ID}>
         {header()}
         <LoadingState label="Carregando assinatura…" rows={2} rowClassName="h-9" />
       </Card>
@@ -96,7 +96,7 @@ const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: Subscript
   }
   if (!subscription) {
     return (
-      <Card as="section" aria-labelledby="plano-assinatura-titulo">
+      <Card as="section" aria-labelledby={SUBSCRIPTION_TITLE_ID}>
         {header()}
         <ErrorState title="Não foi possível carregar a assinatura." description={error ?? undefined} onRetry={reload} />
       </Card>
@@ -107,6 +107,7 @@ const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: Subscript
   const hasSubscription = status === 'active' || status === 'overdue' || status === 'pending'
   const isPaidPlan = plan.planKey !== FREE_PLAN_KEY && (plan.plan?.monthlyPrice ?? 1) > 0
   const periodEnd = subscription.nextDueDate ?? plan.renewsAt
+  const running = status === 'active' || status === 'overdue'
 
   const items: KeyValueItem[] = []
   if (subscription.planName || subscription.planKey) {
@@ -122,76 +123,45 @@ const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: Subscript
           : PAYMENT_METHOD_LABELS[subscription.method],
     })
   }
-  if (subscription.nextDueDate && (status === 'active' || status === 'overdue')) {
+  if (subscription.nextDueDate && running) {
     items.push({ label: 'Próxima cobrança', value: formatDateOnly(subscription.nextDueDate), numeric: true })
   }
   if (subscription.value != null) {
     items.push({ label: 'Valor', value: formatBrl(subscription.value), numeric: true })
   }
 
+  /** Checkout da compra pendente ("Ver pagamento", "Pagar agora"). */
+  const pendingUrl =
+    subscription.pendingPurchaseId != null
+      ? checkoutUrl({
+          compra: subscription.pendingPurchaseId,
+          agente: agentId,
+          tipo: 'assinatura',
+          plano: subscription.planKey ?? plan.planKey,
+          ciclo: subscription.billingCycle ?? plan.billingCycle,
+          origem: 'plano',
+        })
+      : null
+
+  const until = formatDateOnly(periodEnd)
+
   const handleCancel = async () => {
-    const until = formatDateOnly(periodEnd)
-    const ok = await confirm({
-      title: 'Cancelar a assinatura?',
-      message: `O plano ${subscription.planName ?? plan.planName} continua valendo até ${until}, o fim do período já pago. Depois disso, o agente passa para o Gratuito e as configurações ficam guardadas. Nenhuma nova cobrança será feita.`,
-      confirmLabel: 'Cancelar assinatura',
-      cancelLabel: 'Manter assinatura',
-    })
-    if (!ok) return
     const result = await cancel()
-    if (result.sucesso) toast.success(`Assinatura cancelada. O plano vale até ${until}.`)
-    else toast.error(result.mensagem || 'Não foi possível cancelar a assinatura.')
-  }
-
-  /** Os dados do cartão vão do formulário direto para a requisição. */
-  const handleCard = async (card: CreditCardInfo, holder: CreditCardHolderInfo): Promise<CardSubmitOutcome> => {
-    setCardError(null)
-    const result = await updateCard(card, holder)
     if (result.sucesso) {
-      toast.success(result.dados ? `Cartão atualizado: ${formatCardSummary(result.dados)}.` : 'Cartão atualizado.')
-      setChangingCard(false)
-      return 'success'
+      toast.success(`Assinatura cancelada. O plano vale até ${until}.`)
+      setConfirmingCancel(false)
+      onCanceled?.()
+    } else {
+      toast.error(result.mensagem || 'Não foi possível cancelar a assinatura.')
     }
-    if (result.httpStatus === 402) {
-      setCardError(REFUSED_MESSAGE)
-      return 'refused'
-    }
-    setCardError(result.httpStatus === 503 ? 'Pagamento indisponível no momento.' : result.mensagem || 'Não foi possível trocar o cartão.')
-    return 'failed'
   }
 
-  const actions = isOwner ? (
-    <>
-      {subscription.pendingPurchaseId != null && status !== 'overdue' && (
-        <Button icon="eye" onClick={() => onOpenPayment(subscription.pendingPurchaseId as number)}>
-          Ver pagamento
-        </Button>
-      )}
-      {subscription.method === 'credit_card' && (status === 'active' || status === 'overdue') && (
-        <Button
-          icon="card"
-          onClick={() => {
-            setCardError(null)
-            setChangingCard(true)
-          }}
-        >
-          Trocar cartão
-        </Button>
-      )}
-      {(status === 'active' || status === 'overdue') && (
-        <Button variant="dangerGhost" onClick={handleCancel} loading={canceling}>
-          Cancelar assinatura
-        </Button>
-      )}
-    </>
-  ) : null
-
-  const hasActions =
-    isOwner &&
-    ((subscription.pendingPurchaseId != null && status !== 'overdue') || status === 'active' || status === 'overdue')
+  const showViewPayment = pendingUrl != null && status !== 'overdue'
+  const showChangeCard = subscription.method === 'credit_card' && running
+  const hasActions = isOwner && (showViewPayment || running)
 
   return (
-    <Card as="section" aria-labelledby="plano-assinatura-titulo">
+    <Card as="section" aria-labelledby={SUBSCRIPTION_TITLE_ID}>
       {header(statusBadge(subscription))}
 
       <div className="flex flex-col gap-3.5">
@@ -199,10 +169,10 @@ const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: Subscript
           <Alert
             tone="err"
             action={
-              isOwner && subscription.pendingPurchaseId != null ? (
-                <Button size="sm" variant="primary" onClick={() => onOpenPayment(subscription.pendingPurchaseId as number)}>
+              isOwner && pendingUrl ? (
+                <ButtonLink to={pendingUrl} size="sm" variant="primary">
                   Pagar agora
-                </Button>
+                </ButtonLink>
               ) : undefined
             }
           >
@@ -232,9 +202,14 @@ const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: Subscript
             tone="warn"
             action={
               isOwner ? (
-                <Button size="sm" variant="primary" icon="card" onClick={onSubscribe}>
+                <ButtonLink
+                  to={checkoutUrl({ tipo: 'assinatura', agente: agentId, plano: plan.planKey, ciclo: plan.billingCycle, origem: 'plano' })}
+                  size="sm"
+                  variant="primary"
+                  icon="card"
+                >
                   Assinar
-                </Button>
+                </ButtonLink>
               ) : undefined
             }
           >
@@ -253,25 +228,49 @@ const SubscriptionCard = ({ state, plan, onOpenPayment, onSubscribe }: Subscript
         )}
       </div>
 
-      {hasActions && <CardFooter>{actions}</CardFooter>}
-
-      {changingCard && (
-        <Modal
-          title="Trocar cartão"
-          description="O cartão novo vale para as próximas cobranças da assinatura."
-          icon="card"
-          onClose={() => setChangingCard(false)}
-          closeOnBackdrop={false}
-        >
-          {cardError && (
-            <Alert tone="err" live>
-              {cardError}
-            </Alert>
-          )}
-          <CreditCardForm idPrefix="assinatura-cartao" submitLabel="Salvar cartão" onSubmit={handleCard} />
-        </Modal>
-      )}
-      {confirmDialog}
+      {hasActions &&
+        (confirmingCancel && running ? (
+          <InlineConfirm
+            id={CANCEL_ID}
+            className="mt-5"
+            title="Cancelar a assinatura?"
+            icon="alert"
+            tone="danger"
+            confirmLabel="Cancelar assinatura"
+            cancelLabel="Manter assinatura"
+            loading={canceling}
+            onConfirm={() => void handleCancel()}
+            onCancel={() => setConfirmingCancel(false)}
+            returnFocusId={CANCEL_OPENER_ID}
+          >
+            O plano {subscription.planName ?? plan.planName} continua valendo até {until}, o fim do período já pago. Depois
+            disso, o agente passa para o Gratuito e as configurações ficam guardadas. Nenhuma nova cobrança será feita.
+          </InlineConfirm>
+        ) : (
+          <CardFooter>
+            {showViewPayment && pendingUrl && (
+              <ButtonLink to={pendingUrl} icon="eye">
+                Ver pagamento
+              </ButtonLink>
+            )}
+            {showChangeCard && (
+              <ButtonLink to={changeCardUrl(agentId)} icon="card">
+                Trocar cartão
+              </ButtonLink>
+            )}
+            {running && (
+              <Button
+                id={CANCEL_OPENER_ID}
+                variant="dangerGhost"
+                onClick={() => setConfirmingCancel(true)}
+                aria-expanded={false}
+                aria-controls={CANCEL_ID}
+              >
+                Cancelar assinatura
+              </Button>
+            )}
+          </CardFooter>
+        ))}
     </Card>
   )
 }

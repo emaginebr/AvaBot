@@ -10,6 +10,8 @@ interface PageHeaderProps {
   agentName?: string
   /** Link de volta acima do título (páginas de detalhe/formulário). */
   backTo?: { to: string; label: string }
+  /** Link de volta visível mas inativo (ex.: pagamento sendo enviado). */
+  backDisabled?: boolean
   /** Ações à direita; no máximo uma primária. */
   actions?: ReactNode
 }
@@ -19,7 +21,7 @@ interface PageHeaderProps {
  * pontos e filete). Generaliza o DashboardHero: ocupa a largura toda do conteúdo, compensando
  * o padding do layout com margens negativas.
  */
-const PageHeader = ({ title, description, agentName, backTo, actions }: PageHeaderProps) => (
+const PageHeader = ({ title, description, agentName, backTo, backDisabled = false, actions }: PageHeaderProps) => (
   <header className="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]" />
@@ -30,7 +32,16 @@ const PageHeader = ({ title, description, agentName, backTo, actions }: PageHead
 
     <div className="relative flex max-w-[1440px] flex-wrap items-end justify-between gap-4 px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
       <div className="min-w-0 flex-[1_1_360px]">
-        {backTo && (
+        {backTo && backDisabled && (
+          <span
+            aria-disabled="true"
+            className="mb-2.5 inline-flex min-h-8 cursor-not-allowed items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 opacity-50"
+          >
+            <AdminIcon name="back" className="h-4 w-4" />
+            {backTo.label}
+          </span>
+        )}
+        {backTo && !backDisabled && (
           <Link
             to={backTo.to}
             className="mb-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 hover:text-ava-900 hover:underline hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600"

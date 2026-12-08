@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Checkout em página (wizard) · mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!--
+  Mesmo @theme de frontend/src/index.css (só o que estas telas usam). As classes dos mockups
+  valem direto no código React. Nenhuma cor, fonte ou sombra nova.
+-->
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef; --color-warn: #9a5b00; --color-warn-bg: #fff4de;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --shadow-ava-lg: 0 10px 15px -3px rgb(31 69 241 / 0.25), 0 4px 6px -4px rgb(31 69 241 / 0.25);
+  --animate-blink: blink 1.4s ease-in-out infinite;
+  --animate-modal-fade: modal-fade 0.15s ease both;
+  @keyframes blink { 50% { opacity: 0.25; } }
+  @keyframes modal-fade { from { opacity: 0; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+</style>
+<style>
+  /* Moldura do protótipo (não faz parte da tela). */
+  .proto-bar{position:sticky;top:0;z-index:50;background:#0f1430;color:#fff;font:500 12.5px/1.4 Geist,system-ui,sans-serif}
+  .proto-bar a{color:#bdd4ff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14)}
+  .proto-bar a:hover{background:rgba(255,255,255,.08)}
+  .proto-bar a:focus-visible{outline:2px solid #90b8ff;outline-offset:2px}
+  .frame{background:#fff;border-radius:14px;box-shadow:0 30px 60px -30px rgba(20,27,86,.35);overflow:hidden}
+  .frame iframe{border:0;display:block;transform-origin:0 0}
+  .phone{width:390px;border:10px solid #0f1430;border-radius:34px;overflow:hidden;background:#fff;flex:none}
+  .phone iframe{border:0;display:block;width:370px}
+  svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  body.embed .proto-only{display:none!important}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+
+<!-- Ícones (mesmos nomes do AdminIcon) -->
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-file2" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></symbol>
+</svg>
+
+<!-- =================== Barra do protótipo =================== -->
+<nav class="proto-bar proto-only" aria-label="Telas do protótipo">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
+    <b class="mr-2 text-[10.5px] tracking-[.08em] text-[#bdd4ff] uppercase">Checkout em página · 032</b>
+    <a href="#s-plano">1 · Plano e ciclo</a>
+    <a href="#s-forma">3 · Forma + cartão</a>
+    <a href="#s-pix">4 · PIX aguardando</a>
+    <a href="#s-ok">Concluído</a>
+    <a href="#s-estados">Estados e variações</a>
+    <a href="plan-page.html" class="ml-auto">Página de plano →</a>
+  </div>
+</nav>
+
+<div id="gallery" class="proto-only mx-auto flex max-w-[1440px] flex-col gap-14 px-4 py-8">
+
+  <section id="s-plano" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Passo 1 · Plano e ciclo (assinatura: Pro → Business)</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Entrada por "Assinar e pagar" no cartão Business. O preview roda aqui (não mais num diálogo na página de plano). Sem perdas: "Continuar" livre. Com perdas: ver "Estados e variações".</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="plano"></div>
+      <div class="phone" data-mobile="plano"></div>
+    </div>
+  </section>
+
+  <section id="s-forma" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Passo 3 · Forma de pagamento com cartão</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Pagador concluído e pulado ("Já informado"). Formas como cartões de rádio; o formulário do cartão fica inline e o botão "Pagar" fica no rodapé do passo (<code>form="checkout-cartao-form"</code>).</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="forma"></div>
+      <div class="phone" data-mobile="forma"></div>
+    </div>
+  </section>
+
+  <section id="s-pix" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Passo 4 · PIX aguardando</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Cobrança criada: URL vira <code>?compra=987</code>, passos 1 a 3 travados. Atualização automática a cada 3 s. "Cancelar pagamento" expande uma confirmação inline no lugar do rodapé.</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="pix"></div>
+      <div class="phone" data-mobile="pix"></div>
+    </div>
+  </section>
+
+  <section id="s-ok" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Concluído</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">O passo 4 vira a tela de sucesso. Foco no título "Pagamento confirmado"; botão final conforme a <code>origem</code>.</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="ok"></div>
+      <div class="phone" data-mobile="ok"></div>
+    </div>
+  </section>
+
+  <!-- =================== Estados (fragmentos, fora da moldura) =================== -->
+  <section id="s-estados" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Estados e variações</h2>
+      <p class="mt-1 text-[13.5px] text-ink-2">Fragmentos que entram no cartão do passo. Mesmas classes do kit.</p>
+    </header>
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+
+      <!-- Perdas + checkbox -->
+      <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <p class="mb-3 text-[11px] font-semibold tracking-[.08em] text-ink-3 uppercase">Passo 1 · troca com perdas</p>
+        <h3 class="text-sm font-semibold text-ink">O que muda</h3>
+        <p class="mt-1.5 text-[13px] text-ink-2">A troca vale quando o pagamento for confirmado. Até lá, o plano atual continua.</p>
+        <div id="perdas" class="mt-3 rounded-xl border border-err-line bg-err-bg px-3.5 py-3">
+          <b class="mb-1.5 block text-[13px] font-semibold text-[#8a1a12]">Serão desligados</b>
+          <ul class="m-0 flex list-none flex-col gap-[5px] p-0 text-[13px] text-[#8a1a12]">
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>WhatsApp</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>MCP</li>
+          </ul>
+        </div>
+        <label class="mt-3 flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-gray-200 px-3.5 py-2 text-[13.5px] hover:border-ava-200 has-checked:border-ava-300 has-checked:bg-ava-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+          <input type="checkbox" aria-describedby="perdas" class="m-0 h-[18px] w-[18px] flex-none accent-ava-600 focus:outline-none">
+          Entendi que os recursos marcados em vermelho serão desligados quando o pagamento for confirmado.
+        </label>
+        <p class="mt-2 text-[12.5px] text-ink-3">"Continuar" fica desabilitado até marcar.</p>
+      </div>
+
+      <!-- Erros do passo 3 -->
+      <div class="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <p class="text-[11px] font-semibold tracking-[.08em] text-ink-3 uppercase">Passo 3 · erros</p>
+        <div role="alert" class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-x"/></svg>
+          <div class="min-w-0 flex-1">Pagamento recusado pelo emissor do cartão. Confira os dados ou use outra forma de pagamento.</div>
+        </div>
+        <div class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-x"/></svg>
+          <div class="min-w-0 flex-1">Pagamento indisponível no momento.</div>
+          <button type="button" class="inline-flex min-h-[34px] items-center justify-center gap-[7px] rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Tentar de novo</button>
+        </div>
+        <div class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-x"/></svg>
+          <div class="min-w-0 flex-1">Esta troca desliga recursos do agente. Confirme abaixo para continuar. <span class="text-ink-3">(devolve ao passo 1)</span></div>
+        </div>
+        <div class="flex items-start gap-2.5 rounded-xl border border-ava-200 bg-ava-50 px-3.5 py-3 text-[13px] text-ava-900">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-info"/></svg>
+          <div class="min-w-0 flex-1">Já existe uma assinatura aguardando pagamento. Ela foi reaberta. <span class="text-ink-3">(409, aparece no passo 4)</span></div>
+        </div>
+      </div>
+
+      <!-- Cancelar pagamento inline -->
+      <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <p class="mb-3 text-[11px] font-semibold tracking-[.08em] text-ink-3 uppercase">Passo 4 · "Cancelar pagamento" expandido (substitui o rodapé)</p>
+        <div role="region" aria-labelledby="ic-titulo" class="animate-modal-fade rounded-2xl border border-err-line bg-err-bg/50 p-4 motion-reduce:animate-none md:p-5">
+          <div class="flex items-center gap-3">
+            <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-err-bg text-err"><svg class="i h-[18px] w-[18px]"><use href="#i-alert"/></svg></span>
+            <h3 id="ic-titulo" tabindex="-1" class="font-brand text-[15px] font-semibold text-ink outline-none">Cancelar este pagamento?</h3>
+          </div>
+          <p class="mt-3 text-[13px] text-ink-2">O PIX deixa de valer e a compra fica como cancelada. Se já pagou, aguarde a confirmação.</p>
+          <div class="mt-4 flex flex-wrap justify-end gap-2.5 max-md:flex-col-reverse max-md:[&>button]:w-full">
+            <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 text-[13.5px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Voltar</button>
+            <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-err bg-err px-4 text-[13.5px] font-medium text-white hover:bg-[#912018] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Cancelar pagamento</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Finais -->
+      <div class="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <p class="text-[11px] font-semibold tracking-[.08em] text-ink-3 uppercase">Passo 4 · estados finais e atualização</p>
+        <div role="status" class="flex items-start gap-2.5 rounded-xl border border-[#f3d79b] bg-warn-bg px-3.5 py-3 text-[13px] text-[#6b3f00]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-alert"/></svg>
+          <div class="min-w-0 flex-1">Este PIX expirou. Gere um novo.</div>
+          <button type="button" class="inline-flex min-h-[34px] items-center gap-[7px] rounded-[10px] border border-ava-600 bg-ava-600 px-3 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700"><svg class="i h-3.5 w-3.5"><use href="#i-refresh"/></svg>Gerar novo PIX</button>
+        </div>
+        <div role="status" class="flex items-start gap-2.5 rounded-xl border border-ava-200 bg-ava-50 px-3.5 py-3 text-[13px] text-ava-900">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-info"/></svg>
+          <div class="min-w-0 flex-1">Pagamento cancelado. Nada foi cobrado.</div>
+          <button type="button" class="inline-flex min-h-[34px] items-center rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50">Pagar de novo</button>
+        </div>
+        <div class="flex items-start gap-2.5 rounded-xl border border-[#f3d79b] bg-warn-bg px-3.5 py-3 text-[13px] text-[#6b3f00]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-alert"/></svg>
+          <div class="min-w-0 flex-1">A atualização automática parou. Se já pagou, atualize para ver a confirmação.</div>
+          <button type="button" class="inline-flex min-h-[34px] items-center gap-[7px] rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50"><svg class="i h-3.5 w-3.5"><use href="#i-refresh"/></svg>Atualizar</button>
+        </div>
+        <p class="flex items-center gap-2 text-[12px] text-ink-3"><span class="h-2 w-2 animate-blink rounded-full bg-ava-500 motion-reduce:animate-none"></span>Atualizando automaticamente…</p>
+      </div>
+
+      <!-- Tokens: passo 1 -->
+      <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card lg:col-span-2">
+        <p class="mb-3 text-[11px] font-semibold tracking-[.08em] text-ink-3 uppercase">Tokens · passo 1 "Pacote de tokens" (RadioCardGroup em 3 colunas, pacote indisponível desabilitado)</p>
+        <fieldset class="m-0 min-w-0 border-0 p-0">
+          <legend class="sr-only">Pacote</legend>
+          <div class="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+            <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3.5 hover:border-ava-200 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:shadow-[inset_0_0_0_1px_var(--color-ava-500)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <input type="radio" name="pacote" class="m-0 mt-0.5 h-[18px] w-[18px] flex-none accent-ava-600 focus:outline-none">
+              <span><b class="block text-[13.5px] font-semibold text-ink">1 milhão de tokens</b><span class="mt-0.5 block font-ui-mono text-[13px] font-semibold tabular-nums text-ink">R$ 4,95</span><span class="block text-[12px] text-ink-3">US$ 0,90 × cotação R$ 5,50</span></span>
+            </label>
+            <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3.5 hover:border-ava-200 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:shadow-[inset_0_0_0_1px_var(--color-ava-500)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <input type="radio" name="pacote" checked class="m-0 mt-0.5 h-[18px] w-[18px] flex-none accent-ava-600 focus:outline-none">
+              <span><b class="block text-[13.5px] font-semibold text-ink">5 milhões de tokens</b><span class="mt-0.5 block font-ui-mono text-[13px] font-semibold tabular-nums text-ink">R$ 24,75</span><span class="block text-[12px] text-ink-3">US$ 4,50 × cotação R$ 5,50</span></span>
+            </label>
+            <label class="flex cursor-not-allowed items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5 opacity-70">
+              <input type="radio" name="pacote" disabled class="m-0 mt-0.5 h-[18px] w-[18px] flex-none accent-ava-600">
+              <span><b class="block text-[13.5px] font-semibold text-ink-3">10 milhões de tokens</b><span class="mt-0.5 block font-ui-mono text-[13px] font-semibold tabular-nums text-ink-3">R$ 49,50</span><span class="block text-[12px] text-ink-3">Valor acima do limite por cobrança.</span></span>
+            </label>
+          </div>
+        </fieldset>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="embed-root"></div>
+
+<!-- =================================================================================
+     SHELL DO PAINEL (simplificado): sidebar ≥ lg, barra superior, main com o mesmo padding do AdminLayout
+     ================================================================================= -->
+<template id="shell">
+  <div class="min-h-dvh bg-white font-ui text-ink antialiased lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+    <aside class="flex flex-col gap-3 bg-[linear-gradient(180deg,var(--color-ava-950)_0%,#161f66_60%,var(--color-ava-900)_140%)] px-2.5 py-3.5 text-[13px] text-white/75 max-lg:hidden" aria-label="Menu do painel">
+      <div class="flex items-center gap-2.5 px-1.5 text-lg font-bold tracking-[-.025em] text-white"><span class="grid h-8 w-8 place-items-center rounded-[10px] bg-ava-600"><svg class="i h-4 w-4"><use href="#i-bot"/></svg></span>AvaBot</div>
+      <p class="px-2 pt-2 text-[11px] font-semibold tracking-[.08em] text-ava-200 uppercase">Visão geral</p>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-home"/></svg>Painel</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-chat"/></svg>Sessões</span>
+      <p class="px-2 pt-2 text-[11px] font-semibold tracking-[.08em] text-ava-200 uppercase">Agentes</p>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-bot"/></svg>Meus agentes</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-cog"/></svg>Configurações</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-spark"/></svg>Modelos de IA</span>
+      <span aria-current="page" class="flex min-h-9 items-center gap-2.5 rounded-lg bg-ava-600 px-2.5 font-medium text-white"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Plano</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-user"/></svg>Membros</span>
+    </aside>
+    <div class="flex min-h-dvh min-w-0 flex-col">
+      <div class="flex min-h-14 items-center gap-3 border-b border-gray-100 bg-white px-4 sm:px-8">
+        <span class="grid h-11 w-11 place-items-center rounded-xl text-ink-2 lg:hidden" aria-hidden="true"><svg class="i h-5 w-5"><use href="#i-menu"/></svg></span>
+        <span class="font-brand text-[15px] font-semibold lg:hidden">AvaBot</span>
+        <span class="ml-auto inline-flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-1.5 text-[13px] text-ink-2"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span>Ava Atendimento</span>
+      </div>
+      <main class="flex-1 px-4 pt-6 pb-12 sm:px-8 lg:pt-8">
+        <div class="w-full max-w-[1440px]" data-slot></div>
+      </main>
+    </div>
+  </div>
+</template>
+
+<!-- =================================================================================
+     PASSO 1 · PLANO E CICLO
+     ================================================================================= -->
+<template id="screen-plano">
+  <div class="flex flex-col gap-5">
+    <!-- PageHeader -->
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute top-[30px] -left-[120px] h-[300px] w-[300px] rounded-full bg-ava-200/45 blur-[56px]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <a href="#" class="mb-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Plano</a><br>
+        <span class="mb-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-ava-200 bg-ava-50 py-[3px] pr-3 pl-1 text-[12.5px] font-medium text-ava-700"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span><span class="truncate">Agente ativo · Ava Atendimento</span></span>
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink md:text-[30px]">Assinar Business (mensal)</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">Pagamento no próprio painel. Nenhuma página externa é aberta.</p>
+      </div>
+    </header>
+
+    <!-- Stepper -->
+    <div class="rounded-2xl border border-gray-200 bg-white p-4 shadow-card md:px-6">
+      <nav aria-label="Etapas do pagamento">
+        <ol class="m-0 flex list-none items-center gap-3 p-0 max-md:sr-only">
+          <li class="flex flex-1 items-center gap-3">
+            <span aria-current="step" class="flex min-h-11 items-center gap-2.5 px-1">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full border-2 border-ava-600 bg-white text-[13px] font-semibold text-ava-700 shadow-[0_0_0_4px_var(--color-ava-100)]">1</span>
+              <span class="text-[12.5px] leading-tight font-semibold text-ink">Plano</span>
+            </span>
+            <span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-gray-200"></span>
+          </li>
+          <li class="flex flex-1 items-center gap-3">
+            <span class="flex min-h-11 items-center gap-2.5 px-1">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[13px] font-semibold text-ink-3">2</span>
+              <span class="text-[12.5px] leading-tight font-medium text-ink-3">Pagador<span class="sr-only">, não iniciado</span></span>
+            </span>
+            <span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-gray-200"></span>
+          </li>
+          <li class="flex flex-1 items-center gap-3">
+            <span class="flex min-h-11 items-center gap-2.5 px-1">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[13px] font-semibold text-ink-3">3</span>
+              <span class="text-[12.5px] leading-tight font-medium text-ink-3">Forma de pagamento<span class="sr-only">, não iniciado</span></span>
+            </span>
+            <span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-gray-200"></span>
+          </li>
+          <li class="flex flex-none items-center">
+            <span class="flex min-h-11 items-center gap-2.5 px-1">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[13px] font-semibold text-ink-3">4</span>
+              <span class="text-[12.5px] leading-tight font-medium text-ink-3">Pagamento<span class="sr-only">, não iniciado</span></span>
+            </span>
+          </li>
+        </ol>
+      </nav>
+      <div aria-hidden="true" class="md:hidden">
+        <p class="text-[12px] font-medium text-ink-3">Passo 1 de 4</p>
+        <p class="font-brand text-[15px] font-semibold text-ink">Plano e ciclo</p>
+        <div class="mt-2.5 grid grid-cols-4 gap-1.5"><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-gray-200"></span><span class="h-1.5 rounded-full bg-gray-200"></span><span class="h-1.5 rounded-full bg-gray-200"></span></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <!-- Resumo compacto (celular) -->
+      <details class="group rounded-2xl border border-gray-200 bg-white shadow-card lg:hidden">
+        <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 [&::-webkit-details-marker]:hidden">
+          <span class="text-[13px] font-medium text-ink-2">Resumo</span>
+          <span class="min-w-0 flex-1 truncate text-[13px] text-ink-3">Business · mensal</span>
+          <span class="font-ui-mono text-[13.5px] font-semibold tabular-nums text-ink">R$ 990,00</span>
+          <svg class="i h-4 w-4 text-ink-3 transition-transform group-open:rotate-180 motion-reduce:transition-none"><use href="#i-chevron"/></svg>
+        </summary>
+        <div class="border-t border-gray-100 px-4 pt-3 pb-4">
+          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+            <dt class="text-ink-3">Plano</dt><dd class="m-0 text-right font-medium">Business</dd>
+            <dt class="text-ink-3">Ciclo</dt><dd class="m-0 text-right font-medium">Mensal</dd>
+            <dt class="text-ink-3">Tokens do mês</dt><dd class="m-0 text-right font-medium">10 milhões</dd>
+          </dl>
+          <p class="mt-3 flex gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>Pagamentos processados pelo Asaas. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.</p>
+        </div>
+      </details>
+
+      <!-- Cartão do passo -->
+      <section aria-labelledby="checkout-passo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div class="flex min-w-0 flex-[1_1_240px] items-center gap-3">
+            <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+            <div class="min-w-0">
+              <h2 id="checkout-passo-titulo" tabindex="-1" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em] text-ink outline-none">Plano e ciclo</h2>
+              <p class="mt-[3px] text-[12.5px] text-ink-3">Confira o que muda no agente antes de pagar.</p>
+            </div>
+          </div>
+          <div role="group" aria-label="Ciclo de cobrança" class="inline-flex flex-wrap rounded-xl border border-gray-200 bg-white p-[3px]">
+            <button type="button" aria-pressed="true" class="min-h-[34px] rounded-lg bg-ava-600 px-3 text-[13px] text-white shadow-ava pointer-coarse:min-h-11">Mensal</button>
+            <button type="button" aria-pressed="false" class="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-[13px] text-ink-2 hover:text-ink pointer-coarse:min-h-11">Anual <span class="rounded-full bg-ok-bg px-[7px] py-px text-[11px] font-semibold text-ok">−20%</span><span class="sr-only"> de desconto</span></button>
+          </div>
+        </div>
+
+        <!-- Plano escolhido -->
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+          <div class="min-w-0">
+            <p class="text-[12px] font-medium text-ava-700">Plano escolhido</p>
+            <h3 class="font-brand text-base leading-tight font-semibold tracking-[-0.01em] text-ink">Business</h3>
+            <p class="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+              <strong class="font-brand text-[22px] leading-[1.1] font-semibold tracking-[-0.02em] tabular-nums">R$ 990</strong><span class="text-[12.5px] text-ink-3">/mês</span>
+              <span class="text-xs text-ink-3">· ou R$ 792/mês no anual</span>
+            </p>
+            <p class="mt-1.5 inline-block rounded-[9px] bg-white px-2.5 py-1 text-[12.5px] font-medium text-ava-800">10 milhões de tokens/mês</p>
+          </div>
+          <a href="#" class="inline-flex min-h-[34px] items-center gap-[7px] rounded-[10px] border border-transparent px-3 text-[13px] font-medium text-ava-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Escolher outro plano</a>
+        </div>
+
+        <!-- O que muda (PlanChangeSummary) -->
+        <h3 class="mt-5 text-sm font-semibold text-ink">O que muda</h3>
+        <p class="mt-1.5 text-[13px] text-ink-2">A troca vale quando o pagamento for confirmado. Até lá, o plano atual continua.</p>
+        <div class="mt-3 flex flex-col gap-3 text-[13px]">
+          <div class="rounded-xl border border-[#b6e3cf] bg-ok-bg px-3.5 py-3 text-[#075a3f]">
+            <b class="mb-1.5 block text-[13px] font-semibold">Passa a incluir</b>
+            <ul class="m-0 flex list-none flex-col gap-[5px] p-0">
+              <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-check"/></svg>Power BI</li>
+              <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-check"/></svg>MCP</li>
+            </ul>
+          </div>
+          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1.5 rounded-xl border border-gray-200 px-3.5 py-2.5">
+            <dt class="text-[12.5px] text-ink-3">Tokens do mês</dt>
+            <dd class="m-0 text-[13px] font-medium">5 milhões <span aria-hidden="true">→</span><span class="sr-only"> para </span> 10 milhões</dd>
+            <dt class="text-[12.5px] text-ink-3">Saldo do plano neste mês</dt>
+            <dd class="m-0 text-[13px] font-medium"><span class="font-ui-mono tabular-nums">7.412.300</span> depois da troca</dd>
+            <dt class="text-[12.5px] text-ink-3">Valor de referência</dt>
+            <dd class="m-0 text-[13px] font-medium">R$ 990/mês</dd>
+          </dl>
+        </div>
+
+        <!-- Rodapé do passo (CardFooter) -->
+        <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+          <button type="button" class="mr-auto inline-flex min-h-10 items-center justify-center gap-[7px] rounded-xl border border-transparent px-4 text-[13.5px] font-medium text-ava-700 hover:bg-ava-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-md:mr-0 max-md:w-full pointer-coarse:min-h-11">Cancelar</button>
+          <button type="button" class="inline-flex min-h-11 items-center justify-center gap-[7px] rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava hover:border-ava-700 hover:bg-ava-700 hover:shadow-ava-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-md:w-full">Continuar</button>
+        </div>
+      </section>
+
+      <!-- Resumo lateral (desktop) -->
+      <aside aria-labelledby="checkout-resumo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card max-lg:hidden lg:sticky lg:top-6">
+        <h2 id="checkout-resumo-titulo" class="font-brand text-[15px] font-semibold">Resumo do pedido</h2>
+        <dl class="mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Plano</dt><dd class="m-0 text-right font-medium">Business</dd>
+          <dt class="text-ink-3">Ciclo</dt><dd class="m-0 text-right font-medium">Mensal</dd>
+          <dt class="text-ink-3">Tokens do mês</dt><dd class="m-0 text-right font-medium">10 milhões</dd>
+          <dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 text-right font-medium">Confirmação do pagamento</dd>
+        </dl>
+        <div class="mt-4 border-t border-gray-100 pt-4">
+          <p class="text-[13px] text-ink-2">Total</p>
+          <p class="flex items-baseline gap-1.5"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums">R$ 990,00</span><span class="text-[12.5px] text-ink-3">por mês</span></p>
+          <p class="text-[12px] text-ink-3">Renova todo mês até você cancelar.</p>
+        </div>
+        <p class="mt-4 flex gap-2 rounded-xl bg-gray-50 px-3.5 py-3 text-[12px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>Pagamentos processados pelo Asaas. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.</p>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<!-- =================================================================================
+     PASSO 3 · FORMA DE PAGAMENTO (CARTÃO)
+     ================================================================================= -->
+<template id="screen-forma">
+  <div class="flex flex-col gap-5">
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <a href="#" class="mb-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 hover:underline"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Plano</a><br>
+        <span class="mb-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-ava-200 bg-ava-50 py-[3px] pr-3 pl-1 text-[12.5px] font-medium text-ava-700"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span><span class="truncate">Agente ativo · Ava Atendimento</span></span>
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink md:text-[30px]">Assinar Business (mensal)</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">Pagamento no próprio painel. Nenhuma página externa é aberta.</p>
+      </div>
+    </header>
+
+    <div class="rounded-2xl border border-gray-200 bg-white p-4 shadow-card md:px-6">
+      <nav aria-label="Etapas do pagamento">
+        <ol class="m-0 flex list-none items-center gap-3 p-0 max-md:sr-only">
+          <li class="flex flex-1 items-center gap-3">
+            <button type="button" class="flex min-h-11 items-center gap-2.5 rounded-xl px-1 hover:bg-ava-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span>
+              <span class="text-left text-[12.5px] leading-tight font-medium text-ink-2">Plano<span class="sr-only">, concluído. Voltar para este passo.</span></span>
+            </button>
+            <span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span>
+          </li>
+          <li class="flex flex-1 items-center gap-3">
+            <span class="flex min-h-11 items-center gap-2.5 px-1">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span>
+              <span class="text-[12.5px] leading-tight font-medium text-ink-2">Pagador<span class="block text-[11.5px] font-normal text-ink-3">Já informado</span><span class="sr-only">, concluído</span></span>
+            </span>
+            <span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span>
+          </li>
+          <li class="flex flex-1 items-center gap-3">
+            <span aria-current="step" class="flex min-h-11 items-center gap-2.5 px-1">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full border-2 border-ava-600 bg-white text-[13px] font-semibold text-ava-700 shadow-[0_0_0_4px_var(--color-ava-100)]">3</span>
+              <span class="text-[12.5px] leading-tight font-semibold text-ink">Forma de pagamento</span>
+            </span>
+            <span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-gray-200"></span>
+          </li>
+          <li class="flex flex-none items-center">
+            <span class="flex min-h-11 items-center gap-2.5 px-1">
+              <span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[13px] font-semibold text-ink-3">4</span>
+              <span class="text-[12.5px] leading-tight font-medium text-ink-3">Pagamento<span class="sr-only">, não iniciado</span></span>
+            </span>
+          </li>
+        </ol>
+      </nav>
+      <div aria-hidden="true" class="md:hidden">
+        <div class="flex items-baseline justify-between gap-3">
+          <p class="text-[12px] font-medium text-ink-3">Passo 3 de 4</p>
+          <span class="text-[12.5px] font-medium text-ava-700">← Plano</span>
+        </div>
+        <p class="font-brand text-[15px] font-semibold text-ink">Forma de pagamento</p>
+        <div class="mt-2.5 grid grid-cols-4 gap-1.5"><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-gray-200"></span></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <details class="group rounded-2xl border border-gray-200 bg-white shadow-card lg:hidden">
+        <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 [&::-webkit-details-marker]:hidden">
+          <span class="text-[13px] font-medium text-ink-2">Resumo</span>
+          <span class="min-w-0 flex-1 truncate text-[13px] text-ink-3">Business · mensal</span>
+          <span class="font-ui-mono text-[13.5px] font-semibold tabular-nums">R$ 990,00</span>
+          <svg class="i h-4 w-4 text-ink-3 transition-transform group-open:rotate-180"><use href="#i-chevron"/></svg>
+        </summary>
+      </details>
+
+      <form id="checkout-cartao-form" novalidate aria-labelledby="checkout-passo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card" onsubmit="return false">
+        <div class="mb-4 flex items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+          <div class="min-w-0">
+            <h2 id="checkout-passo-titulo" tabindex="-1" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em] outline-none">Forma de pagamento</h2>
+            <p class="mt-[3px] text-[12.5px] text-ink-3">Escolha como pagar. Tudo acontece aqui no painel.</p>
+          </div>
+        </div>
+
+        <!-- PaymentMethodPicker -->
+        <fieldset class="m-0 min-w-0 border-0 p-0">
+          <legend class="sr-only">Forma de pagamento</legend>
+          <div class="@container"><div class="grid grid-cols-1 gap-2.5 @2xl:grid-cols-3">
+            <label class="relative flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3.5 hover:border-ava-200 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:shadow-[inset_0_0_0_1px_var(--color-ava-500)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <span class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-qr"/></svg></span>
+              <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">PIX</b><span class="mt-0.5 block text-[12.5px] text-ink-2">Confirmação em poucos segundos.</span></span>
+              <input type="radio" name="forma" class="m-0 mt-0.5 h-[18px] w-[18px] flex-none accent-ava-600 focus:outline-none">
+            </label>
+            <label class="relative flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3.5 hover:border-ava-200 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:shadow-[inset_0_0_0_1px_var(--color-ava-500)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <span class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-file"/></svg></span>
+              <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">Boleto</b><span class="mt-0.5 block text-[12.5px] text-ink-2">Compensação em até 3 dias úteis.</span></span>
+              <input type="radio" name="forma" class="m-0 mt-0.5 h-[18px] w-[18px] flex-none accent-ava-600 focus:outline-none">
+            </label>
+            <label class="relative flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3.5 hover:border-ava-200 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:shadow-[inset_0_0_0_1px_var(--color-ava-500)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <span class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+              <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">Cartão de crédito</b><span class="mt-0.5 block text-[12.5px] text-ink-2">Aprovação na hora. As próximas cobranças usam este cartão.</span></span>
+              <input type="radio" name="forma" checked class="m-0 mt-0.5 h-[18px] w-[18px] flex-none accent-ava-600 focus:outline-none">
+            </label>
+          </div></div>
+        </fieldset>
+
+        <!-- Conteúdo da forma: cartão -->
+        <div role="group" aria-label="Cartão de crédito" class="mt-4 border-t border-gray-100 pt-4">
+          <p class="mb-3.5 flex gap-2 text-[12.5px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>Os dados do cartão são enviados com segurança para o processamento e não ficam guardados no AvaBot.</p>
+          <div class="flex max-w-[620px] flex-col gap-3.5">
+            <div class="flex flex-col gap-1.5">
+              <label for="cc-n" class="text-[13px] font-medium">Número do cartão <span class="text-err" aria-hidden="true">*</span></label>
+              <div class="relative">
+                <input id="cc-n" autocomplete="cc-number" inputmode="numeric" value="4111 1111 1111 4242" class="min-h-[42px] w-full min-w-0 rounded-xl border border-gray-300 bg-white px-3 py-[9px] pr-16 font-ui-mono text-[13px] text-ink hover:border-[#b9bfcc] focus:border-ava-500 focus:shadow-[0_0_0_3px_var(--color-ava-100)] focus:outline-none">
+                <span class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md bg-ava-50 px-2 py-0.5 text-[11.5px] font-semibold text-ava-800">Visa</span>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label for="cc-name" class="text-[13px] font-medium">Nome impresso no cartão <span class="text-err" aria-hidden="true">*</span></label>
+              <input id="cc-name" autocomplete="cc-name" value="MARINA C SOUZA" class="min-h-[42px] w-full rounded-xl border border-gray-300 bg-white px-3 py-[9px] text-sm hover:border-[#b9bfcc] focus:border-ava-500 focus:shadow-[0_0_0_3px_var(--color-ava-100)] focus:outline-none">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1.5">
+                <label for="cc-exp" class="text-[13px] font-medium">Validade <span class="text-err" aria-hidden="true">*</span></label>
+                <input id="cc-exp" autocomplete="cc-exp" placeholder="MM/AA" value="08/29" class="min-h-[42px] w-full rounded-xl border border-gray-300 bg-white px-3 py-[9px] font-ui-mono text-[13px] focus:border-ava-500 focus:shadow-[0_0_0_3px_var(--color-ava-100)] focus:outline-none">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="cc-csc" class="text-[13px] font-medium">CVV <span class="text-err" aria-hidden="true">*</span></label>
+                <input id="cc-csc" autocomplete="cc-csc" placeholder="000" class="min-h-[42px] w-full rounded-xl border border-gray-300 bg-white px-3 py-[9px] font-ui-mono text-[13px] focus:border-ava-500 focus:shadow-[0_0_0_3px_var(--color-ava-100)] focus:outline-none">
+              </div>
+            </div>
+
+            <fieldset class="m-0 mt-1 flex min-w-0 flex-col gap-3.5 border-0 border-t border-gray-100 p-0 pt-3.5">
+              <legend class="float-left mb-0.5 w-full text-[13px] font-semibold text-ink">Dados do titular</legend>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Nome <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="name" value="Marina Costa Souza" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] text-sm focus:border-ava-500 focus:outline-none"></div>
+                <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Email <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="email" value="marina@exemplo.com.br" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] text-sm focus:border-ava-500 focus:outline-none"></div>
+                <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">CPF ou CNPJ <span class="text-err" aria-hidden="true">*</span></label><input inputmode="numeric" value="123.456.789-09" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] font-ui-mono text-[13px] focus:border-ava-500 focus:outline-none"></div>
+                <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Telefone <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="tel-national" value="(11) 99999-1234" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] font-ui-mono text-[13px] focus:border-ava-500 focus:outline-none"></div>
+                <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">CEP <span class="text-err" aria-hidden="true">*</span></label><input autocomplete="postal-code" value="01310-100" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] font-ui-mono text-[13px] focus:border-ava-500 focus:outline-none"></div>
+                <div class="flex flex-col gap-1.5"><label class="text-[13px] font-medium">Número <span class="text-err" aria-hidden="true">*</span></label><input value="1578" class="min-h-[42px] w-full rounded-xl border border-gray-300 px-3 py-[9px] text-sm focus:border-ava-500 focus:outline-none"></div>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+
+        <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+          <button type="button" class="mr-auto inline-flex min-h-10 items-center justify-center gap-[7px] rounded-xl border border-transparent px-4 text-[13.5px] font-medium text-ava-700 hover:bg-ava-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-md:mr-0 max-md:w-full pointer-coarse:min-h-11"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+          <button type="submit" form="checkout-cartao-form" class="inline-flex min-h-11 items-center justify-center gap-[7px] rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava hover:bg-ava-700 hover:shadow-ava-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-md:w-full"><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Pagar R$ 990,00</button>
+        </div>
+      </form>
+
+      <aside aria-labelledby="checkout-resumo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card max-lg:hidden lg:sticky lg:top-6">
+        <h2 id="checkout-resumo-titulo" class="font-brand text-[15px] font-semibold">Resumo do pedido</h2>
+        <dl class="mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Plano</dt><dd class="m-0 text-right font-medium">Business</dd>
+          <dt class="text-ink-3">Ciclo</dt><dd class="m-0 text-right font-medium">Mensal</dd>
+          <dt class="text-ink-3">Tokens do mês</dt><dd class="m-0 text-right font-medium">10 milhões</dd>
+          <dt class="text-ink-3">Forma</dt><dd class="m-0 text-right font-medium">Cartão de crédito</dd>
+        </dl>
+        <div class="mt-4 border-t border-gray-100 pt-4">
+          <p class="text-[13px] text-ink-2">Total</p>
+          <p class="flex items-baseline gap-1.5"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums">R$ 990,00</span><span class="text-[12.5px] text-ink-3">por mês</span></p>
+        </div>
+        <p class="mt-4 flex gap-2 rounded-xl bg-gray-50 px-3.5 py-3 text-[12px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>Pagamentos processados pelo Asaas. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.</p>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<!-- =================================================================================
+     PASSO 4 · PIX AGUARDANDO
+     ================================================================================= -->
+<template id="screen-pix">
+  <div class="flex flex-col gap-5">
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <a href="#" class="mb-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 hover:underline"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Plano</a><br>
+        <span class="mb-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-ava-200 bg-ava-50 py-[3px] pr-3 pl-1 text-[12.5px] font-medium text-ava-700"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span><span class="truncate">Agente ativo · Ava Atendimento</span></span>
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink md:text-[30px]">Assinar Business (mensal)</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">Pagamento no próprio painel. Nenhuma página externa é aberta.</p>
+      </div>
+    </header>
+
+    <div class="rounded-2xl border border-gray-200 bg-white p-4 shadow-card md:px-6">
+      <nav aria-label="Etapas do pagamento">
+        <ol class="m-0 flex list-none items-center gap-3 p-0 max-md:sr-only">
+          <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span><span class="text-[12.5px] leading-tight font-medium text-ink-2">Plano<span class="sr-only">, concluído</span></span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span></li>
+          <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span><span class="text-[12.5px] leading-tight font-medium text-ink-2">Pagador<span class="sr-only">, concluído</span></span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span></li>
+          <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span><span class="text-[12.5px] leading-tight font-medium text-ink-2">Forma de pagamento<span class="block text-[11.5px] font-normal text-ink-3">PIX</span><span class="sr-only">, concluído</span></span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span></li>
+          <li class="flex flex-none items-center"><span aria-current="step" class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full border-2 border-ava-600 bg-white text-[13px] font-semibold text-ava-700 shadow-[0_0_0_4px_var(--color-ava-100)]">4</span><span class="text-[12.5px] leading-tight font-semibold text-ink">Pagamento</span></span></li>
+        </ol>
+      </nav>
+      <div aria-hidden="true" class="md:hidden">
+        <p class="text-[12px] font-medium text-ink-3">Passo 4 de 4</p>
+        <p class="font-brand text-[15px] font-semibold text-ink">Pagamento</p>
+        <div class="mt-2.5 grid grid-cols-4 gap-1.5"><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ava-600"></span></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <details class="group rounded-2xl border border-gray-200 bg-white shadow-card lg:hidden">
+        <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 [&::-webkit-details-marker]:hidden">
+          <span class="text-[13px] font-medium text-ink-2">Resumo</span>
+          <span class="min-w-0 flex-1 truncate text-[13px] text-ink-3">Business · mensal · PIX</span>
+          <span class="font-ui-mono text-[13.5px] font-semibold tabular-nums">R$ 990,00</span>
+          <svg class="i h-4 w-4 text-ink-3 transition-transform group-open:rotate-180"><use href="#i-chevron"/></svg>
+        </summary>
+      </details>
+
+      <section aria-labelledby="checkout-passo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div class="flex min-w-0 flex-[1_1_240px] items-center gap-3">
+            <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-qr"/></svg></span>
+            <div class="min-w-0">
+              <h2 id="checkout-passo-titulo" tabindex="-1" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em] outline-none">Pague com PIX</h2>
+              <p class="mt-[3px] text-[12.5px] text-ink-3">Abra o app do banco e leia o QR Code, ou copie o código.</p>
+            </div>
+          </div>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-1 text-xs font-medium text-warn"><span class="h-1.5 w-1.5 animate-blink rounded-full bg-current motion-reduce:animate-none"></span>Aguardando pagamento</span>
+        </div>
+
+        <!-- PixPanel layout="split" -->
+        <div class="flex flex-col items-center gap-3.5 text-center md:grid md:grid-cols-[208px_minmax(0,1fr)] md:items-center md:gap-6 md:text-left">
+          <svg data-qr role="img" aria-label="QR Code do PIX" viewBox="0 0 29 29" class="h-52 w-52 rounded-xl border border-gray-200 bg-white p-2"></svg>
+          <div class="flex w-full min-w-0 flex-col gap-3.5">
+            <div>
+              <p class="font-brand text-[22px] font-semibold tracking-[-0.01em] tabular-nums">R$ 990,00</p>
+              <p class="mt-0.5 text-[12.5px] text-ink-3">Válido até <span class="font-ui-mono tabular-nums">09/12/2026 15:00</span></p>
+            </div>
+            <div class="flex min-w-0 items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 py-1.5 pr-1.5 pl-3 text-left">
+              <code class="line-clamp-2 min-w-0 flex-1 font-ui-mono text-[12.5px] [overflow-wrap:anywhere] select-all">00020126580014BR.GOV.BCB.PIX0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540599.005802BR5913AVABOT6009SAO PAULO62070503***6304ABCD</code>
+              <button type="button" class="inline-flex min-h-[34px] flex-none items-center gap-[7px] rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11"><svg class="i h-3.5 w-3.5"><use href="#i-copy"/></svg>Copiar código PIX</button>
+            </div>
+            <p role="status" class="text-[12.5px] text-ink-2">Assim que o pagamento for confirmado, esta tela atualiza sozinha.</p>
+          </div>
+        </div>
+
+        <div class="mt-5 border-t border-gray-100 pt-4">
+          <h3 class="text-sm font-semibold">Como pagar</h3>
+          <ol class="mt-2.5 flex list-none flex-col gap-2 p-0 text-[13px] text-ink-2">
+            <li class="flex items-start gap-2.5"><span class="grid h-[22px] w-[22px] flex-none place-items-center rounded-full bg-ava-50 text-[11.5px] font-semibold text-ava-700">1</span>Abra o app do seu banco e escolha pagar com PIX.</li>
+            <li class="flex items-start gap-2.5"><span class="grid h-[22px] w-[22px] flex-none place-items-center rounded-full bg-ava-50 text-[11.5px] font-semibold text-ava-700">2</span>Leia o QR Code ou cole o código copiado.</li>
+            <li class="flex items-start gap-2.5"><span class="grid h-[22px] w-[22px] flex-none place-items-center rounded-full bg-ava-50 text-[11.5px] font-semibold text-ava-700">3</span>Confirme o valor. Esta tela muda sozinha quando o pagamento for confirmado.</li>
+          </ol>
+          <p class="mt-3.5 flex items-center gap-2 text-[12px] text-ink-3"><span class="h-2 w-2 animate-blink rounded-full bg-ava-500 motion-reduce:animate-none"></span>Atualizando automaticamente…</p>
+        </div>
+
+        <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+          <button type="button" aria-expanded="false" class="mr-auto inline-flex min-h-10 items-center justify-center gap-[7px] rounded-xl border border-err-line bg-white px-4 text-[13.5px] font-medium text-err hover:bg-err-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-md:mr-0 max-md:w-full pointer-coarse:min-h-11">Cancelar pagamento</button>
+          <button type="button" class="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-xl border border-gray-200 bg-white px-4 text-[13.5px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-md:w-full pointer-coarse:min-h-11">Pagar depois</button>
+        </div>
+      </section>
+
+      <aside aria-labelledby="checkout-resumo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card max-lg:hidden lg:sticky lg:top-6">
+        <h2 id="checkout-resumo-titulo" class="font-brand text-[15px] font-semibold">Resumo do pedido</h2>
+        <dl class="mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Plano</dt><dd class="m-0 text-right font-medium">Business</dd>
+          <dt class="text-ink-3">Ciclo</dt><dd class="m-0 text-right font-medium">Mensal</dd>
+          <dt class="text-ink-3">Forma</dt><dd class="m-0 text-right font-medium">PIX</dd>
+          <dt class="text-ink-3">Pedido</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums">#987</dd>
+        </dl>
+        <div class="mt-4 border-t border-gray-100 pt-4">
+          <p class="text-[13px] text-ink-2">Total</p>
+          <p class="flex items-baseline gap-1.5"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums">R$ 990,00</span><span class="text-[12.5px] text-ink-3">por mês</span></p>
+        </div>
+        <p class="mt-4 flex gap-2 rounded-xl bg-gray-50 px-3.5 py-3 text-[12px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>Pagamentos processados pelo Asaas. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.</p>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<!-- =================================================================================
+     CONCLUÍDO
+     ================================================================================= -->
+<template id="screen-ok">
+  <div class="flex flex-col gap-5">
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <a href="#" class="mb-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 hover:underline"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Plano</a><br>
+        <span class="mb-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-ava-200 bg-ava-50 py-[3px] pr-3 pl-1 text-[12.5px] font-medium text-ava-700"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span><span class="truncate">Agente ativo · Ava Atendimento</span></span>
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink md:text-[30px]">Assinar Business (mensal)</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">Pagamento no próprio painel. Nenhuma página externa é aberta.</p>
+      </div>
+    </header>
+
+    <div class="rounded-2xl border border-gray-200 bg-white p-4 shadow-card md:px-6">
+      <nav aria-label="Etapas do pagamento">
+        <ol class="m-0 flex list-none items-center gap-3 p-0 max-md:sr-only">
+          <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span><span class="text-[12.5px] font-medium text-ink-2">Plano<span class="sr-only">, concluído</span></span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span></li>
+          <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span><span class="text-[12.5px] font-medium text-ink-2">Pagador<span class="sr-only">, concluído</span></span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span></li>
+          <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span><span class="text-[12.5px] font-medium text-ink-2">Forma de pagamento<span class="sr-only">, concluído</span></span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-ava-600"></span></li>
+          <li class="flex flex-none items-center"><span aria-current="step" class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-ok text-white"><svg class="i h-4 w-4"><use href="#i-check"/></svg></span><span class="text-[12.5px] font-semibold text-ink">Pagamento<span class="sr-only">, concluído</span></span></span></li>
+        </ol>
+      </nav>
+      <div aria-hidden="true" class="md:hidden">
+        <p class="text-[12px] font-medium text-ok">Concluído</p>
+        <p class="font-brand text-[15px] font-semibold text-ink">Pagamento confirmado</p>
+        <div class="mt-2.5 grid grid-cols-4 gap-1.5"><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-ok"></span></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <section aria-labelledby="checkout-passo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div class="flex min-w-0 flex-[1_1_240px] items-center gap-3">
+            <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ok-bg text-ok"><svg class="i h-[18px] w-[18px]"><use href="#i-check"/></svg></span>
+            <h2 id="checkout-passo-titulo" tabindex="-1" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em] outline-none">Pagamento confirmado</h2>
+          </div>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-1 text-xs font-medium text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Paga</span>
+        </div>
+
+        <div role="status" class="flex flex-col items-center gap-2.5 py-4 text-center">
+          <span aria-hidden="true" class="grid h-14 w-14 place-items-center rounded-full bg-ok-bg text-ok"><svg class="i h-7 w-7"><use href="#i-check"/></svg></span>
+          <p class="text-[13.5px] text-ink-2">O agente agora está no plano <b class="font-semibold text-ink">Business</b>.</p>
+          <p class="text-[12.5px] text-ink-3"><span class="font-ui-mono tabular-nums">R$ 990,00</span> · Visa final 4242</p>
+        </div>
+
+        <dl class="m-0 mx-auto mt-2 grid max-w-[440px] grid-cols-[minmax(110px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-xl border border-gray-200 px-4 py-3 text-[13.5px]">
+          <dt class="text-ink-3">Plano</dt><dd class="m-0 font-medium">Business (mensal)</dd>
+          <dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono font-medium tabular-nums">08/01/2027</dd>
+          <dt class="text-ink-3">Forma de pagamento</dt><dd class="m-0 font-medium">Visa •••• 4242</dd>
+        </dl>
+
+        <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+          <a href="#" class="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-xl border border-gray-200 bg-white px-4 text-[13.5px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11">Ver histórico de compras</a>
+          <a href="#" class="inline-flex min-h-11 items-center justify-center gap-[7px] rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Voltar para o plano</a>
+        </div>
+      </section>
+
+      <aside aria-labelledby="checkout-resumo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card max-lg:hidden lg:sticky lg:top-6">
+        <h2 id="checkout-resumo-titulo" class="font-brand text-[15px] font-semibold">Resumo do pedido</h2>
+        <dl class="mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Plano</dt><dd class="m-0 text-right font-medium">Business</dd>
+          <dt class="text-ink-3">Ciclo</dt><dd class="m-0 text-right font-medium">Mensal</dd>
+          <dt class="text-ink-3">Forma</dt><dd class="m-0 text-right font-medium">Visa •••• 4242</dd>
+        </dl>
+        <div class="mt-4 border-t border-gray-100 pt-4">
+          <p class="text-[13px] text-ink-2">Total pago</p>
+          <p class="flex items-baseline gap-1.5"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums">R$ 990,00</span><span class="text-[12.5px] text-ink-3">por mês</span></p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search)
+  const embed = params.get('embed')
+
+  const mount = (screen, target) => {
+    const shell = document.getElementById('shell').content.cloneNode(true)
+    shell.querySelector('[data-slot]').append(document.getElementById('screen-' + screen).content.cloneNode(true))
+    target.append(shell)
+  }
+
+  // QR fictício e determinístico (só para o mockup).
+  const fillQr = (root) => {
+    root.querySelectorAll('svg[data-qr]').forEach((svg) => {
+      let seed = 7, rects = ''
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      const finder = (x, y) => `<rect x="${x}" y="${y}" width="7" height="7" fill="#0f1430"/><rect x="${x + 1}" y="${y + 1}" width="5" height="5" fill="#fff"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3" fill="#0f1430"/>`
+      for (let y = 0; y < 29; y++) for (let x = 0; x < 29; x++) {
+        const inFinder = (x < 8 && y < 8) || (x > 20 && y < 8) || (x < 8 && y > 20)
+        if (!inFinder && rnd() > 0.52) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="#0f1430"/>`
+      }
+      svg.innerHTML = rects + finder(0, 0) + finder(22, 0) + finder(0, 22)
+    })
+  }
+
+  if (embed) {
+    document.body.classList.add('embed')
+    document.body.classList.remove('bg-[#e9ecf3]')
+    mount(embed, document.getElementById('embed-root'))
+    fillQr(document)
+    // Informa a altura ao documento pai (molduras).
+    const report = () => parent.postMessage({ mockupHeight: document.documentElement.scrollHeight, screen: embed, width: innerWidth }, '*')
+    addEventListener('load', report)
+    new ResizeObserver(report).observe(document.body)
+    return
+  }
+
+  // Desktop: iframe de 1280 px escalado para caber na moldura. Celular: iframe de 370 px.
+  const frames = []
+  document.querySelectorAll('[data-desktop]').forEach((box) => {
+    const f = document.createElement('iframe')
+    f.src = '?embed=' + box.dataset.desktop
+    f.title = 'Desktop: ' + box.dataset.desktop
+    f.style.width = '1280px'
+    f.style.height = '900px'
+    box.append(f)
+    frames.push({ box, f, desktop: true })
+  })
+  document.querySelectorAll('[data-mobile]').forEach((box) => {
+    const f = document.createElement('iframe')
+    f.src = '?embed=' + box.dataset.mobile
+    f.title = 'Celular: ' + box.dataset.mobile
+    f.style.height = '800px'
+    box.append(f)
+    frames.push({ box, f, desktop: false })
+  })
+  const fit = () => frames.forEach(({ box, f, desktop }) => {
+    const h = Number(f.dataset.h || 900)
+    if (desktop) {
+      const scale = Math.min(1, box.clientWidth / 1280)
+      f.style.height = h + 'px'
+      f.style.transform = `scale(${scale})`
+      box.style.height = Math.ceil(h * scale) + 'px'
+    } else {
+      f.style.height = h + 'px'
+    }
+  })
+  addEventListener('message', (e) => {
+    if (!e.data || !e.data.mockupHeight) return
+    const item = frames.find(({ f }) => f.contentWindow === e.source)
+    if (item) { item.f.dataset.h = e.data.mockupHeight; fit() }
+  })
+  addEventListener('resize', fit)
+  fit()
+})()
+</script>
+</body>
+</html>

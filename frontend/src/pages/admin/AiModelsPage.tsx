@@ -75,8 +75,9 @@ const AiModelsEditor = ({ catalog, config, saving, testing, save, test }: Editor
   const [errors, setErrors] = useState<ModelFieldErrors>({})
   const [promptError, setPromptError] = useState<string>()
   const [testResult, setTestResult] = useState<AiConnectionTestResult | null>(null)
-  // Saldo exibido; muda na hora quando um pacote de tokens avulsos é adicionado (feature 028).
-  const [quota, setQuota] = useState(config.quota)
+  // Saldo exibido. Tokens avulsos comprados no checkout (feature 032) entram na próxima leitura da
+  // configuração, ao voltar para esta página.
+  const quota = config.quota
   const [confirm, confirmDialog] = useConfirm()
   const noTokens = monthlyOf(quota).quota <= 0 && (quota.extraTokens ?? 0) <= 0
 
@@ -153,7 +154,7 @@ const AiModelsEditor = ({ catalog, config, saving, testing, save, test }: Editor
           )}
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <QuotaCard quota={quota} />
-            <TokenPacksCard agentId={config.agentId} onQuotaChange={setQuota} />
+            <TokenPacksCard agentId={config.agentId} />
           </div>
         </>
       )}

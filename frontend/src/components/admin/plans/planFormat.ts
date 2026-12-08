@@ -12,6 +12,12 @@ export const RECOMMENDED_PLAN_KEY = 'business'
 /** Id do título do resumo do plano atual: recebe o foco depois de uma troca de plano. */
 export const CURRENT_PLAN_TITLE_ID = 'plano-atual-titulo'
 
+/** id do botão de ação de um plano (o foco volta para ele ao fechar a confirmação inline). */
+export const planActionIdOf = (planKey: string) => `plano-${planKey}-acao`
+
+/** id do título do cartão "Assinatura": recebe o foco depois de um agendamento de troca. */
+export const SUBSCRIPTION_TITLE_ID = 'plano-assinatura-titulo'
+
 /** "R$ 4.704" / "R$ 392,50". */
 export const formatMoney = (value: number) => `R$ ${moneyFormat.format(value)}`
 
@@ -91,8 +97,9 @@ export const planDirection = (plans: PlanInfo[] | undefined, fromKey: string | n
 export const CYCLE_LABELS: Record<BillingCycle, string> = { monthly: 'Mensal', annual: 'Anual' }
 
 /**
- * Parâmetros que abrem o diálogo de assinatura ao chegar na página de plano (feature 032, T049):
- * `/admin/plan?agente=12&assinar=business&ciclo=monthly`. Limpos ao fechar o diálogo.
+ * Link antigo da assinatura ao chegar na página de plano (feature 032, T049):
+ * `/admin/plan?agente=12&assinar=business&ciclo=monthly`. Hoje redireciona para o checkout em
+ * página (`checkoutUrl`, origem `agente-novo`).
  */
 export const PLAN_PARAM_AGENT = 'agente'
 export const PLAN_PARAM_SUBSCRIBE = 'assinar'

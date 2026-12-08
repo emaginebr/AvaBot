@@ -3,7 +3,7 @@ import { PLAN_FEATURE_LABELS, PLAN_FEATURES } from '../../../types/plan'
 import AdminIcon from '../AdminIcon'
 import Button from '../ui/Button'
 import { cx } from '../ui/cx'
-import { formatPlanPrice, formatPlanTokens } from './planFormat'
+import { formatPlanPrice, formatPlanTokens, planActionIdOf as actionIdOf } from './planFormat'
 
 interface PlanCardProps {
   plan: PlanInfo
@@ -30,6 +30,8 @@ interface PlanCardProps {
   /** change: rótulo e trava do botão (feature 032). */
   action?: PlanActionInfo | null
   onChoose?: (planKey: string) => void
+  /** change: a confirmação inline deste plano está aberta (anel e aria-expanded no botão). */
+  review?: { tone: 'primary' | 'danger'; controlsId: string } | null
 }
 
 const CYCLE_WORDS: Record<BillingCycle, string> = { monthly: 'mensal', annual: 'anual' }
@@ -55,6 +57,7 @@ const PlanCard = ({
   locked = false,
   action = null,
   onChoose,
+  review = null,
 }: PlanCardProps) => {
   const actionBlocked = Boolean(action?.disabledReason)
   const price = formatPlanPrice(plan, cycle)
@@ -81,6 +84,7 @@ const PlanCard = ({
             'has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:shadow-[inset_0_0_0_1px_var(--color-ava-500)]',
             'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600',
           ),
+        review && cx('ring-2 ring-offset-2', review.tone === 'danger' ? 'ring-err-line' : 'ring-ava-300'),
       )}
     >
       {mode === 'select' && (
@@ -207,18 +211,22 @@ const PlanCard = ({
             <span title={action?.disabledReason ?? undefined} className="block">
               {isCurrent ? (
                 <Button
+                  id={actionIdOf(plan.key)}
                   variant="primary"
                   size="sm"
                   className="w-full"
                   loading={busy}
                   disabled={locked || actionBlocked}
                   aria-describedby={priceId}
+                  aria-expanded={review ? true : undefined}
+                  aria-controls={review?.controlsId}
                   onClick={() => onChoose?.(plan.key)}
                 >
                   {action?.label ?? `Mudar para ${CYCLE_WORDS[cycle]}`}
                 </Button>
               ) : (
                 <Button
+                  id={actionIdOf(plan.key)}
                   variant={isRecommended ? 'primary' : 'secondary'}
                   size="sm"
                   className="w-full"
@@ -226,6 +234,8 @@ const PlanCard = ({
                   disabled={locked || actionBlocked}
                   aria-label={`${action?.label ?? 'Escolher'}: plano ${plan.name}`}
                   aria-describedby={priceId}
+                  aria-expanded={review ? true : undefined}
+                  aria-controls={review?.controlsId}
                   onClick={() => onChoose?.(plan.key)}
                 >
                   {action?.label ?? 'Escolher'}
