@@ -299,8 +299,8 @@ public class AgentImageServiceTest
     /// <summary>Catalogo com a Ava ativa e a Bia retirada (Active = false), sobre os recursos reais.</summary>
     private static AgentImagePresetCatalog CatalogWithRetiredBia() => new(
     [
-        new AgentImagePresetDefinition("ava", "Ava", AgentImagePresetCatalog.ResourcePrefix + "ava.jpg", Active: true, Order: 1),
-        new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.jpg", Active: false, Order: 2)
+        new AgentImagePresetDefinition("ava", "Ava", AgentImagePresetCatalog.ResourcePrefix + "ava.png", Active: true, Order: 1),
+        new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.png", Active: false, Order: 2)
     ], typeof(AgentImagePresetCatalog).Assembly);
 
     private AgentImageService ServiceWith(AgentImagePresetCatalog catalog) =>
@@ -413,7 +413,7 @@ public class AgentImageServiceTest
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("nada")]
-    [InlineData("ava.jpg")]
+    [InlineData("ava.png")]
     public async Task SelectPresetAsync_ShouldRefuse_WhenTheKeyIsEmptyOrUnknown(string? preset)
     {
         var agent = ArrangeAgent();
@@ -584,7 +584,7 @@ public class AgentImageServiceTest
 
         Assert.NotNull(result);
         Assert.Same(Bia.Content, result!.Content);
-        Assert.Equal("image/jpeg", result.ContentType);
+        Assert.Equal("image/png", result.ContentType);
         Assert.Equal(Bia.Sha256, result.Sha256);
         _imagesMock.Verify(r => r.GetAsync(It.IsAny<long>()), Times.Never);
     }

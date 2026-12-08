@@ -33,12 +33,12 @@ independente.
 
 - [X] T001 Gerar os retratos quadrados de 512×512 em JPEG (qualidade 90, cerca de 40 KB cada; o PNG passava de 600 KB), recortados no rosto
   e nos ombros, com fundo claro:
-  - `backend/AvaBot.Application/AgentImagePresets/ava.jpg`, a partir de
+  - `backend/AvaBot.Application/AgentImagePresets/ava.png`, a partir de
     `agent_input/ava/fotos/ava-inicial.png`;
-  - `backend/AvaBot.Application/AgentImagePresets/bia.jpg`, a partir de `agent_input/biia/fotos/Biia (6).png`.
+  - `backend/AvaBot.Application/AgentImagePresets/bia.png`, a partir de `agent_input/biia/fotos/Biia (6).png`.
   - Usar um script descartável fora do repositório (por exemplo, `System.Drawing` no PowerShell) e
     conferir visualmente o resultado.
-- [X] T002 Incluir `<EmbeddedResource Include="AgentImagePresets\*.jpg" LogicalName="AgentImagePresets/%(Filename)%(Extension)" />`
+- [X] T002 Incluir `<EmbeddedResource Include="AgentImagePresets\*.png" LogicalName="AgentImagePresets/%(Filename)%(Extension)" />`
   em `backend/AvaBot.Application/AvaBot.Application.csproj`, junto dos recursos `EmailTemplates` e
   `Prompts`.
 
@@ -66,7 +66,7 @@ independente.
 - [X] T008 Criar `backend/AvaBot.Application/Services/Plans/AgentImagePresetCatalog.cs` (singleton, R2):
   - registro `AgentImagePreset(Key, Name, ContentType, Content, Sha256, Active, Order)`;
   - lista fixa: `ava`/"Ava"/ordem 1 e `bia`/"Bia"/ordem 2, ambas ativas;
-  - na construção, carregar os bytes de `AgentImagePresets/{key}.jpg` pelo
+  - na construção, carregar os bytes de `AgentImagePresets/{key}.png` pelo
     `Assembly.GetManifestResourceStream` e calcular o SHA-256 em hex minúsculo;
   - recurso ausente → `InvalidOperationException` na subida;
   - métodos `Find(string key)` (inclui inativas, sem diferenciar maiúsculas), `ListActive()` (ativas,
@@ -184,7 +184,7 @@ a usa.
 **Independent Test**: teste unitário com catálogo de teste contendo uma personagem inativa (T023).
 
 - [X] T022 [US3] Documentar no comentário de `backend/AvaBot.Application/Services/Plans/AgentImagePresetCatalog.cs`
-  como acrescentar uma personagem (arquivo JPEG de 512 px em `AgentImagePresets/` e uma linha na lista) e
+  como acrescentar uma personagem (arquivo PNG em `AgentImagePresets/` e uma linha na lista) e
   como retirar uma (`Active = false`, nunca apagar a linha nem o arquivo).
   - Permitir criar o catálogo com uma lista e um assembly informados, para os testes.
 
@@ -193,7 +193,7 @@ a usa.
 ## Phase 6: Testes
 
 - [X] T023 [P] Criar `backend/AvaBot.Tests/Application/Services/Plans/AgentImagePresetCatalogTest.cs`:
-  - os recursos reais carregam com bytes JPEG e SHA-256 de 64 caracteres;
+  - os recursos reais carregam com bytes PNG e SHA-256 de 64 caracteres;
   - `ListActive` vem na ordem certa e exclui as inativas;
   - `Find` encontra inativas e não diferencia maiúsculas;
   - `BuildPreviewUrl` está no formato do contrato.

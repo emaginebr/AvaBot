@@ -9,8 +9,8 @@ namespace AvaBot.Tests.Application.Services.Plans;
 /// <summary>Catalogo das imagens prontas (feature 030, research R2, T023).</summary>
 public class AgentImagePresetCatalogTest
 {
-    private const string AvaResource = AgentImagePresetCatalog.ResourcePrefix + "ava.jpg";
-    private const string BiaResource = AgentImagePresetCatalog.ResourcePrefix + "bia.jpg";
+    private const string AvaResource = AgentImagePresetCatalog.ResourcePrefix + "ava.png";
+    private const string BiaResource = AgentImagePresetCatalog.ResourcePrefix + "bia.png";
     private static readonly Assembly ApplicationAssembly = typeof(AgentImagePresetCatalog).Assembly;
 
     /// <summary>Catalogo de teste: "bia" antes de "ava" e uma personagem retirada ("antiga"), todas com recursos reais.</summary>
@@ -26,7 +26,7 @@ public class AgentImagePresetCatalogTest
     [Theory]
     [InlineData("ava", "Ava", 1)]
     [InlineData("bia", "Bia", 2)]
-    public void Default_ShouldLoadTheEmbeddedJpegs_WithTheirSha256(string key, string name, int order)
+    public void Default_ShouldLoadTheEmbeddedPngs_WithTheirSha256(string key, string name, int order)
     {
         var preset = AgentImagePresetCatalog.Default.Find(key);
 
@@ -35,9 +35,9 @@ public class AgentImagePresetCatalogTest
         Assert.Equal(name, preset.Name);
         Assert.Equal(order, preset.Order);
         Assert.True(preset.Active);
-        Assert.Equal("image/jpeg", preset.ContentType);
+        Assert.Equal("image/png", preset.ContentType);
         Assert.True(preset.Content.Length > 3);
-        Assert.Equal(new byte[] { 0xFF, 0xD8, 0xFF }, preset.Content[..3]);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, preset.Content[..4]);
         Assert.Matches("^[0-9a-f]{64}$", preset.Sha256);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(preset.Content)).ToLowerInvariant(), preset.Sha256);
     }

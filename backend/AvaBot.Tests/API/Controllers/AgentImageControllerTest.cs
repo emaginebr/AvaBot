@@ -110,8 +110,8 @@ public class AgentImageControllerTest
     {
         var catalog = new AgentImagePresetCatalog(
         [
-            new AgentImagePresetDefinition("ava", "Ava", AgentImagePresetCatalog.ResourcePrefix + "ava.jpg", Active: true, Order: 1),
-            new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.jpg", Active: false, Order: 2)
+            new AgentImagePresetDefinition("ava", "Ava", AgentImagePresetCatalog.ResourcePrefix + "ava.png", Active: true, Order: 1),
+            new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.png", Active: false, Order: 2)
         ], typeof(AgentImagePresetCatalog).Assembly);
 
         var result = await CreateSut(catalog: catalog).SelectPreset(AgentId, new AgentImagePresetSelectInfo { Preset = "bia" });
@@ -206,8 +206,8 @@ public class AgentImageControllerTest
     {
         var catalog = new AgentImagePresetCatalog(
         [
-            new AgentImagePresetDefinition("ava", "Ava", AgentImagePresetCatalog.ResourcePrefix + "ava.jpg", Active: false, Order: 1),
-            new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.jpg", Active: true, Order: 2)
+            new AgentImagePresetDefinition("ava", "Ava", AgentImagePresetCatalog.ResourcePrefix + "ava.png", Active: false, Order: 1),
+            new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.png", Active: true, Order: 2)
         ], typeof(AgentImagePresetCatalog).Assembly);
 
         var body = Body<Result<List<AgentImagePresetInfo>>>(CreateSut(catalog: catalog).ListPresets());
@@ -225,7 +225,7 @@ public class AgentImageControllerTest
         var result = sut.GetPresetImage("ava");
 
         var file = Assert.IsType<FileContentResult>(result);
-        Assert.Equal("image/jpeg", file.ContentType);
+        Assert.Equal("image/png", file.ContentType);
         Assert.Equal(Ava.Content, file.FileContents);
         Assert.Equal($"\"{Ava.Sha256}\"", sut.Response.Headers.ETag.ToString());
         Assert.Equal("public, max-age=300", sut.Response.Headers.CacheControl.ToString());
@@ -283,7 +283,7 @@ public class AgentImageControllerTest
     public void GetPresetImage_ShouldServeARetiredPreset()
     {
         var catalog = new AgentImagePresetCatalog(
-            [new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.jpg", Active: false, Order: 1)],
+            [new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.png", Active: false, Order: 1)],
             typeof(AgentImagePresetCatalog).Assembly);
 
         var file = Assert.IsType<FileContentResult>(CreateSut(catalog: catalog).GetPresetImage("bia"));
@@ -302,7 +302,7 @@ public class AgentImageControllerTest
         var result = await sut.Get("loja-azul");
 
         var file = Assert.IsType<FileContentResult>(result);
-        Assert.Equal("image/jpeg", file.ContentType);
+        Assert.Equal("image/png", file.ContentType);
         Assert.Equal(Bia.Content, file.FileContents);
         Assert.Equal($"\"{Bia.Sha256}\"", sut.Response.Headers.ETag.ToString());
         Assert.Equal("public, max-age=300", sut.Response.Headers.CacheControl.ToString());

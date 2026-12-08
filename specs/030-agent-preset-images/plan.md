@@ -102,7 +102,7 @@ backend/
 ├── AvaBot.Infra/Migrations/*_AddAgentImagePreset.cs
 ├── AvaBot.Infra/Repository/AgentRepository.cs         # atualizar só ImagePreset, se preciso
 ├── AvaBot.Application/
-│   ├── AgentImagePresets/ava.jpg, bia.jpg              # novos, recurso embutido (csproj)
+│   ├── AgentImagePresets/ava.png, bia.png              # novos, recurso embutido (csproj)
 │   ├── Services/Plans/AgentImagePresetCatalog.cs       # novo (singleton)
 │   ├── Services/Plans/AgentImageService.cs             # SelectPresetAsync; upload/delete/get com preset
 │   ├── Profiles/AgentProfile.cs                        # ImagePreset

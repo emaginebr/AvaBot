@@ -14,8 +14,8 @@ public sealed record AgentImagePreset(string Key, string Name, string ContentTyp
 /// recurso embutido e o SHA-256 e calculado uma vez, na subida; recurso ausente ou que nao seja imagem
 /// impede a API de subir (InvalidOperationException).
 /// <para>
-/// <b>Acrescentar uma personagem</b>: salvar o retrato quadrado de 512x512 em JPEG (cerca de 40 KB) em
-/// <c>backend/AvaBot.Application/AgentImagePresets/&lt;chave&gt;.jpg</c> (o csproj ja embute todo *.jpg da
+/// <b>Acrescentar uma personagem</b>: salvar o retrato quadrado em PNG (a mesma foto do chat em frontend/public) em
+/// <c>backend/AvaBot.Application/AgentImagePresets/&lt;chave&gt;.png</c> (o csproj ja embute todo *.png da
 /// pasta como <c>AgentImagePresets/&lt;arquivo&gt;</c>) e acrescentar uma linha em <see cref="Definitions"/>
 /// com a chave (minusculas, sem espacos, ate 40 caracteres, nunca reaproveitada), o nome exibido,
 /// <c>Active = true</c> e a ordem na galeria.
@@ -34,8 +34,8 @@ public sealed class AgentImagePresetCatalog
     /// <summary>Lista fixa das imagens prontas (ordem da galeria em Order).</summary>
     public static readonly IReadOnlyList<AgentImagePresetDefinition> Definitions =
     [
-        new("ava", "Ava", ResourcePrefix + "ava.jpg", Active: true, Order: 1),
-        new("bia", "Bia", ResourcePrefix + "bia.jpg", Active: true, Order: 2)
+        new("ava", "Ava", ResourcePrefix + "ava.png", Active: true, Order: 1),
+        new("bia", "Bia", ResourcePrefix + "bia.png", Active: true, Order: 2)
     ];
 
     private static readonly Lazy<AgentImagePresetCatalog> DefaultInstance =
