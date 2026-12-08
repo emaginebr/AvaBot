@@ -1,0 +1,11 @@
+Olá, {{userName}}!
+
+A cobrança da renovação do plano {{planName}} do agente {{agentName}} foi gerada.
+
+Valor: {{amountLabel}}
+Forma de pagamento: {{methodLabel}}
+Vencimento: {{dueDate}}
+
+O QR Code do PIX e a linha digitável do boleto estão na página do plano, no painel da AvaBot.
+
+Pagar no painel: {{planUrl}}

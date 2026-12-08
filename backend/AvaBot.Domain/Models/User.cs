@@ -10,6 +10,11 @@ public class User
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
+    /// <summary>Feature 032: CPF ou CNPJ do pagador, so digitos (11 ou 14). Devolvido sempre mascarado.</summary>
+    public string? CpfCnpj { get; set; }
+    /// <summary>Feature 032: cliente no Asaas (cus_...) do ambiente atual.</summary>
+    public string? AsaasCustomerId { get; set; }
+
     public ICollection<Agent> Agents { get; set; } = new List<Agent>();
 
     public bool IsActive => Status == 1;

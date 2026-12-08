@@ -59,6 +59,8 @@ avabot-api → PostgreSQL externo (dados e base de conhecimento)
 | `AVABOT_JWT_SECRET` (≥ 32 bytes) | repositório ou `production` | `Auth__JwtSecret` |
 | `POWERBI_SECRET_ENCRYPTION_KEY` | repositório ou `production` | `PowerBI__SecretEncryptionKey` (a mesma de hoje, senão os segredos salvos ficam ilegíveis) |
 | `AVABOT_MAILERSEND_API_TOKEN` (opcional) | environment `production` | `MailerSend__ApiToken`. Sem ele, os emails não saem e a API registra "envio desligado" ([docs/EMAILS.md](../../docs/EMAILS.md)) |
+| `AVABOT_ASAAS_API_KEY` (opcional) | environment `production` | `Asaas__ApiKey` (feature 032). Sem ele, o pagamento pelo Asaas fica desligado. Precisa começar com `$aact_prod_`; outra chave faz a pipeline falhar em "Validar secrets" |
+| `AVABOT_ASAAS_WEBHOOK_TOKEN` (opcional) | environment `production` | `Asaas__WebhookToken`: o mesmo token cadastrado no webhook do Asaas (`https://avabot.net/api/webhooks/asaas`), conferido no header `asaas-access-token` |
 
 Os secrets `AVABOT_*` e `POWERBI_*` já existem no repositório (eram do deploy antigo) e
 são reaproveitados. Cada um vira uma chave do Secret `avabot-api-secrets`.
@@ -238,13 +240,17 @@ Os demais pontos:
 | `AVABOT_HOMOLOG_JWT_SECRET` | sim | `Auth__JwtSecret` (≥ 32 bytes) |
 | `AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY` | sim | `PowerBI__SecretEncryptionKey` |
 | `AVABOT_HOMOLOG_MAILERSEND_API_TOKEN` | não | `MailerSend__ApiToken` de homologação (token próprio; igual ao de produção é recusado) |
+| `AVABOT_HOMOLOG_ASAAS_API_KEY` | não | `Asaas__ApiKey` do **Sandbox** (feature 032). Igual à de produção ou com prefixo `$aact_prod_` é recusada. Sem ela, o pagamento fica desligado |
+| `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN` | não | `Asaas__WebhookToken` do webhook do Sandbox (`https://homolog.avabot.net/api/webhooks/asaas`); igual ao de produção é recusado |
 | `GHCR_PULL_USER` / `GHCR_PULL_TOKEN` | sim | reaproveitados (só leitura de pacotes) |
 
 **Por que nomes próprios:** os secrets `AVABOT_*` de produção estão no nível do **repositório**.
 Se homologação usasse os mesmos nomes e um faltasse no environment, o GitHub entregaria o valor de
 produção sem avisar. Com nomes próprios isso não acontece. Além disso, o passo "Validar secrets"
-**falha** se a connection string, o JWT, a chave de cifragem ou o token da MailerSend de
-homologação forem iguais aos de produção. *Recomendado:* mover os `AVABOT_*` de produção para o environment `production`.
+**falha** se a connection string, o JWT, a chave de cifragem, o token da MailerSend ou a chave e o
+token do Asaas de homologação forem iguais aos de produção, ou se a chave do Asaas for de produção
+(`$aact_prod_`). O Asaas de homologação roda no Sandbox: `ASPNETCORE_ENVIRONMENT=Homolog` não lê o
+`appsettings.Production.json`, então vale o `Asaas:Environment=Sandbox` do `appsettings.json`. *Recomendado:* mover os `AVABOT_*` de produção para o environment `production`.
 
 O modelo está em [`.env.homolog.example`](../../.env.homolog.example), na raiz do repositório.
 Preencha uma cópia **fora do repositório** e rode `gh secret set --env homolog -f <cópia>`.

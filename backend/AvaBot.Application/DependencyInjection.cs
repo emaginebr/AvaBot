@@ -18,6 +18,7 @@ using AvaBot.Application.Services.AiUsage;
 using AvaBot.Application.Services.AiConfig;
 using AvaBot.Application.Services.Plans;
 using AvaBot.Application.Services.AgentFunctions;
+using AvaBot.Application.Services.Payments;
 
 namespace AvaBot.Application;
 
@@ -56,6 +57,9 @@ public static class DependencyInjection
         services.AddScoped<IAgentPurchaseRepository<AgentPurchase>, AgentPurchaseRepository>();
         // Feature 031 (research R6): transacao compartilhada pelos repositorios do escopo.
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        // Feature 032: assinaturas e avisos do Asaas.
+        services.AddScoped<IAgentSubscriptionRepository<AgentSubscription>, AgentSubscriptionRepository>();
+        services.AddScoped<IPaymentEventRepository, PaymentEventRepository>();
 
         // Planos dos agentes (feature 028): catalogo validado na subida; regras num servico so.
         services.AddOptions<PlansSettings>()
@@ -67,6 +71,36 @@ public static class DependencyInjection
         services.AddScoped<TokenPackService>();
         // Feature 031: historico de compras (trocas de plano e tokens avulsos).
         services.AddScoped<AgentPurchaseService>();
+        // Pagamentos pelo Asaas (feature 032, skill dotnet-asaas). Sem Asaas:ApiKey o pagamento fica desligado e a
+        // API sobe; com a chave, a configuracao e validada na subida (ambiente x chave, webhook, HTTPS).
+        services.AddOptions<AsaasSettings>()
+            .Bind(configuration.GetSection(AsaasSettings.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AsaasSettings>, AsaasSettingsValidator>();
+        services.Configure<PaymentsSettings>(configuration.GetSection(PaymentsSettings.SectionName));
+        services.AddHttpClient(AsaasAppService.HTTP_CLIENT_NAME, (sp, client) =>
+        {
+            var settings = sp.GetRequiredService<IOptions<AsaasSettings>>().Value;
+            client.BaseAddress = new Uri(settings.ResolveApiUrl());
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 30);
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(string.IsNullOrWhiteSpace(settings.UserAgent) ? "AvaBot" : settings.UserAgent.Trim());
+        });
+        services.AddScoped<IAsaasAppService, AsaasAppService>();
+        services.AddSingleton<TokenPricing>();
+        // Assinaturas (T038-T044): o SubscriptionService atende o PaymentApplyService/webhook (hook) e a troca de plano
+        // (IPlanSubscriptions), na mesma instancia do escopo.
+        services.AddScoped<SubscriptionService>();
+        services.AddScoped<ISubscriptionPaymentHook>(sp => sp.GetRequiredService<SubscriptionService>());
+        services.AddScoped<IPlanSubscriptions>(sp => sp.GetRequiredService<SubscriptionService>());
+        services.AddScoped<SubscriptionCheckoutService>();
+        services.AddScoped<PaymentCustomerService>();
+        services.AddScoped<PaymentCheckoutFactory>();
+        services.AddScoped<PaymentApplyService>();
+        services.AddScoped<PaymentWebhookService>();
+        services.AddScoped<PaymentQueryService>();
+        services.AddScoped<TokenCheckoutService>();
+
         // Feature 030: catalogo das imagens prontas; carrega os recursos aqui, na subida.
         services.AddSingleton(AgentImagePresetCatalog.Default);
         services.AddScoped<AgentImageService>();
@@ -151,6 +185,8 @@ public static class DependencyInjection
 
         services.AddHostedService<PowerBIQueryLogCleanupService>();
         services.AddHostedService<AgentFunctionLogCleanupService>();
+        // Feature 032 (T044): conciliacao dos pagamentos e rotina diaria das assinaturas.
+        services.AddHostedService<PaymentReconciliationService>();
         // Feature 021: reprocessa na subida os arquivos prontos que ainda nao tem trechos no banco.
         services.AddHostedService<KnowledgeChunkBackfillService>();
 

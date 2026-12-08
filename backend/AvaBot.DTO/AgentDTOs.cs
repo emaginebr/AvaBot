@@ -91,6 +91,14 @@ public class AgentInfo
 
     [JsonPropertyName("updatedAt")]
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>
+    /// Feature 032, so na resposta da criacao: o agente nasce no Gratuito e o plano pago pedido precisa ser assinado
+    /// (planKey e billingCycle pedidos). Omitido nas demais respostas.
+    /// </summary>
+    [JsonPropertyName("requiresPayment")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RequiresPaymentInfo? RequiresPayment { get; set; }
 }
 
 public class AgentInsertInfo

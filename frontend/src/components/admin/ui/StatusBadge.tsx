@@ -3,11 +3,13 @@ import AdminIcon from '../AdminIcon'
 import type { AdminIconName } from '../AdminIcon'
 import { cx } from './cx'
 
-export type StatusTone = 'ok' | 'warn' | 'err' | 'idle' | 'info'
+export type StatusTone = 'ok' | 'warn' | 'orange' | 'err' | 'idle' | 'info'
 
 const TONES: Record<StatusTone, { className: string; icon: AdminIconName }> = {
   ok: { className: 'bg-ok-bg text-ok', icon: 'check' },
   warn: { className: 'bg-warn-bg text-warn', icon: 'alert' },
+  /** Laranja: atenção que não é pendência (ex.: pagamento em revisão). */
+  orange: { className: 'bg-[#ffedd5] text-[#b4440b]', icon: 'eye' },
   err: { className: 'bg-err-bg text-err', icon: 'x' },
   idle: { className: 'bg-gray-100 text-ink-2', icon: 'clock' },
   info: { className: 'bg-ava-50 text-ava-700', icon: 'info' },

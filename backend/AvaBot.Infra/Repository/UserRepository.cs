@@ -50,4 +50,15 @@ public class UserRepository : IUserRepository<User>
         await _context.SaveChangesAsync();
         return user;
     }
+
+    public async Task UpdateBillingAsync(long userId, string? cpfCnpj, string? asaasCustomerId)
+    {
+        var now = DateTime.UtcNow;
+        await _context.Users
+            .Where(u => u.UserId == userId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.CpfCnpj, cpfCnpj)
+                .SetProperty(u => u.AsaasCustomerId, asaasCustomerId)
+                .SetProperty(u => u.UpdatedAt, now));
+    }
 }

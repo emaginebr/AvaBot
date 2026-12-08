@@ -142,7 +142,8 @@ const AgentForm = ({ initialData, agent = null, onSubmit, loading, isEditing = f
               </p>
             )}
             <Alert tone="info" icon="info">
-              Nesta fase não há cobrança: o plano vale assim que você salvar.
+              O agente começa no Gratuito. Num plano pago, depois de salvar você segue para o pagamento da assinatura, e o
+              plano vale assim que o pagamento for confirmado.
             </Alert>
           </div>
         </Card>

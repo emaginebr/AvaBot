@@ -149,7 +149,10 @@ public class AgentController : ControllerBase
             }
 
             var agent = await _agentService.CreateAsync(info, User.GetUserId());
-            return Created($"/agents/{agent.Slug}", Result<AgentInfo>.Success(await ToInfo(agent, User.GetUserId()), "Agente criado com sucesso"));
+            var created = await ToInfo(agent, User.GetUserId());
+            // Feature 032: o agente nasce no Gratuito; o plano pago pedido vai para a assinatura.
+            created.RequiresPayment = _agentService.RequiresPaymentFor(info);
+            return Created($"/agents/{agent.Slug}", Result<AgentInfo>.Success(created, "Agente criado com sucesso"));
         }
         catch (InvalidOperationException ex)
         {

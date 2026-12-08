@@ -37,6 +37,10 @@ builder.Services.AddAvaBotServices(builder.Configuration);
 
 // Controllers. Feature 028: recurso fora do plano vira 403 num ponto so.
 builder.Services.AddControllers(options => options.Filters.Add<AvaBot.API.Filters.PlanFeatureExceptionFilter>());
+// Feature 032 (T033): nas rotas com dados de cartao ou CPF/CNPJ ([SensitivePayload]), um erro de model binding
+// responde uma mensagem fixa, sem os detalhes do ModelState. Nao ha log de corpo de requisicao (UseHttpLogging).
+builder.Services.PostConfigure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options =>
+    options.InvalidModelStateResponseFactory = AvaBot.API.Filters.SensitivePayloadAttribute.WrapFactory(options.InvalidModelStateResponseFactory));
 
 // Validators: consumidos explicitamente pelos controllers (sem auto-validacao global)
 builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
@@ -130,6 +134,13 @@ var app = builder.Build();
 
 // Ambiente em execução (Development, Docker, Homolog ou Production; feature 024).
 app.Logger.LogInformation("Ambiente: {Environment}", app.Environment.EnvironmentName);
+
+// Pagamentos (feature 032): o ambiente do Asaas, nunca a chave. Sem chave, o pagamento fica desligado.
+var asaasSettings = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AvaBot.DTO.Settings.AsaasSettings>>().Value;
+if (asaasSettings.IsConfigured)
+    app.Logger.LogInformation("Asaas em {AsaasEnvironment} ({AsaasUrl})", asaasSettings.Environment, asaasSettings.ResolveApiUrl());
+else
+    app.Logger.LogWarning("Pagamento desligado: Asaas__ApiKey não configurado.");
 
 // Banco de dados: aplica as migracoes EF pendentes antes de qualquer outro acesso (a partir de
 // AddUsersAndAgentOwner). Bancos anteriores precisam de scripts/seed-ef-migrations-history.sql

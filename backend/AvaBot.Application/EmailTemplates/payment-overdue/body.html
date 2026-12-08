@@ -1,0 +1,12 @@
+<p style="margin:0 0 16px 0;">Olá, {{userName}}!</p>
+<p style="margin:0 0 16px 0;">O pagamento da renovação do plano <strong>{{planName}}</strong> do agente <strong>{{agentName}}</strong> venceu em <strong>{{overdueSince}}</strong> e ainda não foi confirmado.</p>
+<p style="margin:0 0 16px 0;">Valor: <strong>{{amountLabel}}</strong>.</p>
+<p style="margin:0 0 16px 0;">Se o pagamento não for confirmado até <strong>{{graceEndsAt}}</strong>, o agente passa para o plano Gratuito. As configurações continuam guardadas e voltam quando você assinar de novo.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px 0;">
+  <tr>
+    <td align="center" bgcolor="#1f45f1" style="border-radius:8px;">
+      <a href="{{planUrl}}" style="display:inline-block; padding:12px 24px; font-size:16px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:8px;">Pagar agora</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 16px 0; font-size:13px; line-height:20px; color:#6b7280;">Se o botão não funcionar, copie e cole este endereço no navegador:<br><a href="{{planUrl}}" style="color:#3668fc; word-break:break-all;">{{planUrl}}</a></p>

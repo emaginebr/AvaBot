@@ -1,0 +1,9 @@
+Olá, {{userName}}!
+
+O agente {{agentName}} saiu do plano {{fromPlan}} e agora está no plano Gratuito.
+
+{{reasonLabel}}
+
+As configurações continuam guardadas e voltam quando você assinar um plano de novo.
+
+Assinar um plano: {{planUrl}}

@@ -1,4 +1,4 @@
-import type { BillingCycle, PlanFeatures, PlanInfo, PlanPickerMode } from '../../../types/plan'
+import type { BillingCycle, PlanActionInfo, PlanFeatures, PlanInfo, PlanPickerMode } from '../../../types/plan'
 import AdminIcon from '../AdminIcon'
 import PlanCard from './PlanCard'
 import { RECOMMENDED_PLAN_KEY, gainedFeatures } from './planFormat'
@@ -27,6 +27,8 @@ interface PlanPickerProps {
   describedBy?: string
   /** select: nenhum plano escolhido ao salvar. */
   invalid?: boolean
+  /** change: rótulo e trava do botão de cada plano (feature 032); sem isso, "Escolher". */
+  actionFor?: (plan: PlanInfo) => PlanActionInfo | null
 }
 
 /**
@@ -45,6 +47,7 @@ const PlanPicker = ({
   label,
   describedBy,
   invalid = false,
+  actionFor,
 }: PlanPickerProps) => {
   const list = (
     <div className="@container">
@@ -70,6 +73,7 @@ const PlanPicker = ({
               describedBy={mode === 'select' ? describedBy : undefined}
               busy={busyKey === plan.key}
               locked={busyKey != null && busyKey !== plan.key}
+              action={mode === 'change' ? (actionFor?.(plan) ?? null) : null}
               onChoose={onChoose}
             />
           )
@@ -103,7 +107,8 @@ const PlanPicker = ({
         </span>
         <span className="inline-flex items-center gap-1.5">
           <AdminIcon name="info" className="h-3.5 w-3.5" />
-          Tokens avulsos ficam em Modelos de IA e não mudam com a troca de plano.
+          Tokens avulsos ficam em Modelos de IA e não mudam com a troca de plano. Upgrade vale na confirmação do
+          pagamento; downgrade, na renovação.
         </span>
       </div>
     </div>

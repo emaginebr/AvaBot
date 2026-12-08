@@ -34,6 +34,35 @@ public interface IEmailNotificationService
         IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost, string actorName);
     /// <summary>Feature 031: avisa o dono da compra de tokens avulsos. Chamar depois de gravar. Nunca lanca.</summary>
     void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc);
+    /// <summary>
+    /// Feature 032: troca de plano com a frase do pagamento (PaymentNotes). A sobrecarga sem paymentNote usa
+    /// PaymentNotes.NoCharge. Nunca lanca.
+    /// </summary>
+    void EnqueuePlanChanged(User owner, Agent agent, AgentPurchase purchase, PlanDefinition from, PlanDefinition to,
+        IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost, string actorName, string paymentNote);
+    /// <summary>
+    /// Feature 032: compra de tokens paga, com a frase do pagamento. Chamar so na confirmacao, depois do commit.
+    /// Nunca lanca.
+    /// </summary>
+    void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc,
+        string paymentNote);
+    /// <summary>Feature 032: cobranca de renovacao gerada (PIX ou boleto), com link para o painel. Nunca lanca.</summary>
+    void EnqueuePaymentPending(User owner, Agent agent, AgentPurchase purchase);
+    /// <summary>Feature 032: renovacao em atraso (no vencimento e no segundo aviso). Nunca lanca.</summary>
+    void EnqueuePaymentOverdue(User owner, Agent agent, string planName, decimal amount, BillingCycle cycle,
+        DateOnly overdueSince, DateOnly graceEndsAt);
+    /// <summary>Feature 032: o agente voltou ao Gratuito (atraso, fim da assinatura cancelada ou sem assinatura). Nunca lanca.</summary>
+    void EnqueuePlanExpired(User owner, Agent agent, string fromPlanName, PlanExpiredReason reason);
+    /// <summary>Feature 032: agente em plano pago sem assinatura, perto do fim do periodo (research R9). Nunca lanca.</summary>
+    void EnqueueSubscriptionRequired(User owner, Agent agent, string planName, DateTime renewsAtUtc);
+}
+
+/// <summary>Motivo da volta ao Gratuito (email plan-expired).</summary>
+public enum PlanExpiredReason
+{
+    Overdue,
+    SubscriptionCanceled,
+    NoSubscription
 }
 
 public class EmailNotificationService : IEmailNotificationService
@@ -190,7 +219,11 @@ public class EmailNotificationService : IEmailNotificationService
     public const string LostFeaturesNote = "As configurações continuam guardadas e voltam se você mudar de plano de novo.";
 
     public void EnqueuePlanChanged(User owner, Agent agent, AgentPurchase purchase, PlanDefinition from, PlanDefinition to,
-        IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost, string actorName)
+        IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost, string actorName) =>
+        EnqueuePlanChanged(owner, agent, purchase, from, to, gained, lost, actorName, PaymentNotes.NoCharge);
+
+    public void EnqueuePlanChanged(User owner, Agent agent, AgentPurchase purchase, PlanDefinition from, PlanDefinition to,
+        IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost, string actorName, string paymentNote)
     {
         try
         {
@@ -207,6 +240,7 @@ public class EmailNotificationService : IEmailNotificationService
                 ["featuresSummary"] = FeaturesSummary(gained, lost),
                 ["actorName"] = string.IsNullOrWhiteSpace(actorName) ? owner.Name : actorName,
                 ["changedAt"] = EmailFormatting.FormatDateTime(purchase.CreatedAt),
+                ["paymentNote"] = string.IsNullOrWhiteSpace(paymentNote) ? PaymentNotes.NoCharge : paymentNote,
                 ["planUrl"] = _links.Plan(),
                 ["purchasesUrl"] = _links.Purchases()
             });
@@ -217,7 +251,11 @@ public class EmailNotificationService : IEmailNotificationService
         }
     }
 
-    public void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc)
+    public void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc) =>
+        EnqueueTokensPurchased(owner, agent, tokens, extraBalance, actorName, purchasedAtUtc, PaymentNotes.NoCharge);
+
+    public void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc,
+        string paymentNote)
     {
         try
         {
@@ -229,6 +267,7 @@ public class EmailNotificationService : IEmailNotificationService
                 ["extraBalanceLabel"] = $"{EmailFormatting.FormatNumber(Math.Max(0, extraBalance))} tokens avulsos",
                 ["actorName"] = string.IsNullOrWhiteSpace(actorName) ? owner.Name : actorName,
                 ["purchasedAt"] = EmailFormatting.FormatDateTime(purchasedAtUtc),
+                ["paymentNote"] = string.IsNullOrWhiteSpace(paymentNote) ? PaymentNotes.NoCharge : paymentNote,
                 ["planUrl"] = _links.Plan(),
                 ["purchasesUrl"] = _links.Purchases()
             });
@@ -239,12 +278,105 @@ public class EmailNotificationService : IEmailNotificationService
         }
     }
 
+    public void EnqueuePaymentPending(User owner, Agent agent, AgentPurchase purchase)
+    {
+        try
+        {
+            var cycle = purchase.BillingCycle ?? BillingCycle.Monthly;
+            Enqueue(EmailTemplate.PaymentPending, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["planName"] = purchase.ToPlanName ?? purchase.ToPlanKey ?? agent.PlanKey,
+                ["amountLabel"] = AmountLabel(purchase.Amount, cycle),
+                ["methodLabel"] = purchase.PaymentMethod is { } method ? PaymentEnumNames.Label(method) : "—",
+                ["dueDate"] = purchase.DueDate is { } due ? FormatDate(due) : "—",
+                ["planUrl"] = _links.Plan()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.PaymentPending, agent.AgentId, ex);
+        }
+    }
+
+    public void EnqueuePaymentOverdue(User owner, Agent agent, string planName, decimal amount, BillingCycle cycle,
+        DateOnly overdueSince, DateOnly graceEndsAt)
+    {
+        try
+        {
+            Enqueue(EmailTemplate.PaymentOverdue, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["planName"] = planName,
+                ["amountLabel"] = AmountLabel(amount, cycle),
+                ["overdueSince"] = FormatDate(overdueSince),
+                ["graceEndsAt"] = FormatDate(graceEndsAt),
+                ["planUrl"] = _links.Plan()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.PaymentOverdue, agent.AgentId, ex);
+        }
+    }
+
+    public void EnqueuePlanExpired(User owner, Agent agent, string fromPlanName, PlanExpiredReason reason)
+    {
+        try
+        {
+            Enqueue(EmailTemplate.PlanExpired, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["fromPlan"] = fromPlanName,
+                ["reasonLabel"] = PlanExpiredReasonLabel(reason),
+                ["planUrl"] = _links.Plan()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.PlanExpired, agent.AgentId, ex);
+        }
+    }
+
+    public void EnqueueSubscriptionRequired(User owner, Agent agent, string planName, DateTime renewsAtUtc)
+    {
+        try
+        {
+            Enqueue(EmailTemplate.SubscriptionRequired, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["planName"] = planName,
+                ["renewsAt"] = FormatDate(DateOnly.FromDateTime(EmailFormatting.ToBrasilia(renewsAtUtc))),
+                ["planUrl"] = _links.Plan()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.SubscriptionRequired, agent.AgentId, ex);
+        }
+    }
+
+    public static string PlanExpiredReasonLabel(PlanExpiredReason reason) => reason switch
+    {
+        PlanExpiredReason.Overdue => "O pagamento da renovação não foi confirmado no prazo, e a assinatura foi encerrada.",
+        PlanExpiredReason.SubscriptionCanceled => "A assinatura foi cancelada e o período já pago terminou.",
+        _ => "O período do plano terminou sem uma assinatura ativa."
+    };
+
+    /// <summary>08/12/2026.</summary>
+    public static string FormatDate(DateOnly date) => date.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Upgrade de plano / Downgrade de plano / Troca de ciclo.</summary>
     public static string ChangeLabel(PurchaseType type) => type switch
     {
         PurchaseType.Upgrade => "Upgrade de plano",
         PurchaseType.Downgrade => "Downgrade de plano",
         PurchaseType.CycleChange => "Troca de ciclo",
+        PurchaseType.Renewal => "Renovação do plano",
         _ => "Troca de plano"
     };
 

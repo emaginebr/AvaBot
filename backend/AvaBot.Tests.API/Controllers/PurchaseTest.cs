@@ -6,8 +6,9 @@ using AvaBot.Tests.API.Support;
 namespace AvaBot.Tests.API.Controllers;
 
 /// <summary>
-/// Historico de compras (feature 031, quickstart): trocar o plano e comprar tokens gravam uma compra cada,
-/// listada por agente e na conta; o mesmo plano e ciclo nao grava nada. Precisa da API no ar e de um
+/// Historico de compras (feature 031, quickstart), listado por agente e na conta; o mesmo plano e ciclo nao grava
+/// nada. Feature 032: o agente nasce no Gratuito, plano pago responde 402 sem gravar compra e o pacote de tokens
+/// grava uma compra pendente ate a confirmacao do Asaas. Precisa da API no ar e de um
 /// usuario em appsettings.json.
 /// </summary>
 public class PurchaseTest : TestBase
@@ -35,70 +36,56 @@ public class PurchaseTest : TestBase
         return await ex.Which.GetResponseJsonAsync<ApiResult<JsonElement>>();
     }
 
+    private async Task<bool> PaymentsEnabledAsync()
+    {
+        using var anonymous = new FlurlClient(Settings.BaseUrl);
+        return (await anonymous.Request("plans").GetJsonAsync<ApiResult<PlanCatalogResponse>>()).Dados!.Payments.Enabled;
+    }
+
+    /// <summary>
+    /// Feature 032: plano pago so com pagamento. O 402 do PUT do plano nao grava compra; o pacote de tokens grava uma
+    /// compra pendente (pagamento ligado) ou nada (503, pagamento desligado).
+    /// </summary>
     [Fact]
-    public async Task PlanChangesAndTokens_ShouldBeListedByAgent_MostRecentFirst()
+    public async Task PaidPlanAndTokens_ShouldOnlyRecordThePurchaseThatWasCharged()
     {
         var agent = await CreateAgentAsync("basic");
 
-        (await Api($"agents/{agent.AgentId}/plan").PutJsonAsync(new { planKey = "business", billingCycle = "monthly" }))
-            .StatusCode.Should().Be(200);
-        (await Api($"agents/{agent.AgentId}/plan").PutJsonAsync(new { planKey = "business", billingCycle = "annual" }))
-            .StatusCode.Should().Be(200);
-        (await Api($"agents/{agent.AgentId}/token-packs").PostJsonAsync(new { tokens = 5_000_000 }))
-            .StatusCode.Should().Be(200);
+        await ExpectStatusAsync(() => Api($"agents/{agent.AgentId}/plan")
+            .PutJsonAsync(new { planKey = "business", billingCycle = "monthly" }), 402);
+
+        var enabled = await PaymentsEnabledAsync();
+        var buy = () => Api($"agents/{agent.AgentId}/token-packs")
+            .PostJsonAsync(new { tokens = 5_000_000, payment = new { method = "pix", cpfCnpj = "52998224725" } });
+        if (enabled)
+            (await buy()).StatusCode.Should().Be(201);
+        else
+            await ExpectStatusAsync(buy, 503);
 
         var list = await ListByAgentAsync(agent.AgentId);
 
-        list.Total.Should().Be(3);
-        list.Page.Should().Be(1);
-        list.PageSize.Should().Be(20);
-        list.Items.Select(i => i.Type).Should().Equal("token_pack", "cycle_change", "upgrade");
-        list.Items.Should().OnlyContain(i => i.AgentId == agent.AgentId && i.AgentName == agent.Name);
-        list.Items.Should().OnlyContain(i => i.PaymentStatus == "not_charged" && i.Currency == "BRL");
+        if (!enabled)
+        {
+            list.Total.Should().Be(0);
+            return;
+        }
 
-        var tokens = list.Items[0];
+        var tokens = list.Items.Should().ContainSingle().Subject;
+        tokens.Type.Should().Be("token_pack");
         tokens.Tokens.Should().Be(5_000_000);
-        tokens.Amount.Should().BeNull();
+        tokens.Amount.Should().Be(24.75m);
+        tokens.Currency.Should().Be("BRL");
+        tokens.PaymentStatus.Should().Be("pending");
         tokens.FromPlan.Should().BeNull();
-        tokens.BillingCycle.Should().BeNull();
-
-        var cycle = list.Items[1];
-        cycle.FromPlan.Should().Be("Business");
-        cycle.ToPlan.Should().Be("Business");
-        cycle.BillingCycle.Should().Be("annual");
-        cycle.Amount.Should().Be(9504m);
-
-        var upgrade = list.Items[2];
-        upgrade.FromPlan.Should().Be("Basic");
-        upgrade.ToPlan.Should().Be("Business");
-        upgrade.BillingCycle.Should().Be("monthly");
-        upgrade.Amount.Should().Be(990m);
-        upgrade.CreatedBy.Should().NotBeNullOrWhiteSpace();
-    }
-
-    [Fact]
-    public async Task Downgrade_ShouldBeRecorded_AfterConfirmation()
-    {
-        var agent = await CreateAgentAsync("max");
-
-        await ExpectStatusAsync(() => Api($"agents/{agent.AgentId}/plan")
-            .PutJsonAsync(new { planKey = "free", billingCycle = "monthly", confirm = false }), 409);
-        (await ListByAgentAsync(agent.AgentId)).Total.Should().Be(0);
-
-        await Api($"agents/{agent.AgentId}/plan").PutJsonAsync(new { planKey = "free", billingCycle = "monthly", confirm = true });
-
-        var item = (await ListByAgentAsync(agent.AgentId)).Items.Should().ContainSingle().Subject;
-        item.Type.Should().Be("downgrade");
-        item.ToPlan.Should().Be("Gratuito");
-        item.Amount.Should().Be(0m);
+        tokens.CreatedBy.Should().NotBeNullOrWhiteSpace();
     }
 
     [Fact]
     public async Task SamePlanAndCycle_ShouldNotRecordAPurchase()
     {
-        var agent = await CreateAgentAsync("pro");
+        var agent = await CreateAgentAsync("free");
 
-        (await Api($"agents/{agent.AgentId}/plan").PutJsonAsync(new { planKey = "pro", billingCycle = "monthly" }))
+        (await Api($"agents/{agent.AgentId}/plan").PutJsonAsync(new { planKey = "free", billingCycle = "monthly" }))
             .StatusCode.Should().Be(200);
 
         var list = await ListByAgentAsync(agent.AgentId);
@@ -107,19 +94,15 @@ public class PurchaseTest : TestBase
     }
 
     [Fact]
-    public async Task ListMine_ShouldIncludeTheAgentPurchases_AndFilterByAgent()
+    public async Task ListMine_ShouldFilterByAgent()
     {
-        var agent = await CreateAgentAsync("basic");
-        await Api($"agents/{agent.AgentId}/plan").PutJsonAsync(new { planKey = "pro", billingCycle = "monthly" });
-
-        var all = (await Api("me/purchases").SetQueryParams(new { pageSize = 50 })
-            .GetJsonAsync<ApiResult<PurchaseListResponse>>()).Dados!;
-        all.Items.Should().Contain(i => i.AgentId == agent.AgentId && i.Type == "upgrade" && i.AgentName == agent.Name);
+        var agent = await CreateAgentAsync("free");
 
         var filtered = (await Api("me/purchases").SetQueryParams(new { agentId = agent.AgentId })
             .GetJsonAsync<ApiResult<PurchaseListResponse>>()).Dados!;
-        filtered.Total.Should().Be(1);
+
         filtered.Items.Should().OnlyContain(i => i.AgentId == agent.AgentId);
+        filtered.Total.Should().Be(filtered.Items.Count);
     }
 
     [Fact]
@@ -175,6 +158,7 @@ public class PurchaseResponse
     public decimal? Amount { get; set; }
     public string Currency { get; set; } = string.Empty;
     public string PaymentStatus { get; set; } = string.Empty;
+    public string? PaymentMethod { get; set; }
     public string? CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; }
 }

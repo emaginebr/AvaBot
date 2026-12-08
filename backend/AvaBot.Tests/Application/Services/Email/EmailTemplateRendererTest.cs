@@ -150,13 +150,15 @@ public class EmailTemplateRendererTest
 
     // ---------- Feature 031 ----------
 
-    private const string NoChargeSentence = "A cobrança será ativada em breve, e você será avisado antes.";
+    // Feature 032: a frase do pagamento vem no campo paymentNote (PaymentNotes).
+    private const string NoChargeSentence = "Nenhuma cobrança foi feita.";
+    private const string PixNote = "Pagamento confirmado por PIX em 08/12/2026 15:30.";
 
     [Fact]
-    public void Catalog_ShouldHaveElevenTemplates()
+    public void Catalog_ShouldHaveFifteenTemplates()
     {
-        Assert.Equal(11, Enum.GetValues<EmailTemplate>().Length);
-        Assert.Equal(11, EmailTemplateRenderer.AvailableFolders().Count());
+        Assert.Equal(15, Enum.GetValues<EmailTemplate>().Length);
+        Assert.Equal(15, EmailTemplateRenderer.AvailableFolders().Count());
         Assert.Equal("plan-changed", EmailTemplate.PlanChanged.Folder());
         Assert.Equal("tokens-purchased", EmailTemplate.TokensPurchased.Folder());
     }
@@ -169,13 +171,14 @@ public class EmailTemplateRendererTest
         fields["agentName"] = "Ava";
         fields["toPlan"] = "Business";
         fields["amountLabel"] = "R$ 990,00 por mês";
+        fields["paymentNote"] = NoChargeSentence;
 
         var rendered = Renderer().Render(EmailTemplate.PlanChanged, fields);
 
         Assert.Equal("Upgrade de plano: Ava agora está no plano Business", rendered.Subject);
-        Assert.Contains("Nenhuma cobrança foi feita.", rendered.Html);
-        Assert.Contains(NoChargeSentence, rendered.Html);
-        Assert.Contains("Nenhuma cobrança foi feita. " + NoChargeSentence, rendered.Text);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode(NoChargeSentence), rendered.Html);
+        Assert.Contains(NoChargeSentence, rendered.Text);
+        Assert.DoesNotContain("A cobrança será ativada em breve", rendered.Text);
         Assert.Contains("R$ 990,00 por mês", rendered.Text);
         Assert.Contains("href=\"valor-planUrl\"", rendered.Html);
         Assert.Contains("href=\"valor-purchasesUrl\"", rendered.Html);
@@ -202,14 +205,16 @@ public class EmailTemplateRendererTest
         fields["agentName"] = "Ava";
         fields["tokensLabel"] = "5.000.000 tokens";
         fields["extraBalanceLabel"] = "6.000.000 tokens avulsos";
+        fields["paymentNote"] = PixNote;
 
         var rendered = Renderer().Render(EmailTemplate.TokensPurchased, fields);
 
         Assert.Equal("Tokens adicionados ao agente Ava", rendered.Subject);
         Assert.Contains("5.000.000 tokens", rendered.Html);
         Assert.Contains("6.000.000 tokens avulsos", rendered.Text);
-        Assert.Contains("Nenhuma cobrança foi feita.", rendered.Html);
-        Assert.Contains("Nenhuma cobrança foi feita. " + NoChargeSentence, rendered.Text);
+        Assert.Contains(PixNote, rendered.Html);
+        Assert.Contains(PixNote, rendered.Text);
+        Assert.DoesNotContain(NoChargeSentence, rendered.Text);
         Assert.Contains("href=\"valor-purchasesUrl\"", rendered.Html);
     }
 

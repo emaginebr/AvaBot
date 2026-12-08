@@ -1,4 +1,4 @@
-import type { BillingCycle, PlanFeature, PlanInfo, PlanPickerMode } from '../../../types/plan'
+import type { BillingCycle, PlanActionInfo, PlanFeature, PlanInfo, PlanPickerMode } from '../../../types/plan'
 import { PLAN_FEATURE_LABELS, PLAN_FEATURES } from '../../../types/plan'
 import AdminIcon from '../AdminIcon'
 import Button from '../ui/Button'
@@ -27,6 +27,8 @@ interface PlanCardProps {
   busy?: boolean
   /** change: outro plano está em andamento (botão desabilitado). */
   locked?: boolean
+  /** change: rótulo e trava do botão (feature 032). */
+  action?: PlanActionInfo | null
   onChoose?: (planKey: string) => void
 }
 
@@ -51,8 +53,10 @@ const PlanCard = ({
   describedBy,
   busy = false,
   locked = false,
+  action = null,
   onChoose,
 }: PlanCardProps) => {
+  const actionBlocked = Boolean(action?.disabledReason)
   const price = formatPlanPrice(plan, cycle)
   const priceId = `plano-${plan.key}-preco`
   const nameId = `plano-${plan.key}-nome`
@@ -198,31 +202,36 @@ const PlanCard = ({
               <AdminIcon name="check" className="h-4 w-4" />
               Plano em uso
             </p>
-          ) : isCurrent ? (
-            <Button
-              variant="primary"
-              size="sm"
-              className="w-full"
-              loading={busy}
-              disabled={locked}
-              aria-describedby={priceId}
-              onClick={() => onChoose?.(plan.key)}
-            >
-              Mudar para {CYCLE_WORDS[cycle]}
-            </Button>
           ) : (
-            <Button
-              variant={isRecommended ? 'primary' : 'secondary'}
-              size="sm"
-              className="w-full"
-              loading={busy}
-              disabled={locked}
-              aria-label={`Escolher o plano ${plan.name}`}
-              aria-describedby={priceId}
-              onClick={() => onChoose?.(plan.key)}
-            >
-              Escolher
-            </Button>
+            // O span carrega a dica: botões desabilitados não mostram title em todos os navegadores.
+            <span title={action?.disabledReason ?? undefined} className="block">
+              {isCurrent ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="w-full"
+                  loading={busy}
+                  disabled={locked || actionBlocked}
+                  aria-describedby={priceId}
+                  onClick={() => onChoose?.(plan.key)}
+                >
+                  {action?.label ?? `Mudar para ${CYCLE_WORDS[cycle]}`}
+                </Button>
+              ) : (
+                <Button
+                  variant={isRecommended ? 'primary' : 'secondary'}
+                  size="sm"
+                  className="w-full"
+                  loading={busy}
+                  disabled={locked || actionBlocked}
+                  aria-label={`${action?.label ?? 'Escolher'}: plano ${plan.name}`}
+                  aria-describedby={priceId}
+                  onClick={() => onChoose?.(plan.key)}
+                >
+                  {action?.label ?? 'Escolher'}
+                </Button>
+              )}
+            </span>
           )}
         </div>
       )}

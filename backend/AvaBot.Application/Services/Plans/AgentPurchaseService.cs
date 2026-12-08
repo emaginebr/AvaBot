@@ -7,7 +7,8 @@ namespace AvaBot.Application.Services.Plans;
 
 /// <summary>
 /// Historico de compras dos agentes (feature 031, research R1/R3/R4/R7): grava uma linha por troca de
-/// plano ou pacote de tokens e lista por agente ou pela conta. Nada e cobrado nesta fase.
+/// plano ou pacote de tokens e lista por agente ou pela conta. Feature 032: as compras pagas sao criadas pelo
+/// checkout (TokenCheckoutService) e o historico mostra a situacao real do pagamento.
 /// </summary>
 public class AgentPurchaseService
 {
@@ -91,7 +92,7 @@ public class AgentPurchaseService
 
         (page, pageSize) = Normalize(page, pageSize);
         var (items, total) = await _purchases.ListByAgentAsync(agent.AgentId, page, pageSize);
-        return ToList(items, total, page, pageSize);
+        return ToList(items, total, page, pageSize, userId);
     }
 
     /// <summary>
@@ -108,17 +109,21 @@ public class AgentPurchaseService
             ids = ids.Contains(agentId.Value) ? new List<long> { agentId.Value } : new List<long>();
 
         if (ids.Count == 0)
-            return ToList(new List<AgentPurchase>(), 0, page, pageSize);
+            return ToList(new List<AgentPurchase>(), 0, page, pageSize, userId);
 
         var (items, total) = await _purchases.ListByAgentsAsync(ids, page, pageSize);
-        return ToList(items, total, page, pageSize);
+        return ToList(items, total, page, pageSize, userId);
     }
 
     /// <summary>page &gt;= 1; pageSize entre 1 e 50, com padrao 20.</summary>
     public static (int Page, int PageSize) Normalize(int page, int pageSize) =>
         (Math.Max(page, 1), pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize));
 
-    public static AgentPurchaseInfo ToInfo(AgentPurchase purchase) => new()
+    /// <summary>
+    /// Item do historico. Feature 032: forma, cartao (bandeira e final), vencimento, data do pagamento; canReopen
+    /// para PIX ou boleto pendente; canCancel so para o dono (<paramref name="userId"/>) numa compra pendente.
+    /// </summary>
+    public static AgentPurchaseInfo ToInfo(AgentPurchase purchase, long? userId = null) => new()
     {
         AgentPurchaseId = purchase.AgentPurchaseId,
         AgentId = purchase.AgentId,
@@ -131,13 +136,26 @@ public class AgentPurchaseService
         Amount = purchase.Amount,
         Currency = purchase.Currency,
         PaymentStatus = purchase.PaymentStatus.ToKey(),
+        PaymentMethod = purchase.PaymentMethod?.ToKey(),
+        Card = string.IsNullOrWhiteSpace(purchase.CardLast4) && string.IsNullOrWhiteSpace(purchase.CardBrand)
+            ? null
+            : new CardSummaryInfo { Brand = purchase.CardBrand, Last4 = purchase.CardLast4 },
+        DueDate = purchase.DueDate,
+        PaidAt = purchase.PaidAt,
+        CanReopen = purchase.PaymentStatus == PurchasePaymentStatus.Pending
+            && purchase.PaymentMethod is DTO.PaymentMethod.Pix or DTO.PaymentMethod.Boleto
+            && !string.IsNullOrWhiteSpace(purchase.AsaasPaymentId),
+        CanCancel = purchase.PaymentStatus == PurchasePaymentStatus.Pending
+            && purchase.Type != PurchaseType.Renewal
+            && userId != null
+            && purchase.Agent?.OwnerUserId == userId,
         CreatedBy = purchase.User?.Name,
         CreatedAt = purchase.CreatedAt
     };
 
-    private static AgentPurchaseListInfo ToList(List<AgentPurchase> items, int total, int page, int pageSize) => new()
+    private static AgentPurchaseListInfo ToList(List<AgentPurchase> items, int total, int page, int pageSize, long? userId = null) => new()
     {
-        Items = items.Select(ToInfo).ToList(),
+        Items = items.Select(p => ToInfo(p, userId)).ToList(),
         Page = page,
         PageSize = pageSize,
         Total = total

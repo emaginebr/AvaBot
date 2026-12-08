@@ -17,8 +17,12 @@ exceção é a recuperação de senha, cujo link serve para definir a senha nova
 | Agente reativado | `agent-reactivated` | o dono reativa o agente | cada membro, inclusive o dono | fila |
 | Membro removido | `member-removed` | o dono remove um membro | o membro removido | fila |
 | Membro saiu | `member-left` | um membro sai do agente | o dono | fila |
-| Troca de plano | `plan-changed` | o dono troca o plano do agente (`PUT agents/{id}/plan`): upgrade, downgrade ou troca de ciclo | só o dono do agente | fila |
-| Compra de tokens | `tokens-purchased` | o dono compra um pacote de tokens avulsos (`POST agents/{id}/token-packs`) | só o dono do agente | fila |
+| Troca de plano | `plan-changed` | upgrade ou troca para anual na confirmação do pagamento; renovação paga ("Renovação do plano"); cancelamento da assinatura ou troca para o Gratuito, na hora | só o dono do agente | fila |
+| Compra de tokens | `tokens-purchased` | pagamento confirmado de um pacote de tokens avulsos (`POST agents/{id}/token-packs`) | só o dono do agente | fila |
+| Pagamento pendente | `payment-pending` | o Asaas gera a cobrança de renovação da assinatura no PIX ou no boleto | só o dono do agente | fila |
+| Pagamento em atraso | `payment-overdue` | renovação vencida sem pagamento: no vencimento e 3 dias depois | só o dono do agente | fila |
+| Plano expirado | `plan-expired` | o agente volta para o Gratuito (7 dias de atraso, fim da assinatura cancelada ou fim do período sem assinatura) | só o dono do agente | fila |
+| Assinatura necessária | `subscription-required` | agente antigo em plano pago sem assinatura, 7 dias antes de `plan_renews_at` | só o dono do agente | fila |
 
 Regras comuns:
 
@@ -32,20 +36,40 @@ Regras comuns:
 
 ## Troca de plano e compra de tokens
 
-Feature 031. Os dois emails são o comprovante da ação e vão **só para o dono** do agente, nunca para
-os outros membros. Hoje só o dono troca o plano e compra tokens, então o destinatário é quem fez a
-ação. Uma falha no email não desfaz a troca nem a compra: fica só o registro no log.
+Features 031 e 032. Os dois emails são o comprovante da ação e vão **só para o dono** do agente,
+nunca para os outros membros. Hoje só o dono troca o plano e compra tokens, então o destinatário é
+quem fez a ação. Uma falha no email não desfaz a troca nem a compra: fica só o registro no log.
 
-Os dois trazem a frase fixa **"Nenhuma cobrança foi feita. A cobrança será ativada em breve, e você
-será avisado antes."**, o botão "Ver o plano" (`/admin/plan`) e o link "Histórico de compras"
-(`/admin/purchases`). Veja o histórico em [PLANS.md](PLANS.md#histórico-de-compras).
+Desde a feature 032, numa compra paga os dois saem **só na confirmação do pagamento** (webhook ou
+conciliação; no cartão aprovado, na hora), nunca ao gerar a cobrança.
+
+O campo **`paymentNote`** substitui a antiga frase fixa "Nenhuma cobrança foi feita. A cobrança será
+ativada em breve, e você será avisado antes.". As frases vêm de `PaymentNotes`
+(`backend/AvaBot.Application/Services/Email/PaymentNotes.cs`), com data e hora de Brasília:
+
+| Situação | `paymentNote` |
+|---|---|
+| PIX confirmado | "Pagamento confirmado por PIX em 08/12/2026 15:30." |
+| Boleto compensado | "Pagamento confirmado por boleto em 08/12/2026 15:30." |
+| Cartão aprovado | "Pagamento confirmado no cartão VISA final 1234 em 08/12/2026 15:30." (sem bandeira ou final, só "no cartão") |
+| Forma desconhecida | "Pagamento confirmado em 08/12/2026 15:30." |
+| Cancelamento da assinatura (ou troca para o Gratuito com assinatura) | "Assinatura cancelada. O plano Business continua até 08/01/2027; depois o agente passa para o Gratuito. Nenhuma nova cobrança será feita." |
+| Sem cobrança (troca para o Gratuito sem assinatura) | "Nenhuma cobrança foi feita." |
+
+O downgrade para outro plano pago é agendado para a renovação e não envia email ao ser agendado.
+
+Os dois trazem também o botão "Ver o plano" (`/admin/plan`) e o link "Histórico de compras"
+(`/admin/purchases`). Veja o histórico em [PLANS.md](PLANS.md#histórico-de-compras) e os pagamentos em
+[PAYMENTS.md](PAYMENTS.md).
 
 ### `plan-changed`
 
-Sai a cada troca de plano feita pelo dono:
-- **upgrade**: plano de ordem maior (por exemplo, Basic → Business);
-- **downgrade**: plano de ordem menor;
-- **troca de ciclo**: mesmo plano, outro ciclo (mensal ↔ anual).
+Sai a cada troca de plano feita pelo dono e a cada renovação paga:
+- **upgrade**: plano de ordem maior (por exemplo, Basic → Business), na confirmação do pagamento;
+- **downgrade**: plano de ordem menor; com assinatura, é o aviso do cancelamento (para o Gratuito);
+- **troca de ciclo**: mesmo plano, outro ciclo (mensal ↔ anual);
+- **renovação** (feature 032): cada renovação paga da assinatura, com `changeLabel` "Renovação do
+  plano". Se a renovação aplicou um downgrade agendado, `fromPlan` e `toPlan` mostram a troca.
 
 Não sai email na criação do agente (vale o de boas-vindas da conta, como antes), nem numa "troca" para
 o mesmo plano e ciclo, que não acontece.
@@ -54,12 +78,13 @@ o mesmo plano e ciclo, que não acontece.
 |---|---|
 | assunto | `{{changeLabel}}: {{agentName}} agora está no plano {{toPlan}}` |
 | `userName`, `agentName` | Rodrigo, Ava |
-| `changeLabel` | Upgrade de plano / Downgrade de plano / Troca de ciclo |
+| `changeLabel` | Upgrade de plano / Downgrade de plano / Troca de ciclo / Renovação do plano |
 | `fromPlan` / `toPlan` | Basic / Business |
 | `cycleLabel` | mensal / anual (20% de desconto) |
 | `amountLabel` | R$ 990,00 por mês / R$ 9.504,00 por ano / Gratuito |
 | `featuresSummary` | "Recursos liberados: WhatsApp e MCP." / "Recursos desligados: Telegram. As configurações continuam guardadas e voltam se você mudar de plano de novo." / "Os recursos do plano não mudam." |
 | `actorName`, `changedAt` | Rodrigo, 08/12/2026 10:00 |
+| `paymentNote` | Pagamento confirmado por PIX em 08/12/2026 15:30. |
 | `planUrl`, `purchasesUrl` | `{App:PublicUrl}/admin/plan`, `{App:PublicUrl}/admin/purchases` |
 
 O tipo da troca e a frase dos recursos chegam prontos ao modelo, porque o renderizador não tem
@@ -67,8 +92,8 @@ condicionais. Com ganhos e perdas ao mesmo tempo, `featuresSummary` traz as duas
 
 ### `tokens-purchased`
 
-Sai a cada pacote de tokens avulsos comprado; duas compras seguidas geram dois emails. Nesta fase o
-pacote não tem preço, então o email mostra só a quantidade.
+Sai a cada pacote de tokens avulsos pago, na confirmação do pagamento; duas compras seguidas geram
+dois emails. Um PIX ou boleto que expira ou é cancelado não gera email.
 
 | Campo | Exemplo |
 |---|---|
@@ -77,7 +102,83 @@ pacote não tem preço, então o email mostra só a quantidade.
 | `tokensLabel` | 5.000.000 tokens |
 | `extraBalanceLabel` | 6.000.000 tokens avulsos (saldo avulso depois da compra) |
 | `actorName`, `purchasedAt` | Rodrigo, 08/12/2026 10:00 |
+| `paymentNote` | Pagamento confirmado por PIX em 08/12/2026 15:30. |
 | `planUrl`, `purchasesUrl` | `{App:PublicUrl}/admin/plan`, `{App:PublicUrl}/admin/purchases` |
+
+## Pagamentos e assinatura
+
+Feature 032. Quatro emails acompanham a assinatura recorrente dos planos. Todos vão **só para o dono**
+do agente, saem pela fila e nunca desfazem a ação. Os links levam sempre à página de plano do painel
+(`/admin/plan`), **nunca a uma página do Asaas**: o QR Code do PIX e a linha digitável do boleto
+aparecem no painel. O Asaas não envia avisos próprios ao pagador (`notificationDisabled`). Regras de
+assinatura e atraso em [PAYMENTS.md](PAYMENTS.md#assinatura-dos-planos).
+
+Datas em `dd/MM/yyyy` (Brasília) e valores como no `amountLabel` do `plan-changed` ("R$ 990,00 por
+mês" / "R$ 9.504,00 por ano"). Todos os links são `{App:PublicUrl}/admin/plan`.
+
+### `payment-pending`
+
+Sai quando o Asaas gera a cobrança de uma renovação no **PIX ou no boleto** (aviso `PAYMENT_CREATED`
+ou rotina diária). Renovações no cartão não enviam este email, porque o Asaas cobra sozinho.
+
+| Campo | Exemplo |
+|---|---|
+| assunto | `Pagamento da renovação do agente {{agentName}}` |
+| `userName`, `agentName` | Rodrigo, Ava |
+| `planName` | Business |
+| `amountLabel` | R$ 990,00 por mês |
+| `methodLabel` | PIX / boleto |
+| `dueDate` | 08/01/2027 |
+| `planUrl` | `{App:PublicUrl}/admin/plan` ("Pagar no painel") |
+
+### `payment-overdue`
+
+Sai quando a renovação vence sem pagamento: o 1º aviso no vencimento (aviso `PAYMENT_OVERDUE` ou
+conciliação da compra pendente) e o 2º com 3 dias de atraso (`OverdueSecondNoticeDays`, rotina
+diária). Cada aviso sai uma única vez, controlado por `overdue_notices` na assinatura.
+
+| Campo | Exemplo |
+|---|---|
+| assunto | `Pagamento em atraso: plano do agente {{agentName}}` |
+| `userName`, `agentName` | Rodrigo, Ava |
+| `planName` | Business |
+| `amountLabel` | R$ 990,00 por mês |
+| `overdueSince` | 08/01/2027 (vencimento da cobrança) |
+| `graceEndsAt` | 15/01/2027 (`overdueSince` + `OverdueGraceDays`; depois, o agente vai para o Gratuito) |
+| `planUrl` | `{App:PublicUrl}/admin/plan` ("Pagar agora") |
+
+### `plan-expired`
+
+Sai quando a rotina diária passa o agente para o Gratuito, com as configurações guardadas.
+
+| Campo | Exemplo |
+|---|---|
+| assunto | `O agente {{agentName}} voltou ao plano Gratuito` |
+| `userName`, `agentName` | Rodrigo, Ava |
+| `fromPlan` | Business |
+| `reasonLabel` | uma das frases abaixo |
+| `planUrl` | `{App:PublicUrl}/admin/plan` ("Assinar um plano") |
+
+| Motivo | `reasonLabel` |
+|---|---|
+| 7 dias de atraso (`OverdueGraceDays`) | "O pagamento da renovação não foi confirmado no prazo, e a assinatura foi encerrada." |
+| Fim do período de uma assinatura cancelada (inclusive por estorno) | "A assinatura foi cancelada e o período já pago terminou." |
+| Fim do período de um agente sem assinatura | "O período do plano terminou sem uma assinatura ativa." |
+
+### `subscription-required`
+
+Sai para os agentes em plano pago sem assinatura (trocas anteriores à feature 032), quando faltam
+exatamente 7 dias para `plan_renews_at` (`SubscriptionInviteDays`, rotina diária). Pode sair repetido
+no mesmo dia se a API reiniciar depois das 06:00 UTC ou tiver mais de uma réplica (veja
+[PAYMENTS.md](PAYMENTS.md#limitações-conhecidas)).
+
+| Campo | Exemplo |
+|---|---|
+| assunto | `Assine para manter o plano do agente {{agentName}}` |
+| `userName`, `agentName` | Rodrigo, Ava |
+| `planName` | Business |
+| `renewsAt` | 08/01/2027 (fim do período, em Brasília) |
+| `planUrl` | `{App:PublicUrl}/admin/plan` ("Assinar") |
 
 ## Recuperação de senha
 
@@ -102,8 +203,8 @@ uma pasta por email com `subject.txt`, `body.html` e `body.txt`, mais a moldura 
 modelo e publicar de novo. O README da pasta explica a sintaxe e os campos de cada modelo.
 
 Todo dado inserido no HTML (nome da pessoa, nome do agente) é codificado: um nome com `<script>`
-aparece como texto. O teste `EmailTemplateRendererTest` confere os 11 modelos e falha se faltar um
-campo.
+aparece como texto. O teste `EmailTemplateRendererTest` confere os 15 modelos (inclusive a
+`paymentNote`) e falha se faltar um campo.
 
 ## Configuração
 
@@ -167,5 +268,5 @@ Falhas transitórias (429, 5xx, timeout) têm até 3 tentativas, esperando o `re
   continua logado até o token expirar, porque o projeto não revoga tokens. O aviso de senha
   alterada orienta a recuperar a senha se não foi a pessoa.
 - Os links dos avisos de membros e de suspensão levam a `/admin/members` e `/admin/settings`, que
-  abrem o agente selecionado no painel. O mesmo vale para o link `/admin/plan` dos emails de plano e
-  de tokens; `/admin/purchases` não depende do agente selecionado.
+  abrem o agente selecionado no painel. O mesmo vale para o link `/admin/plan` dos emails de plano,
+  de tokens e de pagamento; `/admin/purchases` não depende do agente selecionado.

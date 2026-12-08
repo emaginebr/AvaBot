@@ -182,6 +182,9 @@ public class ApiResult<T>
 public class AgentResponse
 {
     public long AgentId { get; set; }
+
+    /// <summary>Feature 032: so na criacao com plano pago (o agente nasce no Gratuito).</summary>
+    public RequiresPaymentResponse? RequiresPayment { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
     public string? Description { get; set; }

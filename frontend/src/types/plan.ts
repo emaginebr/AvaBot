@@ -1,5 +1,7 @@
 /** Feature 028: planos dos agentes (contracts/api.md). */
 
+import type { PaymentsAvailabilityInfo, TokenPackPriceInfo } from './payment'
+
 export type BillingCycle = 'monthly' | 'annual'
 
 export type PlanFeature = 'customBranding' | 'telegram' | 'whatsapp' | 'powerBI' | 'mcp'
@@ -29,6 +31,10 @@ export interface PlanCatalogInfo {
   /** Só os planos ativos, na ordem de exibição. */
   plans: PlanInfo[]
   tokenPacks: number[]
+  /** Feature 032: preço de cada pacote (ausente numa API anterior à feature). */
+  tokenPackPrices?: TokenPackPriceInfo[]
+  /** Feature 032: pagamento ligado no ambiente (ausente = desligado). */
+  payments?: PaymentsAvailabilityInfo
 }
 
 export interface AgentPlanHistoryInfo {
@@ -56,10 +62,38 @@ export interface AgentPlanInfo {
    */
   plan: PlanInfo | null
   history: AgentPlanHistoryInfo[]
+  /** Feature 032: troca agendada para a próxima renovação (downgrade pago ou anual → mensal); nula sem agendamento. */
+  scheduled?: AgentPlanScheduledInfo | null
+}
+
+export interface AgentPlanScheduledInfo {
+  planKey: string
+  planName: string
+  billingCycle: BillingCycle
+  /** Data em que a troca vale (a renovação). */
+  effectiveAt: string
+}
+
+/**
+ * Feature 032: plano pago pedido sem pagamento. É o `dados` do 402 do `PUT /agents/{id}/plan`
+ * (erro `payment_required`) e o campo `requiresPayment` da resposta da criação do agente
+ * (que nasce no Gratuito).
+ */
+export interface RequiresPaymentInfo {
+  requiresPayment: boolean
+  planKey: string
+  billingCycle: BillingCycle
 }
 
 /** Uso do seletor de planos: troca (página Plano), escolha (cadastro) ou só leitura (membro). */
 export type PlanPickerMode = 'change' | 'select' | 'readonly'
+
+/** Feature 032: ação do botão de um plano na troca ("Assinar e pagar", "Agendar troca"...). */
+export interface PlanActionInfo {
+  label: string
+  /** Botão desabilitado com este motivo na dica (ex.: pagamento desligado). */
+  disabledReason?: string | null
+}
 
 /** Direção de uma troca de plano, pela ordem do catálogo. */
 export type PlanDirection = 'up' | 'down'

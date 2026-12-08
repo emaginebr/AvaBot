@@ -1,0 +1,231 @@
+using System.Net;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Moq;
+using AvaBot.API.Controllers;
+using AvaBot.API.Validators;
+using AvaBot.Application.Services.Payments;
+using AvaBot.Application.Services.Plans;
+using AvaBot.Domain.Models;
+using AvaBot.DTO;
+using AvaBot.DTO.Asaas;
+using AvaBot.DTO.Settings;
+using AvaBot.Infra.Interfaces.AppServices;
+using AvaBot.Tests.Application.Services.Payments;
+using static AvaBot.Tests.Application.Services.Payments.PaymentTestContext;
+
+namespace AvaBot.Tests.API.Controllers;
+
+/// <summary>
+/// Feature 032 (T032/T042, contracts/api.md): catalogo com preco dos pacotes e disponibilidade do pagamento; PUT do
+/// plano pago responde 402 com requiresPayment; compra de pacote 201/400/402/409/503.
+/// </summary>
+public class PlanControllerTest
+{
+    private readonly PaymentTestContext _ctx = new();
+
+    public PlanControllerTest()
+    {
+        _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_1" });
+        _ctx.AsaasMock.Setup(a => a.GetPixQrCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasPixQrCodeInfo { Payload = "000201" });
+        _ctx.PlanChanges.Setup(r => r.ListByAgentAsync(AgentId, It.IsAny<int>())).ReturnsAsync(new List<AgentPlanChange>());
+    }
+
+    public static PlanController Create(PaymentTestContext ctx, long userId = OwnerId)
+    {
+        var plans = Options.Create(ctx.Plans);
+        var controller = new PlanController(ctx.PlanService, ctx.TokenPacks, ctx.TokenCheckout,
+            new AgentPlanChangeInfoValidator(plans), new TokenPackPurchaseValidator(plans)).WithUser(userId);
+        controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse(RemoteIp);
+        return controller;
+    }
+
+    private static TokenPackPurchaseInfo Pack(long tokens = 5_000_000, PaymentInfo? payment = null) =>
+        new() { Tokens = tokens, Payment = payment ?? Pix() };
+
+    // ---------- Catalogo ----------
+
+    [Fact]
+    public void GetCatalog_ShouldBringThePackPrices_AndThePaymentAvailability()
+    {
+        var ok = Assert.IsType<OkObjectResult>(Create(_ctx).GetCatalog());
+        var catalog = Assert.IsType<Result<PlanCatalogInfo>>(ok.Value).Dados!;
+
+        Assert.Equal(new long[] { 1_000_000, 5_000_000, 10_000_000 }, catalog.TokenPackPrices.Select(p => p.Tokens));
+        Assert.False(catalog.TokenPackPrices[0].Available);
+        Assert.Equal(4.95m, catalog.TokenPackPrices[0].PriceBrl);
+        Assert.Equal(24.75m, catalog.TokenPackPrices[1].PriceBrl);
+        Assert.True(catalog.Payments.Enabled);
+    }
+
+    [Fact]
+    public void GetCatalog_ShouldShowPaymentOff_WithoutTheKey()
+    {
+        _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
+
+        var ok = Assert.IsType<OkObjectResult>(Create(_ctx).GetCatalog());
+
+        Assert.False(Assert.IsType<Result<PlanCatalogInfo>>(ok.Value).Dados!.Payments.Enabled);
+    }
+
+    // ---------- PUT do plano ----------
+
+    [Theory]
+    [InlineData("business", "monthly")]
+    [InlineData("basic", "annual")]
+    public async Task Change_ShouldReturn402_WithRequiresPayment_ForAPaidPlanWithoutSubscription(string plan, string cycle)
+    {
+        var result = Assert.IsType<ObjectResult>(await Create(_ctx).Change(AgentId,
+            new AgentPlanChangeInfo { PlanKey = plan, BillingCycle = cycle }));
+
+        Assert.Equal(402, result.StatusCode);
+        var body = Assert.IsType<Result<RequiresPaymentInfo>>(result.Value);
+        Assert.False(body.Sucesso);
+        Assert.Equal(PaymentRequiredException.DefaultMessage, body.Mensagem);
+        Assert.Equal(new[] { PaymentRequiredException.ErrorCode }, body.Erros);
+        Assert.True(body.Dados!.RequiresPayment);
+        Assert.Equal(plan, body.Dados.PlanKey);
+        Assert.Equal(cycle, body.Dados.BillingCycle);
+        Assert.Equal(PlanKeys.Free, _ctx.Agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task Change_ShouldReturn402_ForAnUpgrade_EvenWithASubscription()
+    {
+        _ctx.Agent.PlanKey = PlanKeys.Pro;
+        _ctx.SeedSubscription(PlanKeys.Pro);
+
+        var result = Assert.IsType<ObjectResult>(await Create(_ctx).Change(AgentId,
+            new AgentPlanChangeInfo { PlanKey = "max", BillingCycle = "monthly" }));
+
+        Assert.Equal(402, result.StatusCode);
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task Change_ShouldScheduleAPaidDowngrade_With200()
+    {
+        _ctx.Agent.PlanKey = PlanKeys.Max;
+        var subscription = _ctx.SeedSubscription(PlanKeys.Max);
+        _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionAsync("sub_1", It.IsAny<AsaasSubscriptionUpdateRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_1" });
+
+        var raw = await Create(_ctx).Change(AgentId, new AgentPlanChangeInfo { PlanKey = "business", BillingCycle = "monthly" });
+        var ok = Assert.IsType<OkObjectResult>(raw);
+
+        Assert.Equal("business", Assert.IsType<Result<AgentPlanInfo>>(ok.Value).Dados!.Scheduled!.PlanKey);
+        Assert.Equal(PlanKeys.Business, subscription.ScheduledPlanKey);
+        Assert.Equal(PlanKeys.Max, _ctx.Agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task Change_ShouldReturn503_WhenTheScheduleNeedsTheAsaasAndPaymentIsOff()
+    {
+        _ctx.Agent.PlanKey = PlanKeys.Max;
+        _ctx.SeedSubscription(PlanKeys.Max);
+        _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
+
+        var result = Assert.IsType<ObjectResult>(await Create(_ctx).Change(AgentId,
+            new AgentPlanChangeInfo { PlanKey = "business", BillingCycle = "monthly" }));
+
+        Assert.Equal(503, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task Change_ShouldReturn400_ForAnUnknownPlan_And403_ForAMember()
+    {
+        Assert.IsType<BadRequestObjectResult>(await Create(_ctx).Change(AgentId,
+            new AgentPlanChangeInfo { PlanKey = "platinum", BillingCycle = "monthly" }));
+        var member = Assert.IsType<ObjectResult>(await Create(_ctx, MemberId).Change(AgentId,
+            new AgentPlanChangeInfo { PlanKey = "business", BillingCycle = "monthly" }));
+        Assert.Equal(403, member.StatusCode);
+    }
+
+    // ---------- Compra de pacote ----------
+
+    [Fact]
+    public async Task BuyTokenPack_ShouldReturn201_WithThePixCheckout()
+    {
+        _ctx.AsaasMock.Setup(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Payment("pay_100", AsaasPaymentStatus.PENDING));
+
+        var result = Assert.IsType<ObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(), default));
+
+        Assert.Equal(201, result.StatusCode);
+        var body = Assert.IsType<Result<PaymentCheckoutInfo>>(result.Value);
+        Assert.Equal("Pagamento criado", body.Mensagem);
+        Assert.Equal("000201", body.Dados!.Pix!.Payload);
+        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task BuyTokenPack_ShouldReturn201_Paid_WhenTheCardIsApproved()
+    {
+        _ctx.AsaasMock.Setup(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Payment("pay_100", AsaasPaymentStatus.CONFIRMED, billingType: AsaasBillingType.CREDIT_CARD));
+
+        var result = Assert.IsType<ObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(payment: Card()), default));
+
+        Assert.Equal(201, result.StatusCode);
+        Assert.Equal("Pagamento confirmado", Assert.IsType<Result<PaymentCheckoutInfo>>(result.Value).Mensagem);
+        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+    }
+
+    [Fact]
+    public async Task BuyTokenPack_ShouldReturn400_ForThePackBelowTheMinimum_OrOutOfTheCatalog()
+    {
+        var below = Assert.IsType<BadRequestObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(1_000_000), default));
+        var unknown = Assert.IsType<BadRequestObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(2_000_000), default));
+
+        Assert.Equal(_ctx.Pricing.BelowMinimumMessage, Assert.IsType<Result<object>>(below.Value).Mensagem);
+        Assert.Equal(TokenPackService.InvalidPackMessage, Assert.IsType<Result<object>>(unknown.Value).Mensagem);
+    }
+
+    [Fact]
+    public async Task BuyTokenPack_ShouldReturn402_WhenTheCardIsRefused()
+    {
+        _ctx.AsaasMock.Setup(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        var result = Assert.IsType<ObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(payment: Card()), default));
+
+        Assert.Equal(402, result.StatusCode);
+        Assert.Equal(new[] { "payment_refused" }, Assert.IsType<Result<PaymentCheckoutInfo?>>(result.Value).Erros);
+    }
+
+    [Fact]
+    public async Task BuyTokenPack_ShouldReturn409_WithThePendingCheckout()
+    {
+        var pending = _ctx.SeedTokenPurchase(createdAt: Now.AddMinutes(-1));
+        _ctx.AsaasMock.Setup(a => a.GetPaymentAsync("pay_100", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Payment("pay_100", AsaasPaymentStatus.PENDING));
+
+        var result = Assert.IsType<ConflictObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(), default));
+
+        var body = Assert.IsType<Result<PaymentCheckoutInfo>>(result.Value);
+        Assert.Equal(new[] { "payment_pending" }, body.Erros);
+        Assert.Equal(pending.AgentPurchaseId, body.Dados!.PurchaseId);
+    }
+
+    [Fact]
+    public async Task BuyTokenPack_ShouldReturn503_WhenPaymentIsOff_And403_ForAMember()
+    {
+        var member = Assert.IsType<ObjectResult>(await Create(_ctx, MemberId).BuyTokenPack(AgentId, Pack(), default));
+        _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
+        var off = Assert.IsType<ObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(), default));
+
+        Assert.Equal(403, member.StatusCode);
+        Assert.Equal(503, off.StatusCode);
+        Assert.Equal(new[] { "payment_unavailable" }, Assert.IsType<Result<object>>(off.Value).Erros);
+    }
+
+    [Fact]
+    public void BuyTokenPack_ShouldBeMarkedAsSensitive()
+    {
+        var method = typeof(PlanController).GetMethod(nameof(PlanController.BuyTokenPack))!;
+
+        Assert.NotNull(method.GetCustomAttributes(typeof(AvaBot.API.Filters.SensitivePayloadAttribute), true).SingleOrDefault());
+    }
+}

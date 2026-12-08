@@ -50,6 +50,14 @@ public class PlanCatalogInfo
 
     [JsonPropertyName("tokenPacks")]
     public List<long> TokenPacks { get; set; } = new();
+
+    /// <summary>Feature 032: preco de cada pacote em US$ e R$, com a disponibilidade (research R3).</summary>
+    [JsonPropertyName("tokenPackPrices")]
+    public List<TokenPackPriceInfo> TokenPackPrices { get; set; } = new();
+
+    /// <summary>Feature 032: pagamento ligado, formas aceitas e valor minimo.</summary>
+    [JsonPropertyName("payments")]
+    public PaymentsAvailabilityInfo Payments { get; set; } = new();
 }
 
 /// <summary>Recursos liberados pelo plano do agente (AgentInfo.features).</summary>
@@ -105,6 +113,47 @@ public class AgentPlanInfo
 
     [JsonPropertyName("history")]
     public List<AgentPlanHistoryInfo> History { get; set; } = new();
+
+    /// <summary>
+    /// Feature 032: troca agendada para a proxima renovacao paga (downgrade pago ou anual para mensal). Nulo sem
+    /// agendamento.
+    /// </summary>
+    [JsonPropertyName("scheduled")]
+    public AgentPlanScheduledInfo? Scheduled { get; set; }
+}
+
+/// <summary>Feature 032: troca de plano agendada; vale em effectiveAt (a renovacao).</summary>
+public class AgentPlanScheduledInfo
+{
+    [JsonPropertyName("planKey")]
+    public string PlanKey { get; set; } = string.Empty;
+
+    [JsonPropertyName("planName")]
+    public string PlanName { get; set; } = string.Empty;
+
+    /// <summary>monthly | annual.</summary>
+    [JsonPropertyName("billingCycle")]
+    public string BillingCycle { get; set; } = "monthly";
+
+    [JsonPropertyName("effectiveAt")]
+    public DateTime EffectiveAt { get; set; }
+}
+
+/// <summary>
+/// Feature 032: plano pago pedido sem pagamento. Dados do 402 de PUT agents/{id}/plan e campo requiresPayment da
+/// resposta da criacao do agente (que nasce no Gratuito).
+/// </summary>
+public class RequiresPaymentInfo
+{
+    [JsonPropertyName("requiresPayment")]
+    public bool RequiresPayment { get; set; } = true;
+
+    [JsonPropertyName("planKey")]
+    public string PlanKey { get; set; } = string.Empty;
+
+    /// <summary>monthly | annual.</summary>
+    [JsonPropertyName("billingCycle")]
+    public string BillingCycle { get; set; } = "monthly";
 }
 
 public class AgentPlanHistoryInfo

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using AvaBot.Domain.Models;
+using AvaBot.DTO;
 using AvaBot.Infra.Context;
 using AvaBot.Infra.Interfaces.Repository;
 
@@ -33,6 +34,71 @@ public class AgentPurchaseRepository : IAgentPurchaseRepository<AgentPurchase>
 
         var ids = agentIds.Distinct().ToList();
         return await PageAsync(_context.AgentPurchases.AsNoTracking().Where(p => ids.Contains(p.AgentId)), page, pageSize);
+    }
+
+    // ---------- Feature 032: pagamento ----------
+
+    public Task<AgentPurchase?> GetByIdAsync(long agentPurchaseId) =>
+        _context.AgentPurchases
+            .Include(p => p.Agent)
+            .FirstOrDefaultAsync(p => p.AgentPurchaseId == agentPurchaseId);
+
+    public Task<AgentPurchase?> GetByAsaasPaymentIdAsync(string asaasPaymentId) =>
+        _context.AgentPurchases
+            .Include(p => p.Agent)
+            .FirstOrDefaultAsync(p => p.AsaasPaymentId == asaasPaymentId);
+
+    public async Task<AgentPurchase> UpdateAsync(AgentPurchase purchase)
+    {
+        // So a propria linha: Update() marcaria tambem o agente carregado (navegacao) como alterado.
+        var entry = _context.Entry(purchase);
+        if (entry.State == EntityState.Detached)
+            entry.State = EntityState.Modified;
+        await _context.SaveChangesAsync();
+        return purchase;
+    }
+
+    public Task<List<AgentPurchase>> ListPendingAsync(DateTime olderThan, int limit) =>
+        _context.AgentPurchases
+            .Include(p => p.Agent)
+            .Where(p => p.PaymentStatus == PurchasePaymentStatus.Pending && p.AsaasPaymentId != null && p.CreatedAt < olderThan)
+            .OrderBy(p => p.CreatedAt)
+            .Take(limit)
+            .ToListAsync();
+
+    public Task<AgentPurchase?> GetPendingTokenPackAsync(long agentId, long tokens) =>
+        _context.AgentPurchases
+            .Include(p => p.Agent)
+            .Where(p => p.AgentId == agentId && p.Type == PurchaseType.TokenPack && p.Tokens == tokens
+                && p.PaymentStatus == PurchasePaymentStatus.Pending)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync();
+
+    public Task<List<AgentPurchase>> ListBySubscriptionAsync(long agentSubscriptionId) =>
+        _context.AgentPurchases
+            .Include(p => p.Agent)
+            .Where(p => p.AgentSubscriptionId == agentSubscriptionId)
+            .OrderByDescending(p => p.AgentPurchaseId)
+            .ToListAsync();
+
+    public async Task<bool> TryMarkAppliedAsync(long agentPurchaseId, DateTime appliedAt)
+    {
+        // UPDATE atomico: com duas confirmacoes ao mesmo tempo, a segunda espera a trava da linha e, depois do
+        // commit da primeira, nao encontra mais applied_at nulo.
+        var rows = await _context.AgentPurchases
+            .Where(p => p.AgentPurchaseId == agentPurchaseId && p.AppliedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.AppliedAt, appliedAt));
+        return rows == 1;
+    }
+
+    public async Task<bool> TryUpdateStatusAsync(long agentPurchaseId, PurchasePaymentStatus from, PurchasePaymentStatus to, DateTime checkedAt)
+    {
+        var rows = await _context.AgentPurchases
+            .Where(p => p.AgentPurchaseId == agentPurchaseId && p.PaymentStatus == from)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.PaymentStatus, to)
+                .SetProperty(p => p.StatusCheckedAt, checkedAt));
+        return rows == 1;
     }
 
     private static async Task<(List<AgentPurchase> Items, int Total)> PageAsync(IQueryable<AgentPurchase> query, int page, int pageSize)

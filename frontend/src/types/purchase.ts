@@ -1,10 +1,12 @@
-/** Feature 031: histórico de compras de planos e tokens (contracts/api.md). */
+/** Features 031 e 032: histórico de compras de planos e tokens (contracts/api.md). */
 
+import type { CardSummaryInfo, PaymentMethod, PaymentStatus } from './payment'
 import type { BillingCycle } from './plan'
 
-export type PurchaseType = 'upgrade' | 'downgrade' | 'cycle_change' | 'token_pack'
+export type PurchaseType = 'upgrade' | 'downgrade' | 'cycle_change' | 'token_pack' | 'renewal'
 
-export type PurchasePaymentStatus = 'not_charged'
+/** `not_charged` nas compras antigas (feature 031); as demais vêm da cobrança (feature 032). */
+export type PurchasePaymentStatus = 'not_charged' | PaymentStatus
 
 export interface AgentPurchaseInfo {
   agentPurchaseId: number
@@ -22,6 +24,17 @@ export interface AgentPurchaseInfo {
   amount: number | null
   currency: string
   paymentStatus: PurchasePaymentStatus
+  /** Forma de pagamento; nulo nas compras sem cobrança. */
+  paymentMethod?: PaymentMethod | null
+  /** Bandeira e final do cartão; nulo fora do cartão. */
+  card?: CardSummaryInfo | null
+  /** Vencimento do PIX ou do boleto. */
+  dueDate?: string | null
+  paidAt?: string | null
+  /** PIX ou boleto pendente: dá para reabrir o pagamento. */
+  canReopen?: boolean
+  /** Compra pendente e quem pergunta é o dono. */
+  canCancel?: boolean
   /** Nome de quem fez; nulo se a conta foi removida. */
   createdBy: string | null
   createdAt: string

@@ -90,6 +90,19 @@ export const planDirection = (plans: PlanInfo[] | undefined, fromKey: string | n
 
 export const CYCLE_LABELS: Record<BillingCycle, string> = { monthly: 'Mensal', annual: 'Anual' }
 
+/**
+ * Parâmetros que abrem o diálogo de assinatura ao chegar na página de plano (feature 032, T049):
+ * `/admin/plan?agente=12&assinar=business&ciclo=monthly`. Limpos ao fechar o diálogo.
+ */
+export const PLAN_PARAM_AGENT = 'agente'
+export const PLAN_PARAM_SUBSCRIBE = 'assinar'
+export const PLAN_PARAM_CYCLE = 'ciclo'
+
+/** Feature 032: `dados` de um 402 do `PUT /plan` ou da criação pedindo pagamento. */
+export const isRequiresPayment = (value: unknown): boolean =>
+  value === true ||
+  (typeof value === 'object' && value !== null && (value as { requiresPayment?: unknown }).requiresPayment === true)
+
 /** "07/01/2027". */
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
 
