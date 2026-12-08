@@ -8,7 +8,6 @@ import type { PlanFeature } from '../../../types/plan'
 
 interface SidebarAccordionProps {
   pathname: string
-  hash: string
   hasAgent: boolean
   /** Pedidos de acesso do WhatsApp pendentes para o agente ativo. */
   whatsappPending: number
@@ -31,8 +30,8 @@ const itemBase =
  * Menu em sanfona da sidebar: um grupo aberto por vez; o grupo da rota ativa começa aberto.
  * A altura anima via grid-template-rows (0fr → 1fr) e respeita prefers-reduced-motion.
  */
-const SidebarAccordion = ({ pathname, hash, hasAgent, whatsappPending, onNavigate, hasFeature }: SidebarAccordionProps) => {
-  const activeGroupId = findActiveNav(pathname, hash)?.group.id ?? null
+const SidebarAccordion = ({ pathname, hasAgent, whatsappPending, onNavigate, hasFeature }: SidebarAccordionProps) => {
+  const activeGroupId = findActiveNav(pathname)?.group.id ?? null
   const [manual, setManual] = useState<ManualChoice | null>(null)
   const headerRefs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -111,7 +110,7 @@ const SidebarAccordion = ({ pathname, hash, hasAgent, whatsappPending, onNavigat
                       </span>
                     )
                   }
-                  const active = isNavItemActive(item, pathname, hash)
+                  const active = isNavItemActive(item, pathname)
                   const locked = Boolean(item.feature && hasAgent && hasFeature && !hasFeature(item.feature))
                   return (
                     <Link

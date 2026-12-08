@@ -27,7 +27,7 @@ public class McpSecretGuardFilterTest
             return new ValueTask<CallToolResult>(McpToolResults.Ok(new { ok = true }));
         });
         var context = McpTestContext.Context("atualizar_agente",
-            McpTestContext.Arguments(("agentId", 12), ("systemPrompt", "novo"), (fieldName, "sk-123")));
+            McpTestContext.Arguments(("description", "novo"), (fieldName, "sk-123")));
 
         var result = await handler(context, CancellationToken.None);
 
@@ -43,8 +43,8 @@ public class McpSecretGuardFilterTest
     public async Task ShouldInvokeNext_WhenOnlyAllowedFieldsArePresent()
     {
         var handler = McpSecretGuardFilter.Create()(McpTestContext.Next(() => McpToolResults.Ok(new { ok = true })));
-        var context = McpTestContext.Context("criar_agente",
-            McpTestContext.Arguments(("agentId", 12), ("name", "Suporte"), ("systemPrompt", "p"), ("telegramBotName", "bot")));
+        var context = McpTestContext.Context("atualizar_agente",
+            McpTestContext.Arguments(("name", "Suporte"), ("description", "p"), ("telegramBotName", "bot")));
 
         var result = await handler(context, CancellationToken.None);
 

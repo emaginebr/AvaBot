@@ -14,7 +14,13 @@ public class ChatSession
     public DateTime? EndedAt { get; set; }
     /// <summary>Canal de origem (feature 027); nulo nas sessoes anteriores.</summary>
     public AiUsageChannel? Channel { get; set; }
+    /// <summary>
+    /// Pessoa logada que abriu a conversa do painel (feature 029); so preenchido por POST sessions com o
+    /// canal painel. E o que libera as funcoes do agente e exige o JWT no WebSocket.
+    /// </summary>
+    public long? PanelUserId { get; set; }
 
     public Agent? Agent { get; set; }
+    public User? PanelUser { get; set; }
     public ICollection<ChatMessage> ChatMessages { get; set; } = new List<ChatMessage>();
 }

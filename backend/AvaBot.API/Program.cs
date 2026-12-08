@@ -14,7 +14,8 @@ using AvaBot.Application.Services;
 using AvaBot.API.Auth;
 using AvaBot.API.Database;
 using AvaBot.API.Mcp;
-using AvaBot.API.Mcp.Tools;
+using AvaBot.API.Validators;
+using AvaBot.Application.Services.AgentFunctions;
 using AvaBot.API.WebSocket;
 using AvaBot.Infra.Interfaces.AppServices;
 
@@ -81,18 +82,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         // O "sub" do token vira ClaimTypes.NameIdentifier (mapeamento padrao); User.GetUserId() le os dois.
         options.MapInboundClaims = true;
     })
-    // Chave de acesso dos assistentes (feature 017): so vale em /mcp; o JWT do painel nao vale la.
-    .AddScheme<AuthenticationSchemeOptions, McpAccessKeyAuthenticationHandler>(McpAccessKeyAuthenticationHandler.SchemeName, null);
+    // Token de acesso do agente (feature 029): so vale em /mcp; o JWT do painel nao vale la.
+    .AddScheme<AuthenticationSchemeOptions, AgentMcpTokenAuthenticationHandler>(AgentMcpTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy(McpAccessKeyAuthenticationHandler.PolicyName, policy =>
-        policy.AddAuthenticationSchemes(McpAccessKeyAuthenticationHandler.SchemeName).RequireAuthenticatedUser());
+    options.AddPolicy(AgentMcpTokenAuthenticationHandler.PolicyName, policy =>
+        policy.AddAuthenticationSchemes(AgentMcpTokenAuthenticationHandler.SchemeName).RequireAuthenticatedUser());
 });
 builder.Services.AddSingleton<JwtTokenIssuer>();
-// Feature 028: resolve o agente das ferramentas MCP conferindo o plano.
-builder.Services.AddScoped<McpAgentAccess>();
+// Feature 029: as funcoes do agente validam a entrada com os mesmos validators do painel.
+builder.Services.AddScoped<IAgentFunctionInputValidator, AgentFunctionInputValidator>();
 
-// Servidor MCP (feature 017): Streamable HTTP sem estado em /mcp; uma classe de ferramentas por grupo.
+// Servidor MCP (features 017 e 029): Streamable HTTP sem estado em /mcp; uma ferramenta por funcao do
+// catalogo do agente, sem agentId (o agente vem do token).
 builder.Services.AddMcpServer(options =>
     {
         options.ServerInfo = new Implementation
@@ -104,14 +106,7 @@ builder.Services.AddMcpServer(options =>
         options.ServerInstructions = McpServerInstructions.Text;
     })
     .WithHttpTransport()
-    .WithTools<AccountTools>(McpJson.Options)
-    .WithTools<AgentTools>(McpJson.Options)
-    .WithTools<AiModelTools>(McpJson.Options)
-    .WithTools<ConversationTools>(McpJson.Options)
-    .WithTools<PowerBITools>(McpJson.Options)
-    .WithTools<ChannelTools>(McpJson.Options)
-    .WithTools<WhatsappAccessTools>(McpJson.Options)
-    .WithTools<KnowledgeTools>(McpJson.Options)
+    .WithTools(AgentFunctionCatalog.Default.ForToken().Select(f => (ModelContextProtocol.Server.McpServerTool)new AgentFunctionMcpTool(f)))
     .WithRequestFilters(filters =>
     {
         filters.AddCallToolFilter(McpSecretGuardFilter.Create());
@@ -186,6 +181,6 @@ app.MapGet("/health", async (AvaBotContext db, CancellationToken ct) =>
             : Results.Json(new { status = "database_unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable))
     .AllowAnonymous();
 
-app.MapMcp("/mcp").RequireAuthorization(McpAccessKeyAuthenticationHandler.PolicyName);
+app.MapMcp("/mcp").RequireAuthorization(AgentMcpTokenAuthenticationHandler.PolicyName);
 
 app.Run();

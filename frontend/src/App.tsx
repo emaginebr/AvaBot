@@ -20,6 +20,7 @@ import AgentTestPage from './pages/admin/AgentTestPage'
 import TelegramBotPage from './pages/admin/TelegramBotPage'
 import WhatsappPage from './pages/admin/WhatsappPage'
 import PowerBIPage from './pages/admin/PowerBIPage'
+import McpPage from './pages/admin/McpPage'
 import AccountPage from './pages/admin/AccountPage'
 import AgentMembersPage from './pages/admin/AgentMembersPage'
 import PlanPage from './pages/admin/PlanPage'
@@ -58,6 +59,7 @@ const App = () => {
           <Route path="/admin/telegram" element={<TelegramBotPage />} />
           <Route path="/admin/whatsapp" element={<WhatsappPage />} />
           <Route path="/admin/powerbi" element={<PowerBIPage />} />
+          <Route path="/admin/mcp" element={<McpPage />} />
           <Route path="/admin/sessions" element={<SessionListPage />} />
           <Route path="/admin/sessions/:sessionId" element={<SessionDetailPage />} />
           <Route path="/admin/knowledge/files" element={<KnowledgeFilesPage />} />

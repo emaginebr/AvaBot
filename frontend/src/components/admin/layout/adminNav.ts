@@ -1,9 +1,6 @@
 import type { PlanFeature } from '../../../types/plan'
 import type { AdminIconName } from '../AdminIcon'
 
-/** Âncora da seção de chaves MCP dentro de "Minha conta" (McpAccessKeysPanel). */
-export const MCP_KEYS_HASH = '#chaves-mcp'
-
 export interface AdminNavItem {
   id: string
   label: string
@@ -42,6 +39,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { id: 'modelos-ia', label: 'Modelos de IA', to: '/admin/ai-models', icon: 'spark', requiresAgent: true },
       { id: 'plano', label: 'Plano', to: '/admin/plan', icon: 'card', requiresAgent: true },
       { id: 'membros', label: 'Membros', to: '/admin/members', icon: 'user', requiresAgent: true },
+      { id: 'mcp', label: 'MCP', to: '/admin/mcp', icon: 'key', requiresAgent: true, feature: 'mcp' },
       { id: 'teste', label: 'Teste do agente', to: '/admin/knowledge/test', icon: 'flask', requiresAgent: true },
     ],
   },
@@ -75,16 +73,13 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: 'Conta',
     items: [
       { id: 'conta', label: 'Minha conta', to: '/admin/account', icon: 'user', requiresAgent: false },
-      { id: 'mcp', label: 'Chaves MCP', to: `/admin/account${MCP_KEYS_HASH}`, icon: 'key', requiresAgent: false },
     ],
   },
 ]
 
-/** Indica se o item corresponde à rota atual (considera a âncora das chaves MCP). */
-export const isNavItemActive = (item: AdminNavItem, pathname: string, hash: string): boolean => {
+/** Indica se o item corresponde à rota atual. */
+export const isNavItemActive = (item: AdminNavItem, pathname: string): boolean => {
   if (item.id === 'painel') return pathname === '/admin'
-  if (item.id === 'mcp') return pathname === '/admin/account' && hash === MCP_KEYS_HASH
-  if (item.id === 'conta') return pathname === '/admin/account' && hash !== MCP_KEYS_HASH
   return pathname === item.to || pathname.startsWith(`${item.to}/`)
 }
 
@@ -93,9 +88,9 @@ export interface ActiveNav {
   item: AdminNavItem
 }
 
-export const findActiveNav = (pathname: string, hash: string): ActiveNav | null => {
+export const findActiveNav = (pathname: string): ActiveNav | null => {
   for (const group of ADMIN_NAV) {
-    const item = group.items.find((i) => isNavItemActive(i, pathname, hash))
+    const item = group.items.find((i) => isNavItemActive(i, pathname))
     if (item) return { group, item }
   }
   return null
@@ -107,8 +102,8 @@ export interface PageCrumbs {
 }
 
 /** Trilha exibida no cabeçalho; inclui as subpáginas que não aparecem no menu. */
-export const resolveCrumbs = (pathname: string, hash: string): PageCrumbs => {
-  const active = findActiveNav(pathname, hash)
+export const resolveCrumbs = (pathname: string): PageCrumbs => {
+  const active = findActiveNav(pathname)
   if (!active) return { trail: ['Painel'] }
 
   const trail = [active.group.label, active.item.label]

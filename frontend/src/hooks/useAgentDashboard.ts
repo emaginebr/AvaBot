@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { AgentMcpTokenService } from '../Services/AgentMcpTokenService'
 import { AgentService } from '../Services/AgentService'
-import { McpAccessKeyService } from '../Services/McpAccessKeyService'
 import { PowerBIService } from '../Services/PowerBIService'
 import { WhatsappAccessService } from '../Services/WhatsappAccessService'
+import { agentHasFeature } from '../components/admin/plans/planFormat'
 import type { AgentInfo, TelegramWebhookInfo, WhatsappStatusInfo } from '../types/agent'
-import type { McpAccessKeyInfo } from '../types/mcpAccessKey'
+import type { AgentMcpTokenListInfo } from '../types/mcpToken'
 import type { PowerBIConfigInfo, PowerBIQueryLogPageInfo } from '../types/powerbi'
 import type { Result } from '../types/result'
 import { WHATSAPP_REQUEST_STATUS } from '../types/whatsappAccess'
@@ -23,7 +24,8 @@ export interface AgentDashboardData {
   telegram: TelegramWebhookInfo | null
   powerBIConfig: PowerBIConfigInfo | null
   powerBILogs: PowerBIQueryLogPageInfo | null
-  mcpKeys: McpAccessKeyInfo[] | null
+  /** Tokens MCP do agente (feature 029); null também quando o plano não inclui MCP. */
+  mcpTokens: AgentMcpTokenListInfo | null
 }
 
 /** Executa a chamada e devolve os dados ou null (falha de rede ou resposta sem sucesso). */
@@ -38,7 +40,7 @@ const settle = async <T>(call: () => Promise<Result<T>>): Promise<T | null> => {
 
 const loadAgentDashboard = async (agent: AgentInfo): Promise<AgentDashboardData> => {
   const slug = agent.slug
-  const [whatsappStatus, whatsappAccess, pendingRequests, telegram, powerBIConfig, powerBILogs, mcpKeys] =
+  const [whatsappStatus, whatsappAccess, pendingRequests, telegram, powerBIConfig, powerBILogs, mcpTokens] =
     await Promise.all([
       settle(() => AgentService.getWhatsappStatus(slug)),
       settle(() => WhatsappAccessService.getConfig(slug)),
@@ -48,7 +50,8 @@ const loadAgentDashboard = async (agent: AgentInfo): Promise<AgentDashboardData>
         : Promise.resolve(null),
       settle(() => PowerBIService.getConfig(slug)),
       agent.powerBIEnabled ? settle(() => PowerBIService.getQueryLogs(slug, 1, POWERBI_SAMPLE)) : Promise.resolve(null),
-      settle(() => McpAccessKeyService.list()),
+      // Sem MCP no plano a API responde 403; nem consulta.
+      agentHasFeature(agent, 'mcp') ? settle(() => AgentMcpTokenService.list(agent.agentId)) : Promise.resolve(null),
     ])
   return {
     agentId: agent.agentId,
@@ -59,7 +62,7 @@ const loadAgentDashboard = async (agent: AgentInfo): Promise<AgentDashboardData>
     telegram,
     powerBIConfig,
     powerBILogs,
-    mcpKeys,
+    mcpTokens,
   }
 }
 
@@ -67,9 +70,9 @@ const loadAgentDashboard = async (agent: AgentInfo): Promise<AgentDashboardData>
 export const useAgentDashboard = (agent: AgentInfo | null) => {
   const [reloadToken, setReloadToken] = useState(0)
   const [state, setState] = useState<{ key: string; data: AgentDashboardData } | null>(null)
-  // Só os campos que mudam as consultas entram na chave (id, Telegram, Power BI) + recarga manual.
+  // Só os campos que mudam as consultas entram na chave (id, Telegram, Power BI, MCP) + recarga manual.
   const key = agent
-    ? `${agent.agentId}|${agent.slug}|${!!(agent.telegramBotName || agent.hasTelegramBotToken)}|${agent.powerBIEnabled}|${reloadToken}`
+    ? `${agent.agentId}|${agent.slug}|${!!(agent.telegramBotName || agent.hasTelegramBotToken)}|${agent.powerBIEnabled}|${agentHasFeature(agent, 'mcp')}|${reloadToken}`
     : `none|${reloadToken}`
 
   useEffect(() => {

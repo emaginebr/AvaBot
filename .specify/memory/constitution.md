@@ -1,26 +1,27 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 2.3.3 -> 2.4.0 (MINOR: provedores de IA além da OpenAI, feature 027)
+  Version change: 2.4.0 -> 2.5.0 (MINOR: MCP por agente, feature 029)
   Modified principles:
-    - V. Backend › Stack Tecnológica: nova linha "Anthropic SDK 13.x" (Claude e endpoints
-      compatíveis com Claude); OpenAI SDK passa a ser "chat e tool calling em endpoints
-      compatíveis com OpenAI (OpenAI, Qwen)"
-    - V. Backend › Variáveis de Ambiente: nova `AvaBotModels__ApiKey` (secreta), chave dos modelos
-      da AvaBot
-    - V. Backend › Autenticação e Segurança: chaves de API de qualquer provedor de IA seguem a regra
-      das credenciais de integrações
+    - V. Backend › Autenticação e Segurança, linha "MCP": a chave por usuário
+      (`McpAccessKeyAuthenticationHandler`, `avabot_mcp_access_keys`) dá lugar ao token do agente
+      (`AgentMcpTokenAuthenticationHandler`, `avabot_agent_mcp_tokens`), que opera um único agente,
+      age com as permissões de membro do dono e não executa ações exclusivas do dono; o próprio
+      agente executa as funções do MCP no chat do painel, só para membros autenticados (WebSocket do
+      painel com JWT) e com plano que inclui MCP; ações irreversíveis exigem confirmação na conversa
   Added sections: nenhuma
   Removed sections: nenhuma
   Templates requiring updates:
     - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - CLAUDE.md ✅ feature 027 registrada
-  Follow-up TODOs: secrets AVABOT_AI_API_KEY / AVABOT_HOMOLOG_AI_API_KEY nos ambientes (T062 da
-  feature 027, com confirmação do usuário)
-  Histórico: 2.3.3 deixou a pipeline de homologação só sob demanda; 2.3.2 retirou a conta de
-  administrador inicial; 2.3.1 retirou o WPP Connect; 2.3.0 (feature 025) adicionou a MailerSend.
+    - CLAUDE.md ✅ feature 029 registrada
+    - docs/MCP_SETUP.md ⚠ pending (cita `avabot_mcp_access_keys`; atualizar na implementação da
+      feature 029, pelo analyst)
+  Follow-up TODOs: nenhum
+  Histórico: 2.4.0 (feature 027) adicionou provedores de IA além da OpenAI; 2.3.3 deixou a pipeline
+  de homologação só sob demanda; 2.3.2 retirou a conta de administrador inicial; 2.3.1 retirou o WPP
+  Connect; 2.3.0 (feature 025) adicionou a MailerSend.
 -->
 
 # AvaBot Constitution
@@ -188,7 +189,7 @@ a skill `dotnet-auth` como referência, **mantendo** as chaves de configuração
 | Endpoints | `POST auth/register`, `POST auth/login`, `GET auth/me`; recuperação de senha: `POST auth/password/forgot` e `POST auth/password/reset` (anônimos; só trocam a senha e **não** emitem token de login — não são um esquema de login novo) |
 | Usuário logado | `User.GetUserId()` (`ClaimsPrincipalExtensions`) — nunca do body/query |
 | Proteção de rotas | `[Authorize]` na classe do controller, `[AllowAnonymous]` explícito nos públicos |
-| MCP | esquema próprio por chave de acesso (`McpAccessKeyAuthenticationHandler`, tabela `avabot_mcp_access_keys`, hash SHA-256) e policy dedicada; a chave age em nome do usuário dono da chave, enxergando os agentes de que ele é membro |
+| MCP | esquema próprio por token do agente (`AgentMcpTokenAuthenticationHandler`, tabela `avabot_agent_mcp_tokens`, hash SHA-256) e policy dedicada; o token opera um único agente, age com as permissões de membro do dono e não executa ações exclusivas do dono. O próprio agente executa as funções do MCP no chat do painel, só para membros autenticados (o WebSocket das sessões do painel exige o JWT) e com plano que inclui MCP; ações irreversíveis exigem confirmação na conversa |
 | Isolamento | todo dado de agente é dos **membros** do agente (`avabot_agent_members`); o dono (`owner_user_id`) é sempre membro e é o único que suspende/reativa o agente e remove membros; agente de que o usuário não é membro responde "não encontrado" |
 
 - Agentes **não são excluídos**: não existe operação de exclusão na API, no painel nem no MCP; o
@@ -385,4 +386,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.4.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-07
+**Version**: 2.5.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-07

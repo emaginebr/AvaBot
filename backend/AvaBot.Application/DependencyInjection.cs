@@ -17,6 +17,7 @@ using AvaBot.Application.Services.Email;
 using AvaBot.Application.Services.AiUsage;
 using AvaBot.Application.Services.AiConfig;
 using AvaBot.Application.Services.Plans;
+using AvaBot.Application.Services.AgentFunctions;
 
 namespace AvaBot.Application;
 
@@ -40,7 +41,8 @@ public static class DependencyInjection
         services.AddScoped<IPowerBIDatasetRepository<PowerBIDataset>, PowerBIDatasetRepository>();
         services.AddScoped<IPowerBIQueryLogRepository<PowerBIQueryLog>, PowerBIQueryLogRepository>();
         services.AddScoped<IUserRepository<User>, UserRepository>();
-        services.AddScoped<IMcpAccessKeyRepository<McpAccessKey>, McpAccessKeyRepository>();
+        services.AddScoped<IAgentMcpTokenRepository<AgentMcpToken>, AgentMcpTokenRepository>();
+        services.AddScoped<IAgentFunctionLogRepository<AgentFunctionLog>, AgentFunctionLogRepository>();
         services.AddScoped<IWhatsappContactRepository<WhatsappContact>, WhatsappContactRepository>();
         services.AddScoped<IWhatsappAccessRequestRepository<WhatsappAccessRequest>, WhatsappAccessRequestRepository>();
         services.AddScoped<IWhatsappSenderStateRepository<WhatsappSenderState>, WhatsappSenderStateRepository>();
@@ -64,7 +66,6 @@ public static class DependencyInjection
 
         // Domain Services
         services.AddScoped<UserService>();
-        services.AddScoped<McpAccessKeyService>();
         services.AddScoped<SessionQueryService>();
         services.AddScoped<AiUsageQueryService>();
         services.AddScoped<KnowledgeFileService>();
@@ -81,6 +82,13 @@ public static class DependencyInjection
         services.AddScoped<PowerBIService>();
         services.AddScoped<PowerBISchemaBuilder>();
         services.AddScoped<PowerBIToolProvider>();
+
+        // MCP por agente (feature 029): catalogo unico de funcoes (sem dependencias), runner, tokens e chat do painel.
+        services.AddSingleton(AgentFunctionCatalog.Default);
+        services.AddSingleton<AgentFunctionConfirmations>();
+        services.AddScoped<AgentFunctionRunner>();
+        services.AddScoped<AgentFunctionToolProvider>();
+        services.AddScoped<AgentMcpTokenService>();
 
         // WPP Connect HttpClient
         services.AddHttpClient("WppConnect", (sp, client) =>
@@ -135,6 +143,7 @@ public static class DependencyInjection
         services.AddHostedService<AiUsageWriterBackgroundService>();
 
         services.AddHostedService<PowerBIQueryLogCleanupService>();
+        services.AddHostedService<AgentFunctionLogCleanupService>();
         // Feature 021: reprocessa na subida os arquivos prontos que ainda nao tem trechos no banco.
         services.AddHostedService<KnowledgeChunkBackfillService>();
 

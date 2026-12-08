@@ -41,7 +41,7 @@ const AdminLayout = () => {
     }
   }, [sidebarOpen])
 
-  // Troca de página volta ao topo; âncoras (ex.: #chaves-mcp em Minha conta) rolam até a seção.
+  // Troca de página volta ao topo; âncoras (#id de uma seção) rolam até a seção.
   useEffect(() => {
     if (location.hash) {
       const target = document.getElementById(decodeURIComponent(location.hash.slice(1)))

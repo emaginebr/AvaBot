@@ -57,15 +57,19 @@ public class SessionController : ControllerBase
                 // Chat do painel (feature 027): so membro do agente, com nome e email da conta e sem coleta.
                 if (User.Identity?.IsAuthenticated != true)
                     return Unauthorized(Result<object>.Failure("Credenciais invalidas"));
-                if (await _agentService.GetAccessibleBySlugAsync(slug, User.GetUserId()) == null)
+                var panelUserId = User.GetUserId();
+                if (await _agentService.GetAccessibleBySlugAsync(slug, panelUserId) == null)
                     return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
+                // Feature 029: a sessao guarda a pessoa logada; o WebSocket passa a exigir o JWT dela e o agente
+                // pode executar as funcoes do MCP sobre si mesmo (research R5).
                 var panelSession = await _chatService.CreateSessionAsync(
                     agent.AgentId,
                     User.FindFirstValue(ClaimTypes.Name) ?? User.FindFirstValue("name"),
                     User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email"),
                     null,
-                    AiUsageChannel.Panel);
+                    AiUsageChannel.Panel,
+                    panelUserId);
 
                 return Created($"/sessions/{panelSession.ChatSessionId}/messages",
                     Result<ChatSessionInfo>.Success(_mapper.Map<ChatSessionInfo>(panelSession), "Sessao iniciada com sucesso"));

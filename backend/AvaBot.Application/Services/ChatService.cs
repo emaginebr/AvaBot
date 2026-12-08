@@ -1,3 +1,4 @@
+using AvaBot.Application.Services.AgentFunctions;
 using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
@@ -16,6 +17,7 @@ public class ChatService
     private readonly IChatMessageRepository<ChatMessage> _messageRepository;
     private readonly IAgentRepository<Agent> _agentRepository;
     private readonly PowerBIToolProvider _powerBIToolProvider;
+    private readonly AgentFunctionToolProvider? _agentFunctionToolProvider;
     private readonly ILogger<ChatService> _logger;
     private readonly int _maxHistoryMessages;
     private readonly int _maxToolCallsPerMessage;
@@ -28,7 +30,8 @@ public class ChatService
         IAgentRepository<Agent> agentRepository,
         PowerBIToolProvider powerBIToolProvider,
         IConfiguration configuration,
-        ILogger<ChatService> logger)
+        ILogger<ChatService> logger,
+        AgentFunctionToolProvider? agentFunctionToolProvider = null)
     {
         _searchService = searchService;
         _aiService = aiService;
@@ -36,17 +39,24 @@ public class ChatService
         _messageRepository = messageRepository;
         _agentRepository = agentRepository;
         _powerBIToolProvider = powerBIToolProvider;
+        // Feature 029: funcoes do agente no chat do painel (opcional para quem monta o servico sem DI).
+        _agentFunctionToolProvider = agentFunctionToolProvider;
         _logger = logger;
         _maxHistoryMessages = int.TryParse(configuration["Chat:MaxHistoryMessages"], out var maxHistory) ? maxHistory : 20;
         _maxToolCallsPerMessage = int.TryParse(configuration["PowerBI:MaxToolCallsPerMessage"], out var maxToolCalls) ? maxToolCalls : 5;
     }
 
-    public async Task<ChatSession> CreateSessionAsync(long agentId, string? userName, string? userEmail, string? userPhone, AiUsageChannel? channel = null)
+    /// <param name="panelUserId">
+    /// Feature 029: pessoa logada da conversa do painel (so POST sessions com o canal painel). E o que libera
+    /// as funcoes do agente e exige o JWT no WebSocket; nos demais canais fica nulo.
+    /// </param>
+    public async Task<ChatSession> CreateSessionAsync(long agentId, string? userName, string? userEmail, string? userPhone, AiUsageChannel? channel = null, long? panelUserId = null)
     {
         var session = new ChatSession
         {
             AgentId = agentId,
             Channel = channel,
+            PanelUserId = channel == AiUsageChannel.Panel ? panelUserId : null,
             UserName = userName,
             UserEmail = userEmail,
             UserPhone = userPhone,
@@ -99,7 +109,7 @@ public class ChatService
 
         var searchQuery = await BuildSearchQueryAsync(agentId, usage, recentHistory, userMessage);
         var chunks = await _searchService.SearchAsync(agentId, searchQuery);
-        var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, null, toolset != null);
+        var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, null, toolset != null, null, null);
         var messages = BuildMessages(recentHistory, chunks, userMessage);
 
         var toolCallBudget = toolset == null
@@ -185,6 +195,7 @@ public class ChatService
         string systemPrompt,
         string userMessage,
         AiUsageChannel channel,
+        Func<AgentFunctionEvent, Task>? onFunctionEvent = null,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // Feature 026: o consumo de cada consulta fica ligado ao canal e a conversa.
@@ -201,9 +212,16 @@ public class ChatService
             ? await _powerBIToolProvider.GetToolsetAsync(agent, sessionId, userMessage)
             : null;
 
+        // Feature 029 (research R5): as funcoes do agente dependem da SESSAO GRAVADA (canal painel com a pessoa
+        // logada), nunca do canal informado na URL; conversas publicas nunca as recebem.
+        var agentFunctions = agent != null && _agentFunctionToolProvider != null
+            ? await _agentFunctionToolProvider.GetToolsetAsync(agent, session, onFunctionEvent)
+            : AgentFunctionToolsetResult.None;
+        var agentToolset = agentFunctions.Toolset;
+
         var searchQuery = await BuildSearchQueryAsync(agentId, rewriteUsage, recentMessages, userMessage, cancellationToken);
         var chunks = await _searchService.SearchAsync(agentId, searchQuery);
-        var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, session, toolset != null);
+        var fullSystemPrompt = BuildFullSystemPrompt(systemPrompt, session, toolset != null, agentToolset, agentFunctions.PromptNotice);
         var messages = BuildMessages(recentMessages, chunks, userMessage);
 
         LogRequest(fullSystemPrompt, chunks, messages, userMessage);
@@ -213,9 +231,25 @@ public class ChatService
             ? _maxToolCallsPerMessage
             : Math.Max(_maxToolCallsPerMessage, toolset.ModelToolCallBudget);
 
+        // R8: as funcoes do agente somam o proprio limite (AgentFunctions:MaxCallsPerMessage) ao do Power BI.
+        if (agentToolset != null)
+            toolCallBudget = toolset == null ? agentToolset.MaxCalls : toolCallBudget + agentToolset.MaxCalls;
+
+        var toolDefinitions = new List<ChatToolDefinition>();
+        if (toolset != null) toolDefinitions.AddRange(toolset.Definitions);
+        if (agentToolset != null)
+            toolDefinitions.AddRange(agentToolset.Definitions.Where(d => toolDefinitions.All(e => e.Name != d.Name)));
+
+        Task<string> ExecuteToolAsync(ChatToolCall call, CancellationToken ct) =>
+            agentToolset != null && agentToolset.Handles(call.Name)
+                ? agentToolset.ExecuteAsync(call, ct)
+                : toolset != null
+                    ? toolset.ExecuteAsync(call, ct)
+                    : Task.FromResult($"{{\"error\":\"Ferramenta desconhecida: {call.Name}\"}}");
+
         var fullResponse = string.Empty;
 
-        if (toolset == null)
+        if (toolDefinitions.Count == 0)
         {
             await foreach (var token in _aiService.StreamChatCompletionAsync(agentId, usage, fullSystemPrompt, messages, cancellationToken))
             {
@@ -227,7 +261,7 @@ public class ChatService
         {
             await foreach (var token in _aiService.StreamChatCompletionWithToolsAsync(
                 agentId, usage, fullSystemPrompt, messages,
-                toolset.Definitions, toolset.ExecuteAsync, toolCallBudget, cancellationToken))
+                toolDefinitions, ExecuteToolAsync, toolCallBudget, cancellationToken))
             {
                 fullResponse += token;
                 yield return token;
@@ -243,8 +277,10 @@ public class ChatService
         await SaveMessageAsync(sessionId, SenderType.Assistant, fullResponse);
     }
 
-    private string BuildFullSystemPrompt(string systemPrompt, ChatSession? session, bool hasDataTools)
+    private string BuildFullSystemPrompt(string systemPrompt, ChatSession? session, bool hasPowerBITools, AgentFunctionToolset? agentToolset, string? agentFunctionsNotice)
     {
+        var hasDataTools = hasPowerBITools || agentToolset != null;
+
         var contextRule = hasDataTools
             ? "\n\nIMPORTANTE: Responda SOMENTE com base no contexto fornecido, no historico desta conversa ou nos dados retornados pelas ferramentas. Se nao encontrar informacao relevante, informe que nao possui essa informacao."
             : "\n\nIMPORTANTE: Responda SOMENTE com base no contexto fornecido ou no historico desta conversa. Se nao encontrar informacao relevante, informe que nao possui essa informacao.";
@@ -263,8 +299,14 @@ public class ChatService
         // sao calculados a partir do ano do treinamento (calibracao 015).
         fullSystemPrompt += $"\n\nDATA DE HOJE: {DateTime.Now:yyyy-MM-dd} (ano corrente: {DateTime.Now:yyyy}).";
 
-        if (hasDataTools)
+        if (hasPowerBITools)
             fullSystemPrompt += "\n\n" + PowerBIToolset.PromptAddendum;
+
+        // Feature 029: gestao do proprio agente no chat do painel (ou a explicacao do plano sem MCP).
+        if (agentToolset != null)
+            fullSystemPrompt += "\n\n" + agentToolset.SystemPromptAddendum;
+        else if (!string.IsNullOrEmpty(agentFunctionsNotice))
+            fullSystemPrompt += "\n\n" + agentFunctionsNotice;
 
         var userInfo = BuildUserInfoContext(session);
         if (!string.IsNullOrEmpty(userInfo))

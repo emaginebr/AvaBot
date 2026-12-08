@@ -5,9 +5,10 @@ namespace AvaBot.API.Auth;
 
 public static class ClaimsPrincipalExtensions
 {
-    // Claims emitidas pelo McpAccessKeyAuthenticationHandler (feature 017).
-    public const string McpKeyIdClaim = "mcp_key_id";
-    public const string McpKeyNameClaim = "mcp_key_name";
+    // Claims emitidas pelo AgentMcpTokenAuthenticationHandler (feature 029): o token representa um agente.
+    public const string McpAgentIdClaim = "agent_id";
+    public const string McpTokenIdClaim = "mcp_token_id";
+    public const string McpTokenNameClaim = "mcp_token_name";
 
     /// <summary>
     /// Id do usuario autenticado (claim sub do token). Um token antigo, sem sub,
@@ -22,19 +23,27 @@ public static class ClaimsPrincipalExtensions
         return userId;
     }
 
-    /// <summary>Id da chave de acesso MCP que autenticou a requisicao.</summary>
-    public static long GetMcpAccessKeyId(this ClaimsPrincipal user)
+    /// <summary>Agente do token MCP que autenticou a requisicao.</summary>
+    public static long GetMcpAgentId(this ClaimsPrincipal user)
     {
-        var raw = user.FindFirstValue(McpKeyIdClaim);
-        if (!long.TryParse(raw, out var keyId))
-            throw new UnauthorizedAccessException("Chave de acesso sem identificador");
+        if (!long.TryParse(user.FindFirstValue(McpAgentIdClaim), out var agentId))
+            throw new UnauthorizedAccessException("Token sem agente");
 
-        return keyId;
+        return agentId;
     }
 
-    /// <summary>Nome da chave de acesso MCP (vazio quando a requisicao nao veio por chave).</summary>
-    public static string GetMcpAccessKeyName(this ClaimsPrincipal user)
+    /// <summary>Id do token MCP do agente que autenticou a requisicao.</summary>
+    public static long GetMcpTokenId(this ClaimsPrincipal user)
     {
-        return user.FindFirstValue(McpKeyNameClaim) ?? string.Empty;
+        if (!long.TryParse(user.FindFirstValue(McpTokenIdClaim), out var tokenId))
+            throw new UnauthorizedAccessException("Token sem identificador");
+
+        return tokenId;
+    }
+
+    /// <summary>Nome do token MCP (vazio quando a requisicao nao veio por token).</summary>
+    public static string GetMcpTokenName(this ClaimsPrincipal user)
+    {
+        return user.FindFirstValue(McpTokenNameClaim) ?? string.Empty;
     }
 }

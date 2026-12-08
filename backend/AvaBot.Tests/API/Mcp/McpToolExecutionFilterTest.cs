@@ -18,7 +18,7 @@ public class McpToolExecutionFilterTest
     private async Task<CallToolResult> RunWith(Exception ex, string tool = "obter_agente")
     {
         var handler = McpToolExecutionFilter.Create(_logger)(McpTestContext.Throwing(ex));
-        return await handler(McpTestContext.Context(tool, McpTestContext.Arguments(("agentId", 12))), CancellationToken.None);
+        return await handler(McpTestContext.Context(tool), CancellationToken.None);
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class McpToolExecutionFilterTest
         Assert.Equal("Configure as credenciais", McpTestContext.Text(await RunWith(new InvalidOperationException("Configure as credenciais"))));
         Assert.Equal("Status invalido", McpTestContext.Text(await RunWith(new ArgumentException("Status invalido"))));
         Assert.Equal("Dataset sem permissao", McpTestContext.Text(await RunWith(new PowerBIApiException(403, "Forbidden", "Dataset sem permissao"))));
-        Assert.Equal("Chave de acesso invalida ou revogada", McpTestContext.Text(await RunWith(new McpException("Chave de acesso invalida ou revogada"))));
+        Assert.Equal("Token inválido ou revogado.", McpTestContext.Text(await RunWith(new McpException("Token inválido ou revogado."))));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class McpToolExecutionFilterTest
             new ValidationFailure("SystemPrompt", "Prompt de sistema e obrigatorio")
         ]);
 
-        var result = await RunWith(ex, "criar_agente");
+        var result = await RunWith(ex, "atualizar_agente");
 
         Assert.True(result.IsError);
         Assert.Equal("Nome e obrigatorio; Prompt de sistema e obrigatorio", McpTestContext.Text(result));
@@ -56,11 +56,11 @@ public class McpToolExecutionFilterTest
     [Fact]
     public async Task ShouldHideTheDetail_OfUnknownExceptions()
     {
-        var result = await RunWith(new NullReferenceException("detalhe interno com stack"), "listar_agentes");
+        var result = await RunWith(new NullReferenceException("detalhe interno com stack"), "listar_documentos");
 
         Assert.True(result.IsError);
         var text = McpTestContext.Text(result);
-        Assert.Equal("Erro interno ao executar listar_agentes. Tente de novo; se persistir, avise o usuario.", text);
+        Assert.Equal("Erro interno ao executar listar_documentos. Tente de novo; se persistir, avise o usuario.", text);
         Assert.DoesNotContain("detalhe interno", text);
         Assert.Contains(_logger.Entries, e => e.Level == LogLevel.Error);
     }
@@ -81,16 +81,16 @@ public class McpToolExecutionFilterTest
     {
         var handler = McpToolExecutionFilter.Create(_logger)(McpTestContext.Next(() => McpToolResults.Ok(new McpMessageInfo { Message = "ok" })));
         var context = McpTestContext.Context("atualizar_agente",
-            McpTestContext.Arguments(("agentId", 12), ("systemPrompt", "PROMPT-SECRETO-DO-USUARIO")));
+            McpTestContext.Arguments(("description", "PROMPT-SECRETO-DO-USUARIO")));
 
         await handler(context, CancellationToken.None);
 
         var audit = Assert.Single(_logger.Entries, e => e.Message.StartsWith("MCP tool="));
         Assert.Equal(LogLevel.Information, audit.Level);
         Assert.Contains("tool=atualizar_agente", audit.Message);
-        Assert.Contains("userId=7", audit.Message);
-        Assert.Contains("mcpKeyId=3", audit.Message);
         Assert.Contains("agentId=12", audit.Message);
+        Assert.Contains("mcpTokenId=3", audit.Message);
+        Assert.DoesNotContain("userId", audit.Message);
         Assert.Contains("sucesso=True", audit.Message);
         Assert.Contains("durationMs=", audit.Message);
         Assert.DoesNotContain("PROMPT-SECRETO-DO-USUARIO", audit.Message);
