@@ -7,21 +7,6 @@ namespace AvaBot.DTO;
 // chave de API, Directory ID, App ID, segredo do Power BI, tokens do Telegram e do WhatsApp
 // aparecem apenas como indicadores "configurado / nao configurado" (FR-009).
 
-public class McpIdentityInfo
-{
-    [JsonPropertyName("userId")]
-    public long UserId { get; set; }
-
-    [JsonPropertyName("name")]
-    public string Name { get; set; } = string.Empty;
-
-    [JsonPropertyName("email")]
-    public string Email { get; set; } = string.Empty;
-
-    [JsonPropertyName("accessKeyName")]
-    public string AccessKeyName { get; set; } = string.Empty;
-}
-
 public class AgentMcpSummaryInfo
 {
     [JsonPropertyName("agentId")]
@@ -103,46 +88,6 @@ public class AgentMcpInfo : AgentMcpSummaryInfo
     /// <summary>Aviso ao assistente (ex.: agente criado num plano sem MCP); nulo nos demais casos.</summary>
     [JsonPropertyName("aviso")]
     public string? Aviso { get; set; }
-}
-
-public class AgentMcpCreateInfo
-{
-    [JsonPropertyName("name")]
-    [Description("Nome do agente (obrigatorio, ate 260 caracteres).")]
-    public string Name { get; set; } = string.Empty;
-
-    [JsonPropertyName("systemPrompt")]
-    [Description("Prompt de sistema (opcional; vazio usa o prompt padrao da AvaBot).")]
-    public string? SystemPrompt { get; set; }
-
-    [JsonPropertyName("description")]
-    [Description("Descricao curta exibida no painel e no chat.")]
-    public string? Description { get; set; }
-
-    [JsonPropertyName("collectName")]
-    [Description("Pedir o nome do visitante antes da conversa.")]
-    public bool? CollectName { get; set; }
-
-    [JsonPropertyName("collectEmail")]
-    [Description("Pedir o e-mail do visitante antes da conversa.")]
-    public bool? CollectEmail { get; set; }
-
-    [JsonPropertyName("collectPhone")]
-    [Description("Pedir o telefone do visitante antes da conversa.")]
-    public bool? CollectPhone { get; set; }
-
-    [JsonPropertyName("telegramBotName")]
-    [Description("Nome de exibicao do bot do Telegram (nao e o token).")]
-    public string? TelegramBotName { get; set; }
-
-    // Feature 028: plano obrigatorio e ciclo (padrao mensal), como no cadastro do painel.
-    [JsonPropertyName("plano")]
-    [Description("Chave do plano: free, basic, pro, business, business_bi ou max.")]
-    public string? Plano { get; set; }
-
-    [JsonPropertyName("ciclo")]
-    [Description("Ciclo de cobranca: mensal ou anual (padrao mensal).")]
-    public string? Ciclo { get; set; }
 }
 
 /// <summary>Atualizacao parcial: campo nulo mantem o valor atual. Nunca inclui credenciais.</summary>

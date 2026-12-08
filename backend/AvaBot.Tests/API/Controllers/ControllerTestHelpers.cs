@@ -53,12 +53,11 @@ public static class ControllerTestHelpers
         return new(agents ?? new Mock<IAgentRepository<Agent>>().Object, images.Object, PlanPolicy());
     }
 
-    /// <summary>McpAgentAccess sobre o repositorio de agentes dado (feature 028).</summary>
-    public static AvaBot.API.Mcp.McpAgentAccess McpAccess(IAgentRepository<Agent> agents) =>
-        new(new AvaBot.Application.Services.AgentService(agents, new Mock<ISecretProtector>().Object, new Mock<AutoMapper.IMapper>().Object,
-                Mock.Of<AvaBot.Application.Services.Email.IEmailNotificationService>(), Options.Create(new AvaBotModelsSettings()),
-                PlanPolicy(), Mock.Of<IAgentPlanChangeRepository<AgentPlanChange>>()),
-            PlanPolicy());
+    /// <summary>AgentService real sobre o repositorio de agentes dado (feature 028/029).</summary>
+    public static AvaBot.Application.Services.AgentService AgentService(IAgentRepository<Agent> agents, AutoMapper.IMapper? mapper = null) =>
+        new(agents, new Mock<ISecretProtector>().Object, mapper ?? new Mock<AutoMapper.IMapper>().Object,
+            Mock.Of<AvaBot.Application.Services.Email.IEmailNotificationService>(), Options.Create(new AvaBotModelsSettings()),
+            PlanPolicy(), Mock.Of<IAgentPlanChangeRepository<AgentPlanChange>>());
 
     /// <summary>AgentAiConfigService com dependencias falsas, para controllers e ferramentas MCP (feature 027).</summary>
     public static AgentAiConfigService AiConfigService(

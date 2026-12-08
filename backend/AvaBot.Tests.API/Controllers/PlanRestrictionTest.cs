@@ -10,28 +10,20 @@ namespace AvaBot.Tests.API.Controllers;
 /// <summary>
 /// Regras do plano em todos os pontos de entrada (feature 028, US2, contracts/api.md): com um agente
 /// Basic, Telegram, WhatsApp, Power BI e MCP respondem 403 plan_feature_unavailable (ou erro de
-/// ferramenta no MCP). Cria uma chave MCP no setup e a revoga no Dispose.
+/// ferramenta no MCP). O MCP e por agente (feature 029): os tokens criados sao revogados no Dispose.
 /// </summary>
 public class PlanRestrictionTest : TestBase
 {
     private const string PlanErrorCode = "plan_feature_unavailable";
 
-    private string _plainKey = string.Empty;
-    private long _keyId;
-
-    public override async Task InitializeAsync()
-    {
-        await base.InitializeAsync();
-
-        var response = await Api("auth/me/mcp-keys").PostJsonAsync(new { name = "PlanRestrictionTest" });
-        var body = await response.GetJsonAsync<ApiResult<McpKeyCreatedResponse>>();
-        _plainKey = body.Dados!.Key;
-        _keyId = body.Dados.AccessKey.McpAccessKeyId;
-    }
+    private readonly List<(long AgentId, long TokenId)> _tokens = new();
 
     public override async Task DisposeAsync()
     {
-        try { await Api($"auth/me/mcp-keys/{_keyId}").DeleteAsync(); } catch { /* ja revogada */ }
+        foreach (var (agentId, tokenId) in _tokens)
+        {
+            try { await Api($"agents/{agentId}/mcp-tokens/{tokenId}").DeleteAsync(); } catch { /* ja revogado */ }
+        }
         await base.DisposeAsync();
     }
 
@@ -149,31 +141,46 @@ public class PlanRestrictionTest : TestBase
         config.Dados.TryGetProperty("planKey", out _).Should().BeFalse("chat-config nunca expoe o plano");
     }
 
-    // ---------- MCP ----------
+    // ---------- MCP (por agente, feature 029) ----------
 
     [Fact]
-    public async Task McpObterAgente_ShouldBeRefused_ForABasicAgent()
+    public async Task McpTokens_ShouldReturnPlanFeatureUnavailable_ForABasicAgent()
     {
         var agent = await CreateAgentAsync("basic");
+
+        var body = await ExpectPlanRefusalAsync(() => Api($"agents/{agent.AgentId}/mcp-tokens").PostJsonAsync(new { name = "Sem plano" }),
+            "mcp", "basic", "business");
+
+        body.Mensagem.Should().Be("O plano Basic não inclui o MCP. Disponível a partir do plano Business.");
+        await ExpectPlanRefusalAsync(() => Api($"agents/{agent.AgentId}/mcp-tokens").GetAsync(), "mcp", "basic", "business");
+        await ExpectPlanRefusalAsync(() => Api($"agents/{agent.AgentId}/mcp-logs").GetAsync(), "mcp", "basic", "business");
+    }
+
+    [Fact]
+    public async Task McpTools_ShouldBeRefused_AfterTheAgentDropsToBasic()
+    {
+        // O token foi criado com MCP no plano; depois da troca ele ainda conecta, mas as ferramentas recusam.
+        var agent = await CreateAgentAsync("business");
+        var token = await McpTokenApi.CreateTokenAsync(Api, agent.AgentId, "PlanRestrictionTest");
+        _tokens.Add((agent.AgentId, token.AgentMcpTokenId));
+        await Api($"agents/{agent.AgentId}/plan").PutJsonAsync(new { planKey = "basic", billingCycle = "monthly", confirm = true });
+
         var transport = new HttpClientTransport(new HttpClientTransportOptions
         {
             Endpoint = new Uri($"{Settings.BaseUrl.TrimEnd('/')}/mcp"),
             TransportMode = HttpTransportMode.StreamableHttp,
-            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {_plainKey}" }
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {token.Token}" }
         });
         await using var client = await McpClient.CreateAsync(transport);
 
-        var result = await client.CallToolAsync("obter_agente", new Dictionary<string, object?> { ["agentId"] = agent.AgentId });
+        // A listagem de ferramentas continua respondendo (contracts/api.md).
+        (await client.ListToolsAsync()).Should().NotBeEmpty();
+
+        var result = await client.CallToolAsync("obter_agente");
 
         result.IsError.Should().BeTrue();
         string.Join("\n", result.Content.OfType<TextContentBlock>().Select(c => c.Text))
             .Should().Be("O plano Basic não inclui o MCP. Disponível a partir do plano Business.");
-
-        // listar_agentes continua mostrando o agente, com mcp = false.
-        var list = await client.CallToolAsync("listar_agentes");
-        list.IsError.Should().NotBe(true);
-        string.Join("\n", list.Content.OfType<TextContentBlock>().Select(c => c.Text))
-            .Should().Contain($"\"agentId\":{agent.AgentId}");
     }
 }
 

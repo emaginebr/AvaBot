@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using AvaBot.API.Auth;
@@ -8,7 +7,7 @@ namespace AvaBot.API.Mcp;
 
 /// <summary>
 /// Envolve cada tools/call: cronometra, converte excecoes que escaparem da ferramenta em isError com
-/// mensagem em portugues e escreve a linha de auditoria (FR-019). Nunca loga o conteudo dos argumentos.
+/// mensagem em portugues e escreve a linha de auditoria. Nunca loga o conteudo dos argumentos nem o token.
 /// </summary>
 public static class McpToolExecutionFilter
 {
@@ -56,29 +55,15 @@ public static class McpToolExecutionFilter
         if (!logger.IsEnabled(level)) return;
 
         var user = context.User;
-        var userId = user != null && long.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var u) ? u.ToString() : "-";
-        var keyId = user?.FindFirst(ClaimsPrincipalExtensions.McpKeyIdClaim)?.Value ?? "-";
-        var agentId = ReadAgentId(context.Params?.Arguments);
+        var agentId = user?.FindFirst(ClaimsPrincipalExtensions.McpAgentIdClaim)?.Value ?? "-";
+        var tokenId = user?.FindFirst(ClaimsPrincipalExtensions.McpTokenIdClaim)?.Value ?? "-";
 
-        logger.Log(level, "MCP tool={Tool} userId={UserId} mcpKeyId={KeyId} agentId={AgentId} sucesso={Success} durationMs={Duration}",
-            toolName, userId, keyId, agentId, success, durationMs);
+        logger.Log(level, "MCP tool={Tool} agentId={AgentId} mcpTokenId={TokenId} sucesso={Success} durationMs={Duration}",
+            toolName, agentId, tokenId, success, durationMs);
     }
 
     private static bool IsReadOnly(RequestContext<CallToolRequestParams> context)
     {
         return context.MatchedPrimitive is McpServerTool tool && tool.ProtocolTool.Annotations?.ReadOnlyHint == true;
-    }
-
-    private static string ReadAgentId(IDictionary<string, JsonElement>? arguments)
-    {
-        if (arguments == null || !arguments.TryGetValue("agentId", out var element))
-            return "-";
-
-        return element.ValueKind switch
-        {
-            JsonValueKind.Number => element.GetRawText(),
-            JsonValueKind.String => element.GetString() ?? "-",
-            _ => "-"
-        };
     }
 }

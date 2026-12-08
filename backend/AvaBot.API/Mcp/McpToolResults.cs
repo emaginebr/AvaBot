@@ -1,13 +1,12 @@
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
-using AvaBot.Application.Services;
+using AvaBot.Application.Services.AgentFunctions;
 
 namespace AvaBot.API.Mcp;
 
 /// <summary>
 /// Monta o CallToolResult das ferramentas: sucesso com o DTO em texto e em structuredContent;
-/// erro com a mensagem em portugues (isError = true). As ferramentas devolvem CallToolResult
-/// diretamente para que a mensagem chegue ao assistente sem o prefixo generico do SDK.
+/// erro com a mensagem em portugues (isError = true), sem o prefixo generico do SDK.
 /// </summary>
 public static class McpToolResults
 {
@@ -32,33 +31,26 @@ public static class McpToolResults
     }
 
     /// <summary>
-    /// Executa a ferramenta e converte excecoes em isError com a mensagem do McpErrorMapper.
-    /// A falha do modelo na pergunta de teste leva junto o resultado parcial (rodadas concluidas).
+    /// Converte o resultado do AgentFunctionRunner. A falha do modelo na pergunta de teste leva junto o
+    /// resultado parcial (rodadas concluidas), num segundo bloco de texto.
     /// </summary>
-    public static async Task<CallToolResult> RunAsync<T>(ILogger logger, string toolName, Func<Task<T>> action)
+    public static CallToolResult From(AgentFunctionResult result)
     {
-        try
-        {
-            return Ok(await action());
-        }
-        catch (AgentTestFailedException ex)
-        {
-            return new CallToolResult
-            {
-                IsError = true,
-                Content =
-                [
-                    new TextContentBlock { Text = ex.Message },
-                    new TextContentBlock { Text = JsonSerializer.Serialize(ex.PartialResult, McpJson.Options) }
-                ]
-            };
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            if (!McpErrorMapper.IsKnown(ex))
-                logger.LogError(ex, "Erro inesperado na ferramenta MCP {Tool}", toolName);
+        if (result.Success)
+            return Ok(result.Data);
 
-            return Error(McpErrorMapper.ToMessage(ex, toolName));
-        }
+        var message = result.ErrorMessage ?? "Erro ao executar a ferramenta.";
+        if (result.ErrorDetails == null)
+            return Error(message);
+
+        return new CallToolResult
+        {
+            IsError = true,
+            Content =
+            [
+                new TextContentBlock { Text = message },
+                new TextContentBlock { Text = JsonSerializer.Serialize(result.ErrorDetails, McpJson.Options) }
+            ]
+        };
     }
 }

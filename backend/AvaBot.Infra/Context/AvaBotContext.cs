@@ -27,7 +27,8 @@ public class AvaBotContext : DbContext
     public DbSet<PowerBIDataset> PowerBIDatasets { get; set; }
     public DbSet<PowerBIQueryLog> PowerBIQueryLogs { get; set; }
     public DbSet<User> Users { get; set; }
-    public DbSet<McpAccessKey> McpAccessKeys { get; set; }
+    public DbSet<AgentMcpToken> AgentMcpTokens { get; set; }
+    public DbSet<AgentFunctionLog> AgentFunctionLogs { get; set; }
     public DbSet<WhatsappContact> WhatsappContacts { get; set; }
     public DbSet<WhatsappAccessRequest> WhatsappAccessRequests { get; set; }
     public DbSet<WhatsappSenderState> WhatsappSenderStates { get; set; }
@@ -136,30 +137,68 @@ public class AvaBotContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 
-        // McpAccessKey (feature 017)
-        modelBuilder.Entity<McpAccessKey>(entity =>
+        // AgentMcpToken (feature 029): token de acesso MCP de um agente, so o hash.
+        modelBuilder.Entity<AgentMcpToken>(entity =>
         {
-            entity.ToTable("avabot_mcp_access_keys");
-            entity.HasKey(e => e.McpAccessKeyId).HasName("avabot_mcp_access_keys_pkey");
-            entity.Property(e => e.McpAccessKeyId).HasColumnName("mcp_access_key_id").UseIdentityAlwaysColumn();
-            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
-            entity.HasIndex(e => e.UserId).HasDatabaseName("ix_avabot_mcp_access_keys_user_id");
+            entity.ToTable("avabot_agent_mcp_tokens");
+            entity.HasKey(e => e.AgentMcpTokenId).HasName("avabot_agent_mcp_tokens_pkey");
+            entity.Property(e => e.AgentMcpTokenId).HasColumnName("agent_mcp_token_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
             entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(100).IsRequired();
-            entity.Property(e => e.KeyHash).HasColumnName("key_hash").HasMaxLength(64).IsRequired();
-            entity.HasIndex(e => e.KeyHash).IsUnique().HasDatabaseName("avabot_mcp_access_keys_key_hash_key");
-            entity.Property(e => e.KeyPrefix).HasColumnName("key_prefix").HasMaxLength(20).IsRequired();
+            entity.Property(e => e.TokenHash).HasColumnName("token_hash").HasMaxLength(64).IsRequired();
+            entity.HasIndex(e => e.TokenHash).IsUnique().HasDatabaseName("ix_agent_mcp_tokens_hash");
+            entity.Property(e => e.TokenPrefix).HasColumnName("token_prefix").HasMaxLength(8).IsRequired();
+            entity.Property(e => e.CreatedByUserId).HasColumnName("created_by_user_id");
             entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue(1).IsRequired();
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
             entity.Property(e => e.LastUsedAt).HasColumnName("last_used_at").HasColumnType("timestamp without time zone");
             entity.Property(e => e.RevokedAt).HasColumnName("revoked_at").HasColumnType("timestamp without time zone");
+            entity.HasIndex(e => new { e.AgentId, e.Status }).HasDatabaseName("ix_agent_mcp_tokens_agent_status");
             entity.Ignore(e => e.IsActive);
 
-            // Uma chave sem dono nao tem significado: NOT NULL + Restrict (desvio justificado no plano).
+            entity.HasOne(e => e.Agent)
+                .WithMany()
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("fk_agent_mcp_token_agent")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.CreatedBy)
+                .WithMany()
+                .HasForeignKey(e => e.CreatedByUserId)
+                .HasConstraintName("fk_agent_mcp_token_user")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentFunctionLog (feature 029): registro de uso das funcoes do agente (90 dias).
+        modelBuilder.Entity<AgentFunctionLog>(entity =>
+        {
+            entity.ToTable("avabot_agent_function_logs");
+            entity.HasKey(e => e.AgentFunctionLogId).HasName("avabot_agent_function_logs_pkey");
+            entity.Property(e => e.AgentFunctionLogId).HasColumnName("agent_function_log_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.FunctionName).HasColumnName("function_name").HasMaxLength(AgentFunctionLog.FunctionNameMaxLength).IsRequired();
+            entity.Property(e => e.Source).HasColumnName("source").IsRequired();
+            entity.Property(e => e.AgentMcpTokenId).HasColumnName("agent_mcp_token_id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.Success).HasColumnName("success").IsRequired();
+            entity.Property(e => e.ErrorMessage).HasColumnName("error_message").HasMaxLength(AgentFunctionLog.ErrorMessageMaxLength);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => new { e.AgentId, e.CreatedAt }).HasDatabaseName("ix_agent_function_logs_agent_created");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany()
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("fk_agent_function_log_agent")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.Token)
+                .WithMany()
+                .HasForeignKey(e => e.AgentMcpTokenId)
+                .HasConstraintName("fk_agent_function_log_token")
+                .OnDelete(DeleteBehavior.ClientSetNull);
             entity.HasOne(e => e.User)
                 .WithMany()
                 .HasForeignKey(e => e.UserId)
-                .HasConstraintName("avabot_fk_users_mcp_access_keys")
-                .OnDelete(DeleteBehavior.Restrict);
+                .HasConstraintName("fk_agent_function_log_user")
+                .OnDelete(DeleteBehavior.ClientSetNull);
         });
 
         // User
@@ -475,6 +514,14 @@ public class AvaBotContext : DbContext
             entity.HasIndex(e => e.ResumeToken).IsUnique().HasDatabaseName("ix_avabot_chat_sessions_resume_token");
             entity.Property(e => e.EndedAt).HasColumnName("ended_at").HasColumnType("timestamp without time zone");
             entity.Property(e => e.Channel).HasColumnName("channel");
+            // Feature 029: pessoa logada da conversa do painel.
+            entity.Property(e => e.PanelUserId).HasColumnName("panel_user_id");
+
+            entity.HasOne(e => e.PanelUser)
+                .WithMany()
+                .HasForeignKey(e => e.PanelUserId)
+                .HasConstraintName("fk_chat_session_panel_user")
+                .OnDelete(DeleteBehavior.ClientSetNull);
 
             entity.HasOne(e => e.Agent)
                 .WithMany(a => a.ChatSessions)

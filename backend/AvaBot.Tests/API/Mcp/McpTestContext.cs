@@ -11,19 +11,20 @@ namespace AvaBot.Tests.API.Mcp;
 /// <summary>Monta RequestContext e ClaimsPrincipal para os testes das ferramentas e filtros MCP.</summary>
 public static class McpTestContext
 {
-    public const long UserId = 7;
-    public const long KeyId = 3;
+    public const long AgentId = 12;
+    public const long TokenId = 3;
+    public const string TokenName = "Claude";
 
-    public static ClaimsPrincipal Principal(long userId = UserId, long keyId = KeyId, string keyName = "Claude")
+    /// <summary>Identidade emitida pelo AgentMcpTokenAuthenticationHandler (feature 029): o agente do token.</summary>
+    public static ClaimsPrincipal Principal(long agentId = AgentId, long tokenId = TokenId, string tokenName = TokenName)
     {
         var identity = new ClaimsIdentity(
         [
-            new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-            new Claim(ClaimTypes.Email, "ana@exemplo.com"),
-            new Claim(ClaimTypes.Name, "Ana"),
-            new Claim(ClaimsPrincipalExtensions.McpKeyIdClaim, keyId.ToString()),
-            new Claim(ClaimsPrincipalExtensions.McpKeyNameClaim, keyName)
-        ], "McpAccessKey");
+            new Claim(ClaimsPrincipalExtensions.McpAgentIdClaim, agentId.ToString()),
+            new Claim(ClaimsPrincipalExtensions.McpTokenIdClaim, tokenId.ToString()),
+            new Claim(ClaimsPrincipalExtensions.McpTokenNameClaim, tokenName),
+            new Claim(ClaimTypes.Name, tokenName)
+        ], AgentMcpTokenAuthenticationHandler.SchemeName);
 
         return new ClaimsPrincipal(identity);
     }

@@ -22,7 +22,7 @@ const AdminNavbar = ({ onToggleSidebar, sidebarOpen, sidebarId, menuButtonRef }:
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
   const location = useLocation()
-  const { trail } = resolveCrumbs(location.pathname, location.hash)
+  const { trail } = resolveCrumbs(location.pathname)
 
   const handleLogout = () => {
     logout()

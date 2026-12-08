@@ -6,11 +6,8 @@ using AvaBot.API.Auth;
 
 namespace AvaBot.API.Mcp;
 
-/// <summary>
-/// Identidade do chamador de uma ferramenta: o dono da chave e a chave usada (research R4).
-/// O userId e passado explicitamente aos services, como o painel faz.
-/// </summary>
-public sealed record McpCaller(long UserId, long KeyId, string KeyName)
+/// <summary>Identidade do chamador de uma ferramenta (feature 029): o agente do token e o token usado.</summary>
+public sealed record McpCaller(long AgentId, long TokenId, string TokenName)
 {
     public static McpCaller From(RequestContext<CallToolRequestParams> context)
     {
@@ -20,15 +17,15 @@ public sealed record McpCaller(long UserId, long KeyId, string KeyName)
     public static McpCaller From(ClaimsPrincipal? user)
     {
         if (user?.Identity?.IsAuthenticated != true)
-            throw new McpException(McpAccessKeyAuthenticationHandler.InvalidKeyMessage);
+            throw new McpException(AgentMcpTokenAuthenticationHandler.InvalidTokenMessage);
 
         try
         {
-            return new McpCaller(user.GetUserId(), user.GetMcpAccessKeyId(), user.GetMcpAccessKeyName());
+            return new McpCaller(user.GetMcpAgentId(), user.GetMcpTokenId(), user.GetMcpTokenName());
         }
         catch (UnauthorizedAccessException)
         {
-            throw new McpException(McpAccessKeyAuthenticationHandler.InvalidKeyMessage);
+            throw new McpException(AgentMcpTokenAuthenticationHandler.InvalidTokenMessage);
         }
     }
 }

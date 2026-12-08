@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import useChat from '../../../hooks/useChat'
 import { AgentImageService } from '../../../Services/AgentImageService'
 import { AgentService } from '../../../Services/AgentService'
+import { useAuthStore } from '../../../stores/useAuthStore'
 import type { AgentInfo } from '../../../types/agent'
 import type { TokenQuotaInfo } from '../../../types/aiConfig'
 import AvatarBubble from '../../chat/AvatarBubble'
@@ -10,6 +11,7 @@ import ChatPanel from '../../chat/ChatPanel'
 import ChatWindow from '../../chat/ChatWindow'
 import AdminIcon from '../AdminIcon'
 import { QuotaAlert } from '../ai/QuotaCard'
+import { runningLabelFor } from '../mcp/functionLabels'
 import Alert from '../ui/Alert'
 
 const WS_URL = import.meta.env.VITE_WS_URL
@@ -51,7 +53,9 @@ const PanelConversation = ({
 }: PanelConversationProps) => {
   const [wsUrl, setWsUrl] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
-  const { messages, streaming, ready, error, sendMessage } = useChat(wsUrl)
+  // Feature 029: o WebSocket das sessões do painel exige o JWT de quem abriu a sessão.
+  const accessToken = useAuthStore((state) => state.token)
+  const { messages, streaming, ready, error, activeFunction, sendMessage } = useChat(wsUrl, { accessToken })
 
   useEffect(() => {
     if (!started) return
@@ -138,6 +142,7 @@ const PanelConversation = ({
                 agentAvatar={avatar}
                 color={COLOR}
                 inputDisabled={!ready || Boolean(startError)}
+                activity={activeFunction ? runningLabelFor(activeFunction) : null}
               />
             </div>
           )}

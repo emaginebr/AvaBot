@@ -18,15 +18,17 @@ interface ChatWindowProps {
   inputDisabled?: boolean
   showActionButtons?: boolean
   onActionSelect?: (optionText: string) => void
+  /** Linha discreta com o que o agente está fazendo ("Consultando documentos…"); só o chat do painel usa. */
+  activity?: string | null
 }
 
-const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar, color, inputDisabled, showActionButtons, onActionSelect }: ChatWindowProps) => {
+const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar, color, inputDisabled, showActionButtons, onActionSelect, activity }: ChatWindowProps) => {
   const [input, setInput] = useState('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, streaming])
+  }, [messages, streaming, activity])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -41,8 +43,17 @@ const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar
         {messages.map((msg, i) => (
           <MessageBubble key={i} role={msg.role} content={msg.content} color={color} agentAvatar={agentAvatar} />
         ))}
-        {messages.length > 0 && messages[messages.length - 1].role === 'user' && (
-          <TypingIndicator name={agentName} />
+        {activity ? (
+          <p role="status" className="my-2 flex items-center gap-2 text-xs text-gray-500">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 flex-none animate-pulse rounded-full motion-reduce:animate-none"
+              style={{ backgroundColor: color ?? '#3668fc' }}
+            />
+            {activity}
+          </p>
+        ) : (
+          messages.length > 0 && messages[messages.length - 1].role === 'user' && <TypingIndicator name={agentName} />
         )}
         <div ref={messagesEndRef} />
       </div>

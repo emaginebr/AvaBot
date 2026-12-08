@@ -168,4 +168,70 @@ public class SessionControllerTest
 
         Assert.IsType<NotFoundObjectResult>(await _sut.GetMessages(404));
     }
+
+    // ---------- Sessao do painel (feature 029, research R5) ----------
+
+    private ChatSession? _createdSession;
+
+    private void ArrangeStart(string slug = "loja", long memberId = OwnerId)
+    {
+        var agent = new Agent { AgentId = 10, OwnerUserId = OwnerId, Name = "Loja", Slug = slug, Status = 1 };
+        _agentRepoMock.Setup(r => r.GetBySlugAsync(slug)).ReturnsAsync(agent);
+        _agentRepoMock.Setup(r => r.GetBySlugAsync(slug, memberId)).ReturnsAsync(agent);
+        _sessionRepoMock.Setup(r => r.CreateAsync(It.IsAny<ChatSession>()))
+            .Callback<ChatSession>(s => _createdSession = s)
+            .ReturnsAsync((ChatSession s) => { s.ChatSessionId = 77; return s; });
+    }
+
+    [Fact]
+    public async Task StartSession_Panel_ShouldRecordThePanelUser()
+    {
+        ArrangeStart();
+
+        var result = await _sut.StartSession("loja", new ChatSessionStartInfo { Channel = "panel" });
+
+        Assert.IsType<CreatedResult>(result);
+        var session = _createdSession;
+        Assert.NotNull(session);
+        Assert.Equal(OwnerId, session!.PanelUserId);
+        Assert.Equal(AiUsageChannel.Panel, session.Channel);
+        Assert.Equal(10, session.AgentId);
+    }
+
+    [Fact]
+    public async Task StartSession_Panel_ShouldReturn401_WithoutALoggedUser()
+    {
+        ArrangeStart();
+        _sut.WithoutUser();
+
+        var result = await _sut.StartSession("loja", new ChatSessionStartInfo { Channel = "panel" });
+
+        Assert.IsType<UnauthorizedObjectResult>(result);
+        _sessionRepoMock.Verify(r => r.CreateAsync(It.IsAny<ChatSession>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StartSession_Panel_ShouldReturnNotFound_WhenTheUserIsNotAMember()
+    {
+        ArrangeStart(memberId: 555);
+
+        var result = await _sut.StartSession("loja", new ChatSessionStartInfo { Channel = "panel" });
+
+        Assert.IsType<NotFoundObjectResult>(result);
+        _sessionRepoMock.Verify(r => r.CreateAsync(It.IsAny<ChatSession>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("web")]
+    [InlineData("widget")]
+    [InlineData(null)]
+    public async Task StartSession_Public_ShouldNotRecordAPanelUser_EvenWhenLoggedIn(string? channel)
+    {
+        ArrangeStart();
+
+        var result = await _sut.StartSession("loja", new ChatSessionStartInfo { Channel = channel });
+
+        Assert.IsType<CreatedResult>(result);
+        Assert.Null(_createdSession!.PanelUserId);
+    }
 }

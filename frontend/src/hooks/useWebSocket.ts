@@ -11,9 +11,15 @@ interface UseWebSocketReturn {
   error: string | null
 }
 
+/** Acrescenta o JWT como `access_token` (url-encoded) à URL do WebSocket. */
+const withAccessToken = (url: string, accessToken: string | null | undefined): string =>
+  accessToken ? `${url}${url.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(accessToken)}` : url
+
 const useWebSocket = (
   url: string | null,
   onMessage: (msg: WebSocketMessage) => void,
+  /** JWT enviado em `access_token` (só o chat do painel usa); nunca aparece nos logs. */
+  accessToken?: string | null,
 ): UseWebSocketReturn => {
   const wsRef = useRef<WebSocket | null>(null)
   const onMessageRef = useRef(onMessage)
@@ -26,10 +32,11 @@ const useWebSocket = (
   useEffect(() => {
     if (!url) return
 
-    const ws = new WebSocket(url)
+    const ws = new WebSocket(withAccessToken(url, accessToken))
     wsRef.current = ws
 
-    console.log('[WebSocket] Conectando a', url)
+    // Só a URL sem o token vai para o console.
+    console.log('[WebSocket] Conectando a', url, accessToken ? '(com access_token)' : '')
     ws.onopen = () => {
       console.log('[WebSocket] Conectado')
       setConnected(true)
@@ -38,8 +45,9 @@ const useWebSocket = (
       console.warn('[WebSocket] Desconectado', { code: event.code, reason: event.reason, wasClean: event.wasClean })
       setConnected(false)
     }
-    ws.onerror = (event) => {
-      console.error('[WebSocket] Erro na conexao', event)
+    ws.onerror = () => {
+      // O evento traz o WebSocket (e a URL com o token); não registrar o objeto.
+      console.error('[WebSocket] Erro na conexao')
       setError('Erro na conexao WebSocket')
     }
     ws.onmessage = (event) => {
@@ -55,7 +63,7 @@ const useWebSocket = (
     return () => {
       ws.close()
     }
-  }, [url])
+  }, [url, accessToken])
 
   const send = useCallback((data: WebSocketMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {

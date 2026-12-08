@@ -1,7 +1,14 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using AvaBot.API.Auth;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.AgentFunctions;
+using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.AppServices;
 
@@ -9,6 +16,8 @@ namespace AvaBot.API.WebSocket;
 
 public static class ChatWebSocketHandler
 {
+    /// <summary>Parametro com o JWT do painel (o navegador nao envia header no WebSocket; feature 029).</summary>
+    public const string AccessTokenQueryKey = "access_token";
     public static void MapChatWebSocket(this WebApplication app)
     {
         app.Map("/ws/chat/{slug}", async (HttpContext context, string slug) =>
@@ -33,14 +42,24 @@ public static class ChatWebSocketHandler
             // o consumo de tokens (feature 026, R6) e as sessoes criadas aqui.
             var channel = ParseChannel(context.Request.Query["channel"]);
 
-            var ws = await context.WebSockets.AcceptWebSocketAsync();
             long? sessionId = null;
 
             // Check if sessionId was provided via query string (created via REST endpoint)
             if (long.TryParse(context.Request.Query["sessionId"], out var providedSessionId))
             {
                 sessionId = providedSessionId;
+
+                // Feature 029 (research R5): sessao do painel so com o JWT da pessoa que a abriu, conferido antes
+                // do upgrade; sem isso, quem soubesse o sessionId poderia administrar o agente.
+                var providedSession = await chatService.GetSessionByIdAsync(providedSessionId);
+                if (providedSession?.PanelUserId != null && !IsPanelUserAuthorized(context, providedSession))
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return;
+                }
             }
+
+            var ws = await context.WebSockets.AcceptWebSocketAsync();
 
             try
             {
@@ -107,8 +126,10 @@ public static class ChatWebSocketHandler
 
                         try
                         {
+                            // Feature 029: andamento das funcoes do agente no chat do painel.
                             await foreach (var token in chatService.ProcessMessageAsync(
-                                agent.AgentId, sessionId.Value, agent.SystemPrompt, content, channel))
+                                agent.AgentId, sessionId.Value, agent.SystemPrompt, content, channel,
+                                evt => SendJsonAsync(ws, new { type = "function", name = evt.Name, status = evt.Status })))
                             {
                                 await SendJsonAsync(ws, new { type = "chunk", content = token });
                             }
@@ -143,6 +164,38 @@ public static class ChatWebSocketHandler
                 }
             }
         });
+    }
+
+    /// <summary>
+    /// JWT do painel em access_token, validado com os mesmos parametros do JwtBearer, e sub igual a pessoa da
+    /// sessao. O token nunca e logado.
+    /// </summary>
+    public static bool IsPanelUserAuthorized(HttpContext context, ChatSession session)
+    {
+        var accessToken = context.Request.Query[AccessTokenQueryKey].ToString();
+        if (string.IsNullOrWhiteSpace(accessToken) || session.PanelUserId == null)
+            return false;
+
+        var options = context.RequestServices
+            .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        return ValidatePanelToken(accessToken, options.TokenValidationParameters) == session.PanelUserId.Value;
+    }
+
+    /// <summary>Id do usuario (sub) de um JWT valido do painel; nulo se invalido, expirado ou sem sub.</summary>
+    public static long? ValidatePanelToken(string accessToken, TokenValidationParameters parameters)
+    {
+        try
+        {
+            var handler = new JwtSecurityTokenHandler { MapInboundClaims = true };
+            var principal = handler.ValidateToken(accessToken, parameters, out _);
+            return principal.GetUserId();
+        }
+        catch (Exception ex) when (ex is SecurityTokenException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     public static AiUsageChannel ParseChannel(string? value) => value?.Trim().ToLowerInvariant() switch

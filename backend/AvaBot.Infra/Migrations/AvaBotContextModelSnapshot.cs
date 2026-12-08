@@ -224,6 +224,63 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_agents", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentFunctionLog", b =>
+                {
+                    b.Property<long>("AgentFunctionLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_function_log_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("AgentFunctionLogId"));
+
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<long?>("AgentMcpTokenId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_mcp_token_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("FunctionName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("function_name");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer")
+                        .HasColumnName("source");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("boolean")
+                        .HasColumnName("success");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("AgentFunctionLogId")
+                        .HasName("avabot_agent_function_logs_pkey");
+
+                    b.HasIndex("AgentMcpTokenId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("AgentId", "CreatedAt")
+                        .HasDatabaseName("ix_agent_function_logs_agent_created");
+
+                    b.ToTable("avabot_agent_function_logs", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.AgentImage", b =>
                 {
                     b.Property<long>("AgentId")
@@ -338,6 +395,74 @@ namespace AvaBot.Infra.Migrations
                         .HasFilter("status = 1");
 
                     b.ToTable("avabot_agent_invites", (string)null);
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentMcpToken", b =>
+                {
+                    b.Property<long>("AgentMcpTokenId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_mcp_token_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("AgentMcpTokenId"));
+
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("status");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("TokenPrefix")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("token_prefix");
+
+                    b.HasKey("AgentMcpTokenId")
+                        .HasName("avabot_agent_mcp_tokens_pkey");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_mcp_tokens_hash");
+
+                    b.HasIndex("AgentId", "Status")
+                        .HasDatabaseName("ix_agent_mcp_tokens_agent_status");
+
+                    b.ToTable("avabot_agent_mcp_tokens", (string)null);
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentMember", b =>
@@ -700,6 +825,10 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("ended_at");
 
+                    b.Property<long?>("PanelUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("panel_user_id");
+
                     b.Property<string>("ResumeToken")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -729,6 +858,8 @@ namespace AvaBot.Infra.Migrations
                         .HasName("avabot_chat_sessions_pkey");
 
                     b.HasIndex("AgentId");
+
+                    b.HasIndex("PanelUserId");
 
                     b.HasIndex("ResumeToken")
                         .IsUnique()
@@ -853,68 +984,6 @@ namespace AvaBot.Infra.Migrations
                     b.HasIndex("AgentId");
 
                     b.ToTable("avabot_knowledge_files", (string)null);
-                });
-
-            modelBuilder.Entity("AvaBot.Domain.Models.McpAccessKey", b =>
-                {
-                    b.Property<long>("McpAccessKeyId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("mcp_access_key_id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("McpAccessKeyId"));
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp without time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("KeyHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("key_hash");
-
-                    b.Property<string>("KeyPrefix")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("key_prefix");
-
-                    b.Property<DateTime?>("LastUsedAt")
-                        .HasColumnType("timestamp without time zone")
-                        .HasColumnName("last_used_at");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("name");
-
-                    b.Property<DateTime?>("RevokedAt")
-                        .HasColumnType("timestamp without time zone")
-                        .HasColumnName("revoked_at");
-
-                    b.Property<int>("Status")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1)
-                        .HasColumnName("status");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("McpAccessKeyId")
-                        .HasName("avabot_mcp_access_keys_pkey");
-
-                    b.HasIndex("KeyHash")
-                        .IsUnique()
-                        .HasDatabaseName("avabot_mcp_access_keys_key_hash_key");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_avabot_mcp_access_keys_user_id");
-
-                    b.ToTable("avabot_mcp_access_keys", (string)null);
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.PasswordReset", b =>
@@ -1424,6 +1493,31 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentFunctionLog", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_function_log_agent");
+
+                    b.HasOne("AvaBot.Domain.Models.AgentMcpToken", "Token")
+                        .WithMany()
+                        .HasForeignKey("AgentMcpTokenId")
+                        .HasConstraintName("fk_agent_function_log_token");
+
+                    b.HasOne("AvaBot.Domain.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .HasConstraintName("fk_agent_function_log_user");
+
+                    b.Navigation("Agent");
+
+                    b.Navigation("Token");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.AgentImage", b =>
                 {
                     b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
@@ -1459,6 +1553,24 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Agent");
 
                     b.Navigation("InvitedBy");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentMcpToken", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_mcp_token_agent");
+
+                    b.HasOne("AvaBot.Domain.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .HasConstraintName("fk_agent_mcp_token_user");
+
+                    b.Navigation("Agent");
+
+                    b.Navigation("CreatedBy");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentMember", b =>
@@ -1584,7 +1696,14 @@ namespace AvaBot.Infra.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("avabot_fk_agents_chat_sessions");
 
+                    b.HasOne("AvaBot.Domain.Models.User", "PanelUser")
+                        .WithMany()
+                        .HasForeignKey("PanelUserId")
+                        .HasConstraintName("fk_chat_session_panel_user");
+
                     b.Navigation("Agent");
+
+                    b.Navigation("PanelUser");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.KnowledgeChunk", b =>
@@ -1613,18 +1732,6 @@ namespace AvaBot.Infra.Migrations
                         .HasConstraintName("avabot_fk_agents_knowledge_files");
 
                     b.Navigation("Agent");
-                });
-
-            modelBuilder.Entity("AvaBot.Domain.Models.McpAccessKey", b =>
-                {
-                    b.HasOne("AvaBot.Domain.Models.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("avabot_fk_users_mcp_access_keys");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.PasswordReset", b =>

@@ -50,7 +50,7 @@ const inlineLink = 'font-medium text-ava-700 hover:text-ava-900 hover:underline 
 
 /**
  * Painel inicial do admin. Tudo vem das listagens já existentes na API (agentes, sessões,
- * arquivos, WhatsApp, Telegram, Power BI, chaves MCP); não há endpoint de métricas, então
+ * arquivos, WhatsApp, Telegram, Power BI, tokens MCP); não há endpoint de métricas, então
  * números sem fonte (tempo de resposta, canal por sessão) não são exibidos.
  */
 const DashboardPage = () => {

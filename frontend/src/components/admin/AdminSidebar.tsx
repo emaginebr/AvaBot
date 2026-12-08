@@ -55,7 +55,6 @@ const AdminSidebar = ({ id, open, onNavigate }: AdminSidebarProps) => {
 
       <SidebarAccordion
         pathname={location.pathname}
-        hash={location.hash}
         hasAgent={!!selectedAgent}
         whatsappPending={pending}
         onNavigate={onNavigate}

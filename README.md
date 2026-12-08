@@ -73,7 +73,7 @@ Avachat/
 │   ├── AvaBot.sln
 │   ├── AvaBot.API/               # REST API + WebSocket handler
 │   │   ├── Controllers/          # AgentController, ChatSessionController, KnowledgeFileController
-│   │   ├── Mcp/                  # MCP server for AI assistants: tools, filters, caller identity
+│   │   ├── Mcp/                  # MCP server for AI assistants: one tool per agent function, filters, token identity
 │   │   ├── Validators/           # FluentValidation validators
 │   │   └── WebSocket/            # ChatWebSocketHandler
 │   ├── AvaBot.Application/       # Business logic layer
@@ -159,8 +159,8 @@ logged in right away and receives a welcome e-mail (just a notice: there is no e
 confirmation). **Forgot your password?** on the login page sends a one-time link valid for 1 hour
 (`/esqueci-senha` → `/redefinir-senha`); the answer is always the same whether the account exists
 or not, and at most 3 links per account per hour are sent. Every agent has an **owner** and a set of
-**members** (feature 023; the owner is always a member): the panel and the MCP keys only reach the
-agents the logged-in user is a member of, and any attempt to reach another agent answers
+**members** (feature 023; the owner is always a member): the panel only reaches the agents the
+logged-in user is a member of (an MCP token only reaches its own agent), and any attempt to reach another agent answers
 `404 "Agente nao encontrado"`, exactly like a non-existent one. Public channels (chat page,
 widget, Telegram and WhatsApp webhooks) keep working without login.
 
@@ -372,10 +372,11 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 | DELETE | `/api/agents/{agentId}/files/{fileId}` | Delete knowledge file |
 | POST | `/api/agents/{agentId}/files/{fileId}/reprocess` | Reprocess file |
 | WS | `/ws/chat/{slug}?sessionId={id}` | WebSocket chat connection |
-| GET | `/api/auth/me/mcp-keys` | List the MCP access keys of the account |
-| POST | `/api/auth/me/mcp-keys` | Create an MCP access key (the value is shown once) |
-| DELETE | `/api/auth/me/mcp-keys/{id}` | Revoke an MCP access key |
-| POST | `/api/mcp` | MCP server (Streamable HTTP, `Authorization: Bearer avabot_mcp_...`) |
+| GET | `/api/agents/{id}/mcp-tokens` | List the agent's MCP tokens (members; plan with MCP) |
+| POST | `/api/agents/{id}/mcp-tokens` | Create an agent MCP token (the value and `serverUrl` are returned once; max 10 active) |
+| DELETE | `/api/agents/{id}/mcp-tokens/{tokenId}` | Revoke an agent MCP token |
+| GET | `/api/agents/{id}/mcp-logs` | Agent function usage log (token and panel chat; last 90 days, paginated) |
+| POST | `/api/mcp` | MCP server (Streamable HTTP, `Authorization: Bearer avabot_agt_...`; operates only the token's agent) |
 
 ### WebSocket Protocol
 
@@ -396,9 +397,11 @@ Import the collection from `bruno/AvaBot API/` in [Bruno](https://www.usebruno.c
 
 ## 🔌 MCP para assistentes de IA
 
-O AvaBot expõe um servidor **MCP** (Model Context Protocol) em `/api/mcp`. Um assistente compatível (Claude Code, Claude Desktop/claude.ai, Cursor, VS Code, ChatGPT) conectado a ele opera a sua conta: cria e edita agentes, lê conversas e logs de consulta Power BI, faz perguntas de teste, configura datasets e schema do Power BI, registra o webhook do Telegram e mantém a base de conhecimento. A autenticação é por **chave de acesso** criada em "Minha conta" (`avabot_mcp_...`), exibida uma única vez e revogável a qualquer momento.
+O AvaBot expõe um servidor **MCP** (Model Context Protocol) em `/api/mcp`. Desde a feature 029 o acesso é **por agente**: um membro cria um **token do agente** na página **MCP** do agente (`avabot_agt_...`, exibido uma única vez, até 10 ativos por agente, revogável a qualquer momento por qualquer membro). Um assistente compatível (Claude Code, Claude Desktop via `mcp-remote`, Cursor, VS Code) conectado com esse token opera **só aquele agente**: as 36 ferramentas não recebem `agentId` e ajustam prompt e modelo de IA, leem conversas e logs de consulta Power BI, fazem perguntas de teste, configuram Power BI, Telegram e o acesso do WhatsApp e mantêm a base de conhecimento. `listar_agentes`, `criar_agente` e `definir_agente_ativo` saíram do token. As chaves antigas da conta (`avabot_mcp_...`) **deixaram de funcionar** e recebem `401` com a orientação de criar um token no agente.
 
-Regras de segurança, por construção: **agentes não são excluídos** (só o dono suspende, via `definir_agente_ativo`), a chave enxerga os agentes de que o usuário é membro e **nenhuma ferramenta lê ou grava credenciais** (chave de API do modelo, Directory ID, App ID e segredo do Power BI, tokens do Telegram e do WhatsApp); uma chamada com um desses campos é recusada inteira. Em produção o proxy precisa repassar `/api/mcp` sem buffer e com timeout de leitura de 120 s. Passo a passo, lista das 28 ferramentas e depuração em [docs/MCP_SETUP.md](docs/MCP_SETUP.md).
+O **próprio agente** usa as mesmas funções no chat flutuante do painel (canal Painel): só para membros logados (WebSocket com o JWT em `access_token`), sem `testar_agente`, com `definir_agente_ativo` só para o dono e com **confirmação na conversa** antes das alterações irreversíveis (`remover_documento`, `remover_contato_whatsapp`, `rejeitar_solicitacao_whatsapp`, `desvincular_dataset_powerbi`). Conversas públicas nunca têm essas funções.
+
+Regras, por construção: MCP só em planos com o recurso (Business, Business + BI e Max), tanto pelo token quanto pelo chat do painel; **agentes não são excluídos**; **nenhuma função lê ou grava credenciais** (chave de API do modelo, Directory ID, App ID e segredo do Power BI, tokens do Telegram e do WhatsApp), e uma chamada com um desses campos é recusada inteira. Toda função executada fica no **registro de uso** da página MCP (origem, autor, resultado; 90 dias). Em produção o proxy precisa repassar `/api/mcp` sem buffer e com timeout de leitura de 120 s. Passo a passo, lista das ferramentas e depuração em [docs/MCP_SETUP.md](docs/MCP_SETUP.md); fluxo em [docs/agent-mcp-flow.mmd](docs/agent-mcp-flow.mmd).
 
 ---
 

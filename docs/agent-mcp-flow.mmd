@@ -1,0 +1,43 @@
+%% Diagram: MCP por agente: token do cliente MCP e chat do painel (feature 029)
+%% Type: Flowchart
+%% Generated: 2026-12-07
+
+flowchart TD
+    subgraph token_path [Cliente MCP com token do agente]
+        client([Assistente de IA: Claude, Cursor, VS Code]) -->|"Authorization: Bearer avabot_agt_..."| endpoint["/api/mcp (Streamable HTTP)"]
+        endpoint --> auth{AgentMcpTokenAuthenticationHandler}
+        auth -->|"Prefixo antigo avabot_mcp_"| legacy([401: Esta chave não vale mais, crie um token na área MCP do agente])
+        auth -->|"Inválido ou revogado"| invalid([401: Token inválido ou revogado])
+        auth -->|"Válido: claims com agentId e nome do token"| mcp_catalog["Catálogo ForToken: 36 funções, sem definir_agente_ativo"]
+        mcp_catalog -->|"tools/call (sem agentId)"| mcp_tool[AgentFunctionMcpTool]
+    end
+
+    subgraph panel_path [Chat do painel]
+        member([Membro logado no dashboard]) -->|"WebSocket com access_token = JWT"| ws["/ws/chat/{slug}?channel=panel"]
+        ws --> ws_auth{"Sessão gravada do painel e sub do JWT = panel_user_id?"}
+        ws_auth -->|Não| ws_denied([401 antes do upgrade])
+        ws_auth -->|Sim| provider{"AgentFunctionToolProvider: ainda é membro e o plano inclui MCP?"}
+        provider -->|"Plano sem MCP"| talk_only([Chat só conversa e explica o plano mínimo])
+        provider -->|Sim| toolset["AgentFunctionToolset: catálogo ForPanel, 36 funções, sem testar_agente"]
+        toolset --> irreversible{Função irreversível?}
+        irreversible -->|"Sim, sem confirmação na rodada anterior"| confirm(["requiresConfirmation com resumo: o agente pede confirmação"])
+        confirm -.->|"Pessoa confirma na mensagem seguinte"| toolset
+        irreversible -->|"Não, ou já confirmada"| panel_call[Chamada da função]
+    end
+
+    mcp_tool --> runner
+    panel_call --> runner
+
+    subgraph execution [Execução comum]
+        runner[AgentFunctionRunner] --> guard{"Guarda de credenciais: argumento proibido?"}
+        guard -->|Sim| refused([Chamada recusada, nada gravado])
+        guard -->|Não| plan{"Agente acessível, plano com MCP e recurso da função?"}
+        plan -->|Não| plan_error([Erro com a mensagem do plano])
+        plan -->|Sim| owner{"Exclusiva do dono e quem age não é o dono?"}
+        owner -->|Sim| owner_error([Só o dono do agente pode fazer isso])
+        owner -->|Não| services["Services: AgentService, KnowledgeFile, PowerBI, WhatsApp, Telegram, AiConfig"]
+        services --> log[("avabot_agent_function_logs: função, origem, autor, sucesso ou erro")]
+        refused -.-> log
+        plan_error -.-> log
+        owner_error -.-> log
+    end

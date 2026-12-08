@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuthStore } from '../../stores/useAuthStore'
-import McpAccessKeysPanel from '../../components/admin/McpAccessKeysPanel'
-import McpAgentPlanList from '../../components/admin/plans/McpAgentPlanList'
+import Alert from '../../components/admin/ui/Alert'
 import Button from '../../components/admin/ui/Button'
 import { Card, CardFooter, CardHeader, CardSection } from '../../components/admin/ui/Card'
 import Field from '../../components/admin/ui/Field'
@@ -102,7 +102,7 @@ const AccountPage = () => {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Minha conta"
-        description="Seus dados de acesso, sua senha e as chaves que conectam assistentes de IA à sua conta."
+        description="Seus dados de acesso e sua senha."
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -205,16 +205,16 @@ const AccountPage = () => {
           </CardFooter>
         </Card>
 
-        {/* Âncora do item "Chaves MCP" da sidebar; scroll-mt compensa o cabeçalho fixo. */}
+        {/* Feature 029: as chaves da conta saíram; o MCP agora é por agente. */}
         <Card as="section" id="chaves-mcp" aria-labelledby="conta-mcp-titulo" className="scroll-mt-24 lg:col-span-2">
-          <CardHeader
-            titleId="conta-mcp-titulo"
-            icon="key"
-            title="Assistentes de IA (MCP)"
-            subtitle="Conecte o Claude, o Cursor, o VS Code ou outro assistente compatível com MCP à sua conta para criar, configurar e inspecionar os seus agentes por conversa."
-          />
-          <McpAccessKeysPanel />
-          <McpAgentPlanList />
+          <CardHeader titleId="conta-mcp-titulo" icon="key" title="Assistentes de IA (MCP)" />
+          <Alert tone="info">
+            O MCP agora é por agente. As chaves da conta deixaram de funcionar: crie um token na{' '}
+            <Link to="/admin/mcp" className="font-medium text-ava-700 underline underline-offset-2 hover:text-ava-900">
+              página MCP
+            </Link>{' '}
+            de cada agente.
+          </Alert>
         </Card>
       </div>
     </div>

@@ -41,6 +41,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `AddAiModelsAndTokenQuota`: colunas de IA em `avabot_agents`, tabela `avabot_agent_token_balances` (saldo por agente e mês), `channel` em `avabot_chat_sessions` e `ai_mode` em `avabot_ai_usage`. (027-ai-models-token-quota)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, `IOptions` (catálogo `Plans`). **Nenhuma dependência nova.** (028-agent-plans)
 - PostgreSQL. Migração `AddAgentPlans`: plano, ciclo, datas e saldo avulso em `avabot_agents`; tabelas `avabot_agent_plan_changes`, `avabot_agent_token_packs` e `avabot_agent_images`. (028-agent-plans)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `ModelContextProtocol.AspNetCore` 2.2.0 (já na API; `WithTools(IEnumerable<McpServerTool>)`), `IMemoryCache`, `BackgroundService`. **Nenhuma dependência nova.** (029-agent-scoped-mcp)
+- PostgreSQL. Migração `AgentScopedMcp`: tabelas `avabot_agent_mcp_tokens` e `avabot_agent_function_logs`, coluna `panel_user_id` em `avabot_chat_sessions`, remoção de `avabot_mcp_access_keys`. (029-agent-scoped-mcp)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -105,9 +107,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 029-agent-scoped-mcp: Added MCP por agente: tokens do agente no lugar das chaves por conta (que param na implantação), catálogo único de funções do agente usado pelo MCP e pelo chat do painel (o agente executa as funções sobre si mesmo, com confirmação para ações irreversíveis), WebSocket do painel autenticado e registro de uso. **Nenhuma dependência nova.**
 - 028-agent-plans: Added planos por agente (Gratuito, Basic, Pro, Business, Business + BI, Max; mensal ou anual com 20% de desconto), regras de plano no painel, API e MCP, tokens avulsos e imagem do agente. Sem cobrança nesta fase. **Nenhuma dependência nova.**
 - 027-ai-models-token-quota: Added página "Modelos de IA" (modelos da AvaBot ou próprios: OpenAI, Qwen, Claude), prompt padrão, cota mensal de tokens por agente (1 milhão, só modelos da AvaBot) e chat do agente no dashboard. **Dependência nova:** `Anthropic` 13.x.
-- 026-token-usage-tracking: Added registro do consumo de tokens de toda consulta ao provedor de IA (`avabot_ai_usage`, migração `AddAiUsage`), endpoint `GET usage/summary` e cartão "Consumo de tokens" no dashboard. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

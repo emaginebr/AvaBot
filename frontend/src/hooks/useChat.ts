@@ -6,20 +6,31 @@ interface ChatMessage {
   content: string
 }
 
+interface UseChatOptions {
+  /**
+   * JWT enviado ao abrir o WebSocket em `access_token` (feature 029). Só o chat do painel usa;
+   * o chat público, o widget e o ChatPage não passam nada.
+   */
+  accessToken?: string | null
+}
+
 interface UseChatReturn {
   messages: ChatMessage[]
   streaming: boolean
   ready: boolean
   error: string | null
+  /** Função do agente em execução (`{ type: "function", status: "running" }`), ou null. */
+  activeFunction: string | null
   sendMessage: (content: string) => void
   loadHistoricalMessages: (historical: ChatMessage[]) => void
 }
 
-const useChat = (wsUrl: string | null): UseChatReturn => {
+const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatReturn => {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [streaming, setStreaming] = useState(false)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [activeFunction, setActiveFunction] = useState<string | null>(null)
   const streamBufferRef = useRef('')
 
   const handleMessage = useCallback((msg: { type: string; [key: string]: unknown }) => {
@@ -28,8 +39,14 @@ const useChat = (wsUrl: string | null): UseChatReturn => {
       case 'ready':
         setReady(true)
         break
+      case 'function':
+        // A resposta está em andamento enquanto o agente executa funções.
+        setStreaming(true)
+        setActiveFunction(msg.status === 'running' && typeof msg.name === 'string' ? msg.name : null)
+        break
       case 'chunk':
         setStreaming(true)
+        setActiveFunction(null)
         streamBufferRef.current += msg.content as string
         {
           const buffered = streamBufferRef.current
@@ -46,17 +63,19 @@ const useChat = (wsUrl: string | null): UseChatReturn => {
         break
       case 'done':
         setStreaming(false)
+        setActiveFunction(null)
         streamBufferRef.current = ''
         break
       case 'error':
         setError(msg.message as string)
         setStreaming(false)
+        setActiveFunction(null)
         streamBufferRef.current = ''
         break
     }
   }, [])
 
-  const { send, error: wsError } = useWebSocket(wsUrl, handleMessage)
+  const { send, error: wsError } = useWebSocket(wsUrl, handleMessage, options.accessToken)
 
   useEffect(() => {
     if (wsError) setError(wsError)
@@ -74,7 +93,7 @@ const useChat = (wsUrl: string | null): UseChatReturn => {
     setMessages(historical)
   }, [])
 
-  return { messages, streaming, ready, error, sendMessage, loadHistoricalMessages }
+  return { messages, streaming, ready, error, activeFunction, sendMessage, loadHistoricalMessages }
 }
 
 export default useChat

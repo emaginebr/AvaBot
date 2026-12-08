@@ -1,6 +1,7 @@
 import type { AgentDashboardData } from '../../../hooks/useAgentDashboard'
 import type { AgentInfo } from '../../../types/agent'
 import { WHATSAPP_ACCESS_MODE } from '../../../types/whatsappAccess'
+import { agentHasFeature } from '../plans/planFormat'
 import type { ConnectionItem } from './ConnectionStatusList'
 import { fmtRelative, parseApiDate, plural } from './format'
 
@@ -75,15 +76,20 @@ const openAIItem = (agent: AgentInfo): ConnectionItem => ({
     .join(' · '),
 })
 
-const mcpItem = (data: AgentDashboardData): ConnectionItem => {
+// Feature 029: tokens MCP do próprio agente (GET agents/{id}/mcp-tokens).
+const mcpItem = (agent: AgentInfo, data: AgentDashboardData): ConnectionItem => {
   const base = { key: 'mcp', label: 'Servidor MCP', icon: 'plug' as const }
-  if (!data.mcpKeys) return { ...base, tone: 'idle', status: 'Indisponível', description: 'Não foi possível listar as chaves' }
-  const active = data.mcpKeys.filter((k) => k.status === 1)
-  if (active.length === 0) return { ...base, tone: 'idle', status: 'Sem chaves', description: 'Nenhuma chave de acesso ativa' }
-  const lastUsed = active
-    .map((k) => (k.lastUsedAt ? parseApiDate(k.lastUsedAt).getTime() : 0))
+  if (!agentHasFeature(agent, 'mcp')) {
+    return { ...base, tone: 'idle', status: 'Fora do plano', description: 'O plano do agente não inclui o MCP' }
+  }
+  const list = data.mcpTokens
+  if (!list) return { ...base, tone: 'idle', status: 'Indisponível', description: 'Não foi possível listar os tokens' }
+  if (list.activeCount === 0) return { ...base, tone: 'idle', status: 'Sem tokens', description: 'Nenhum token ativo' }
+  const lastUsed = list.tokens
+    .filter((t) => t.status === 'active')
+    .map((t) => (t.lastUsedAt ? parseApiDate(t.lastUsedAt).getTime() : 0))
     .reduce((a, b) => Math.max(a, b), 0)
-  const keys = plural(active.length, 'chave ativa', 'chaves ativas')
+  const keys = plural(list.activeCount, 'token ativo', 'tokens ativos')
   if (!lastUsed) return { ...base, tone: 'idle', status: 'Nunca usado', description: keys }
   const recent = data.fetchedAt - lastUsed < 86_400_000
   return {
@@ -100,5 +106,5 @@ export const buildConnectionItems = (agent: AgentInfo, data: AgentDashboardData)
   telegramItem(agent, data),
   powerBIItem(agent, data),
   openAIItem(agent),
-  mcpItem(data),
+  mcpItem(agent, data),
 ]
