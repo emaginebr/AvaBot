@@ -9,6 +9,10 @@ export interface TabItem<T extends string> {
   count?: number
   /** Texto para leitores de tela junto ao contador. */
   countLabel?: string
+  /** Aba indisponível: não ativa por clique nem pelas setas. */
+  disabled?: boolean
+  /** Dica (title) da aba, ex.: o motivo de estar indisponível. */
+  hint?: string
 }
 
 interface TabsProps<T extends string> {
@@ -29,16 +33,18 @@ const Tabs = <T extends string>({ idPrefix, label, items, value, onChange, class
   const listRef = useRef<HTMLDivElement>(null)
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = items.findIndex((item) => item.id === value)
+    const enabled = items.filter((item) => !item.disabled)
+    if (enabled.length === 0) return
+    const index = enabled.findIndex((item) => item.id === value)
     let next = index
-    if (event.key === 'ArrowRight') next = (index + 1) % items.length
-    else if (event.key === 'ArrowLeft') next = (index - 1 + items.length) % items.length
+    if (event.key === 'ArrowRight') next = (index + 1) % enabled.length
+    else if (event.key === 'ArrowLeft') next = (index - 1 + enabled.length) % enabled.length
     else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = items.length - 1
+    else if (event.key === 'End') next = enabled.length - 1
     else return
 
     event.preventDefault()
-    const target = items[next]
+    const target = enabled[next]
     onChange(target.id)
     listRef.current?.querySelector<HTMLButtonElement>(`#${CSS.escape(tabId(idPrefix, target.id))}`)?.focus()
   }
@@ -62,10 +68,14 @@ const Tabs = <T extends string>({ idPrefix, label, items, value, onChange, class
             aria-selected={selected}
             aria-controls={panelId(idPrefix, item.id)}
             tabIndex={selected ? 0 : -1}
+            disabled={item.disabled}
+            aria-disabled={item.disabled || undefined}
+            title={item.hint}
             onClick={() => onChange(item.id)}
             className={cx(
               'relative inline-flex min-h-[42px] flex-none cursor-pointer items-center rounded-t-lg px-3.5 text-[13.5px] font-medium whitespace-nowrap pointer-coarse:min-h-11',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ava-600',
+              'disabled:cursor-not-allowed disabled:opacity-50',
               selected
                 ? 'text-ava-700 after:absolute after:right-2.5 after:-bottom-px after:left-2.5 after:h-0.5 after:rounded-sm after:bg-ava-600 after:content-[""]'
                 : 'text-ink-3 hover:bg-gray-50 hover:text-ink',

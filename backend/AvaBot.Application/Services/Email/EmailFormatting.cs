@@ -19,6 +19,23 @@ public static class EmailFormatting
         return local.ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
     }
 
+    /// <summary>08/12/2026 15:30, no horario de Brasilia (feature 032, paymentNote).</summary>
+    public static string FormatDateTimeCompact(DateTime utc) => ToBrasilia(utc).ToString("dd/MM/yyyy HH:mm", PtBr);
+
+    /// <summary>Data e hora de Brasilia de um instante UTC (feature 032: vencimentos).</summary>
+    public static DateTime ToBrasilia(DateTime utc)
+    {
+        var asUtc = utc.Kind == DateTimeKind.Utc ? utc : DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        return TimeZoneInfo.ConvertTimeFromUtc(asUtc, Zone.Value);
+    }
+
+    /// <summary>Instante UTC de uma data e hora de Brasilia (feature 032: validade do PIX vinda do Asaas).</summary>
+    public static DateTime FromBrasilia(DateTime local)
+    {
+        var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        return TimeZoneInfo.ConvertTimeToUtc(unspecified, Zone.Value);
+    }
+
     /// <summary>R$ 1.234,00 (feature 031).</summary>
     public static string FormatMoney(decimal amount) => "R$ " + amount.ToString("N2", PtBr);
 

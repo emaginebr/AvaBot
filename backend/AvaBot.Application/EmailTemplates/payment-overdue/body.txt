@@ -1,0 +1,9 @@
+Olá, {{userName}}!
+
+O pagamento da renovação do plano {{planName}} do agente {{agentName}} venceu em {{overdueSince}} e ainda não foi confirmado.
+
+Valor: {{amountLabel}}
+
+Se o pagamento não for confirmado até {{graceEndsAt}}, o agente passa para o plano Gratuito. As configurações continuam guardadas e voltam quando você assinar de novo.
+
+Pagar agora: {{planUrl}}

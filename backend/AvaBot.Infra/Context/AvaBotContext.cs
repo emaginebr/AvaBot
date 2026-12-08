@@ -38,6 +38,8 @@ public class AvaBotContext : DbContext
     public DbSet<AgentTokenPack> AgentTokenPacks { get; set; }
     public DbSet<AgentImage> AgentImages { get; set; }
     public DbSet<AgentPurchase> AgentPurchases { get; set; }
+    public DbSet<AgentSubscription> AgentSubscriptions { get; set; }
+    public DbSet<PaymentEvent> PaymentEvents { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -215,6 +217,9 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue(1).IsRequired();
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
+            // Feature 032: dados do pagador (so digitos) e cliente do Asaas.
+            entity.Property(e => e.CpfCnpj).HasColumnName("cpf_cnpj").HasMaxLength(14);
+            entity.Property(e => e.AsaasCustomerId).HasColumnName("asaas_customer_id").HasMaxLength(40);
             entity.Ignore(e => e.IsActive);
         });
 
@@ -366,6 +371,92 @@ public class AvaBotContext : DbContext
                 .HasForeignKey(e => e.UserId)
                 .HasConstraintName("fk_agent_purchase_user")
                 .OnDelete(DeleteBehavior.ClientSetNull);
+
+            // Feature 032: pagamento pelo Asaas. Do cartao, so a bandeira e o final.
+            entity.Property(e => e.PaymentMethod).HasColumnName("payment_method");
+            entity.Property(e => e.AsaasPaymentId).HasColumnName("asaas_payment_id").HasMaxLength(40);
+            entity.Property(e => e.AgentSubscriptionId).HasColumnName("agent_subscription_id");
+            entity.Property(e => e.DueDate).HasColumnName("due_date").HasColumnType("date");
+            entity.Property(e => e.PaidAt).HasColumnName("paid_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.CardBrand).HasColumnName("card_brand").HasMaxLength(20);
+            entity.Property(e => e.CardLast4).HasColumnName("card_last4").HasMaxLength(4);
+            entity.Property(e => e.StatusCheckedAt).HasColumnName("status_checked_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.AppliedAt).HasColumnName("applied_at").HasColumnType("timestamp without time zone");
+            entity.HasIndex(e => e.AsaasPaymentId)
+                .IsUnique()
+                .HasDatabaseName("ux_agent_purchases_asaas_payment")
+                .HasFilter("asaas_payment_id IS NOT NULL");
+            entity.HasIndex(e => e.AgentSubscriptionId).HasDatabaseName("ix_agent_purchases_subscription");
+
+            entity.HasOne(e => e.Subscription)
+                .WithMany()
+                .HasForeignKey(e => e.AgentSubscriptionId)
+                .HasConstraintName("fk_agent_purchase_subscription")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentSubscription (feature 032): assinatura recorrente do plano no Asaas.
+        modelBuilder.Entity<AgentSubscription>(entity =>
+        {
+            entity.ToTable("avabot_agent_subscriptions");
+            entity.HasKey(e => e.AgentSubscriptionId).HasName("avabot_agent_subscriptions_pkey");
+            entity.Property(e => e.AgentSubscriptionId).HasColumnName("agent_subscription_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.AsaasSubscriptionId).HasColumnName("asaas_subscription_id").HasMaxLength(40);
+            entity.Property(e => e.PlanKey).HasColumnName("plan_key").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.BillingCycle).HasColumnName("billing_cycle").IsRequired();
+            entity.Property(e => e.Value).HasColumnName("value").HasColumnType("numeric(12,2)").IsRequired();
+            entity.Property(e => e.PaymentMethod).HasColumnName("payment_method").IsRequired();
+            entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue(AgentSubscriptionStatus.Pending).IsRequired();
+            entity.Property(e => e.ScheduledPlanKey).HasColumnName("scheduled_plan_key").HasMaxLength(40);
+            entity.Property(e => e.ScheduledBillingCycle).HasColumnName("scheduled_billing_cycle");
+            entity.Property(e => e.CardBrand).HasColumnName("card_brand").HasMaxLength(20);
+            entity.Property(e => e.CardLast4).HasColumnName("card_last4").HasMaxLength(4);
+            entity.Property(e => e.NextDueDate).HasColumnName("next_due_date").HasColumnType("date");
+            entity.Property(e => e.OverdueSince).HasColumnName("overdue_since").HasColumnType("date");
+            entity.Property(e => e.OverdueNotices).HasColumnName("overdue_notices").HasDefaultValue(0).IsRequired();
+            entity.Property(e => e.EndsAt).HasColumnName("ends_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.CanceledAt).HasColumnName("canceled_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
+
+            entity.HasIndex(e => new { e.AgentId, e.Status }).HasDatabaseName("ix_agent_subscriptions_agent");
+            entity.HasIndex(e => e.CreatedByUserId).HasDatabaseName("ix_agent_subscriptions_created_by");
+            // No maximo uma assinatura ativa ou em atraso por agente.
+            entity.HasIndex(e => e.AgentId)
+                .IsUnique()
+                .HasDatabaseName("ux_agent_subscriptions_agent_active")
+                .HasFilter("status IN (2,3)");
+            entity.HasIndex(e => e.AsaasSubscriptionId)
+                .IsUnique()
+                .HasDatabaseName("ux_agent_subscriptions_asaas")
+                .HasFilter("asaas_subscription_id IS NOT NULL");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany()
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("fk_agent_subscription_agent")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.CreatedBy)
+                .WithMany()
+                .HasForeignKey(e => e.CreatedByUserId)
+                .HasConstraintName("fk_agent_subscription_user")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // PaymentEvent (feature 032): avisos do Asaas ja recebidos (idempotencia). O corpo nao e gravado.
+        modelBuilder.Entity<PaymentEvent>(entity =>
+        {
+            entity.ToTable("avabot_payment_events");
+            entity.HasKey(e => e.PaymentEventId).HasName("avabot_payment_events_pkey");
+            entity.Property(e => e.PaymentEventId).HasColumnName("payment_event_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AsaasEventId).HasColumnName("asaas_event_id").HasMaxLength(60).IsRequired();
+            entity.Property(e => e.Event).HasColumnName("event").HasMaxLength(60).IsRequired();
+            entity.Property(e => e.AsaasPaymentId).HasColumnName("asaas_payment_id").HasMaxLength(40);
+            entity.Property(e => e.Outcome).HasColumnName("outcome").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.ReceivedAt).HasColumnName("received_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => e.AsaasEventId).IsUnique().HasDatabaseName("ux_payment_events_event");
         });
 
         // AgentImage (feature 028): imagem do agente, uma por agente.

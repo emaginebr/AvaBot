@@ -1,0 +1,7 @@
+Olá, {{userName}}!
+
+O período do plano {{planName}} do agente {{agentName}} termina em {{renewsAt}}.
+
+Para continuar nesse plano, assine pelo painel da AvaBot e pague com PIX, boleto ou cartão de crédito. Sem a assinatura, o agente passa para o plano Gratuito nessa data, com as configurações guardadas.
+
+Assinar: {{planUrl}}

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { PlanFeature } from '../../../types/plan'
 import { DEFAULT_AGENT_NAME, PLAN_FEATURE_LABELS } from '../../../types/plan'
 import AdminIcon from '../AdminIcon'
@@ -17,6 +18,8 @@ interface PlanChangeSummaryProps {
   monthlyRemainingAfter: number
   /** "R$ 120/mês" ou "Grátis". */
   referencePrice: string
+  /** Quando a troca vale (feature 032): na hora, na confirmação do pagamento ou na renovação. */
+  intro?: ReactNode
 }
 
 const formatFromTokens = (tokens: number | null) => (tokens == null ? '—' : tokens > 0 ? formatTokenAmount(tokens) : 'Nenhum')
@@ -31,9 +34,10 @@ const PlanChangeSummary = ({
   newMonthlyTokens,
   monthlyRemainingAfter,
   referencePrice,
+  intro = 'A troca vale na hora.',
 }: PlanChangeSummaryProps) => (
   <>
-    <span className="text-ink-2">A troca vale na hora. Nesta fase não há cobrança.</span>
+    <span className="text-ink-2">{intro}</span>
     <div className="mt-3 flex flex-col gap-3">
       {lost.length > 0 && (
         <div className="rounded-xl border border-err-line bg-err-bg px-3.5 py-3">

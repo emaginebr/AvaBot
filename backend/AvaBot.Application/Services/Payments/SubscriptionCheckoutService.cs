@@ -1,0 +1,385 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using AvaBot.Application.Services.Email;
+using AvaBot.Application.Services.Plans;
+using AvaBot.Domain.Models;
+using AvaBot.DTO;
+using AvaBot.DTO.Asaas;
+using AvaBot.DTO.Settings;
+using AvaBot.Infra.Interfaces.AppServices;
+using AvaBot.Infra.Interfaces.Repository;
+
+namespace AvaBot.Application.Services.Payments;
+
+/// <summary>
+/// Inicio de uma assinatura (feature 032, T038/T050, research R6): POST agents/{id}/subscription. Primeira
+/// assinatura, upgrade ou troca de mensal para anual. Cria uma assinatura nova em Pending (a atual segue intacta) e
+/// a compra da primeira cobranca; o plano so muda na confirmacao (PaymentApplyService + SubscriptionService). No
+/// cartao aprovado, ja na resposta. Separado do SubscriptionService porque depende do PaymentApplyService e do
+/// AgentPlanService, que dependem do SubscriptionService.
+/// </summary>
+public class SubscriptionCheckoutService
+{
+    public const string PaidPlanRequiredMessage = "Escolha um plano pago. Para o Gratuito, cancele a assinatura.";
+    public const string SameSubscriptionMessage = "O agente já tem a assinatura deste plano e ciclo.";
+    public const string FirstChargePendingMessage = "A cobrança está sendo gerada. Esta tela atualiza sozinha.";
+
+    // Evita duas assinaturas no clique duplo (por processo).
+    private static readonly ConcurrentDictionary<long, SemaphoreSlim> AgentLocks = new();
+
+    private readonly IAgentRepository<Agent> _agents;
+    private readonly IUserRepository<User> _users;
+    private readonly IAgentSubscriptionRepository<AgentSubscription> _subscriptions;
+    private readonly IAgentPurchaseRepository<AgentPurchase> _purchases;
+    private readonly IAgentPlanPolicy _policy;
+    private readonly IAsaasAppService _asaas;
+    private readonly AgentPlanService _plans;
+    private readonly PaymentCustomerService _customers;
+    private readonly PaymentApplyService _apply;
+    private readonly PaymentCheckoutFactory _checkout;
+    private readonly PaymentsSettings _settings;
+    private readonly TimeProvider _time;
+    private readonly ILogger<SubscriptionCheckoutService> _logger;
+
+    public SubscriptionCheckoutService(
+        IAgentRepository<Agent> agents,
+        IUserRepository<User> users,
+        IAgentSubscriptionRepository<AgentSubscription> subscriptions,
+        IAgentPurchaseRepository<AgentPurchase> purchases,
+        IAgentPlanPolicy policy,
+        IAsaasAppService asaas,
+        AgentPlanService plans,
+        PaymentCustomerService customers,
+        PaymentApplyService apply,
+        PaymentCheckoutFactory checkout,
+        IOptions<PaymentsSettings> settings,
+        TimeProvider time,
+        ILogger<SubscriptionCheckoutService> logger)
+    {
+        _agents = agents;
+        _users = users;
+        _subscriptions = subscriptions;
+        _purchases = purchases;
+        _policy = policy;
+        _asaas = asaas;
+        _plans = plans;
+        _customers = customers;
+        _apply = apply;
+        _checkout = checkout;
+        _settings = settings.Value;
+        _time = time;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Cria a assinatura e a primeira cobranca. So o dono. Lanca PaymentUnavailableException (503),
+    /// PlanChangeConfirmationRequiredException (409 com lostFeatures), SubscriptionPendingConflictException (409 com o
+    /// pendingPurchaseId), PaymentRefusedException (402) ou ArgumentException (400, mensagem fixa).
+    /// </summary>
+    public async Task<PaymentCheckoutInfo> StartAsync(long agentId, long userId, string? planKey, string? billingCycle, bool confirm,
+        PaymentInfo? payment, string? remoteIp, CancellationToken cancellationToken = default)
+    {
+        var agent = await _agents.GetByIdAsync(agentId, userId)
+            ?? throw new KeyNotFoundException("Agente nao encontrado");
+        if (agent.OwnerUserId != userId)
+            throw new AgentOwnerRequiredException(AgentOwnerRequiredException.OwnerOnlyMessage);
+        if (!_asaas.IsConfigured)
+            throw new PaymentUnavailableException();
+
+        var target = _policy.Catalog.Find(planKey);
+        if (target == null || !target.Active || target.Key == PlanKeys.Free || AgentPurchaseService.Amount(target, BillingCycle.Monthly) <= 0)
+            throw new ArgumentException(PaidPlanRequiredMessage);
+        var cycle = PlanEnumNames.ParseBillingCycle(billingCycle)
+            ?? throw new ArgumentException(AgentPlanService.BillingCycleRequiredMessage);
+
+        var method = PaymentEnumNames.ParsePaymentMethod(payment?.Method)
+            ?? throw new ArgumentException(TokenCheckoutService.PaymentMethodRequiredMessage);
+        if (method == PaymentMethod.CreditCard)
+        {
+            if (payment!.CreditCard == null || payment.CreditCardHolder == null)
+                throw new ArgumentException(TokenCheckoutService.CardRequiredMessage);
+            if (string.IsNullOrWhiteSpace(remoteIp))
+                throw new ArgumentException(TokenCheckoutService.RemoteIpMessage);
+        }
+
+        var gate = AgentLocks.GetOrAdd(agent.AgentId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var current = await _subscriptions.GetActiveByAgentAsync(agent.AgentId);
+            if (current != null && current.PlanKey == target.Key && current.BillingCycle == cycle)
+                throw new ArgumentException(SameSubscriptionMessage);
+
+            await EnsureNoPendingSubscriptionAsync(agent.AgentId);
+
+            // Mesma regra da feature 028: sem confirm, 409 com os recursos em uso que seriam desligados.
+            var currentPlan = _policy.Get(agent);
+            var lost = await _plans.LostFeaturesAsync(agent, currentPlan, target);
+            if (lost.Count > 0 && !confirm)
+                throw new PlanChangeConfirmationRequiredException(lost);
+
+            var user = await _users.GetByIdAsync(userId)
+                ?? throw new UnauthorizedAccessException("Usuario nao encontrado");
+            var customerId = await EnsureCustomerAsync(user, payment!.CpfCnpj, cancellationToken);
+
+            var now = _time.GetUtcNow().UtcDateTime;
+            var amount = AgentPurchaseService.Amount(target, cycle);
+            var dueDate = FirstDueDate(method, now);
+
+            var subscription = await _subscriptions.AddAsync(new AgentSubscription
+            {
+                AgentId = agent.AgentId,
+                PlanKey = target.Key,
+                BillingCycle = cycle,
+                Value = amount,
+                PaymentMethod = method,
+                Status = AgentSubscriptionStatus.Pending,
+                NextDueDate = dueDate,
+                CreatedByUserId = userId,
+                CreatedAt = now
+            });
+
+            var purchase = await _purchases.AddAsync(new AgentPurchase
+            {
+                AgentId = agent.AgentId,
+                Type = AgentPurchaseService.Classify(currentPlan, target, agent.BillingCycle, cycle),
+                FromPlanKey = currentPlan.Key,
+                FromPlanName = currentPlan.Name,
+                ToPlanKey = target.Key,
+                ToPlanName = target.Name,
+                BillingCycle = cycle,
+                Amount = amount,
+                Currency = PurchaseEnumNames.DefaultCurrency,
+                PaymentStatus = PurchasePaymentStatus.Pending,
+                PaymentMethod = method,
+                AgentSubscriptionId = subscription.AgentSubscriptionId,
+                DueDate = dueDate,
+                UserId = userId,
+                CreatedAt = now
+            });
+            purchase.Agent ??= agent;
+
+            var request = new AsaasSubscriptionRequest
+            {
+                Customer = customerId,
+                BillingType = SubscriptionService.ToAsaasBillingType(method),
+                Value = amount,
+                NextDueDate = dueDate.ToString("yyyy-MM-dd"),
+                Cycle = SubscriptionService.ToAsaasCycle(cycle),
+                Description = $"AvaBot: plano {target.Name} ({EmailNotificationService.CycleLabel(target, cycle)}) do agente {agent.Name}",
+                ExternalReference = $"{SubscriptionService.SubscriptionReferencePrefix}{subscription.AgentSubscriptionId}"
+            };
+            if (method == PaymentMethod.CreditCard)
+            {
+                request.CreditCard = PaymentCardRules.ToAsaas(payment.CreditCard!);
+                request.CreditCardHolderInfo = PaymentCardRules.ToAsaas(payment.CreditCardHolder!);
+                request.RemoteIp = remoteIp;
+            }
+
+            AsaasSubscriptionInfo created;
+            try
+            {
+                created = await CreateSubscriptionAsync(user, request, cancellationToken);
+            }
+            catch (AsaasException ex)
+            {
+                await HandleCreateFailureAsync(subscription, purchase, method, ex, cancellationToken);
+                throw; // inalcancavel: HandleCreateFailureAsync sempre lanca
+            }
+            finally
+            {
+                // O cartao so vive nesta requisicao.
+                request.CreditCard = null;
+                request.CreditCardHolderInfo = null;
+            }
+
+            subscription.AsaasSubscriptionId = created.Id;
+            if (created.CreditCard != null)
+            {
+                subscription.CardBrand = PaymentApplyService.Truncate(created.CreditCard.CreditCardBrand, 20);
+                subscription.CardLast4 = PaymentApplyService.Last4(created.CreditCard.CreditCardNumber);
+            }
+            await _subscriptions.UpdateAsync(subscription);
+
+            // Primeira cobranca: gerada pelo Asaas na criacao.
+            var first = await ReadFirstPaymentAsync(created.Id, cancellationToken);
+            string? message = null;
+            if (first == null)
+            {
+                // O aviso PAYMENT_CREATED associa a cobranca pela assinatura (SubscriptionService).
+                message = FirstChargePendingMessage;
+            }
+            else
+            {
+                purchase.AsaasPaymentId = first.Id;
+                purchase.DueDate = PaymentApplyService.ParseDate(first.DueDate) ?? dueDate;
+                if (first.CreditCard != null)
+                {
+                    purchase.CardBrand = PaymentApplyService.Truncate(first.CreditCard.CreditCardBrand, 20);
+                    purchase.CardLast4 = PaymentApplyService.Last4(first.CreditCard.CreditCardNumber);
+                }
+                else if (subscription.CardLast4 != null)
+                {
+                    purchase.CardBrand = subscription.CardBrand;
+                    purchase.CardLast4 = subscription.CardLast4;
+                }
+                purchase.StatusCheckedAt = now;
+                await _purchases.UpdateAsync(purchase);
+
+                if (AsaasPaymentStatus.IsPaid(first.Status))
+                {
+                    // Cartao aprovado na hora: ativa a assinatura e aplica o plano nesta requisicao.
+                    try
+                    {
+                        await _apply.ApplyAsync(purchase, first);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError("Compra {PurchaseId} da assinatura {SubscriptionId} paga, mas a aplicacao falhou ({Error}); a conciliacao tenta de novo.",
+                            purchase.AgentPurchaseId, subscription.AgentSubscriptionId, ex.GetType().Name);
+                        message = TokenCheckoutService.ApplyPendingMessage;
+                    }
+                }
+            }
+
+            _logger.LogInformation("Assinatura {SubscriptionId} ({Plan}, {Cycle}, {Method}, {Value}) do agente {AgentId}: Asaas {AsaasId}, primeira cobranca {PaymentId} ({Status}), compra {PurchaseId}.",
+                subscription.AgentSubscriptionId, target.Key, cycle.ToKey(), method.ToKey(), amount, agent.AgentId, created.Id,
+                first?.Id, first?.Status, purchase.AgentPurchaseId);
+
+            return await _checkout.BuildAsync(purchase, first, message, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    // Assinatura pendente com a primeira cobranca em aberto: 409. Pendente sem cobranca em aberto (falha anterior): Failed.
+    private async Task EnsureNoPendingSubscriptionAsync(long agentId)
+    {
+        var pending = await _subscriptions.GetPendingByAgentAsync(agentId);
+        if (pending == null)
+            return;
+
+        var purchases = await _purchases.ListBySubscriptionAsync(pending.AgentSubscriptionId);
+        var open = purchases.FirstOrDefault(p => p.PaymentStatus == PurchasePaymentStatus.Pending);
+        if (open != null && !string.IsNullOrWhiteSpace(open.AsaasPaymentId))
+        {
+            try
+            {
+                var remote = await _asaas.GetPaymentAsync(open.AsaasPaymentId);
+                await _apply.SyncAsync(open, remote);
+            }
+            catch (AsaasException ex)
+            {
+                _logger.LogWarning("Consulta da primeira cobranca {PaymentId} falhou: {Status}", open.AsaasPaymentId, (int?)ex.StatusCode);
+            }
+        }
+
+        var stillOpen = open != null && open.PaymentStatus == PurchasePaymentStatus.Pending;
+        var recent = _time.GetUtcNow().UtcDateTime - pending.CreatedAt < TimeSpan.FromMinutes(5);
+        if (stillOpen || (open == null && recent && purchases.Count == 0))
+            throw new SubscriptionPendingConflictException(open?.AgentPurchaseId);
+
+        // Nada mais a pagar: a assinatura pendente nao vale mais (SyncAsync ja a marca Failed quando fecha a compra).
+        var refreshed = await _subscriptions.GetByIdAsync(pending.AgentSubscriptionId);
+        if (refreshed is { Status: AgentSubscriptionStatus.Pending })
+        {
+            refreshed.Status = AgentSubscriptionStatus.Failed;
+            await _subscriptions.UpdateAsync(refreshed);
+            if (!string.IsNullOrWhiteSpace(refreshed.AsaasSubscriptionId))
+            {
+                try
+                {
+                    await _asaas.DeleteSubscriptionAsync(refreshed.AsaasSubscriptionId);
+                }
+                catch (AsaasException ex)
+                {
+                    _logger.LogWarning("Assinatura pendente {SubscriptionId} nao apagada no Asaas: HTTP {Status}.", refreshed.AgentSubscriptionId, (int?)ex.StatusCode);
+                }
+            }
+        }
+    }
+
+    private async Task<AsaasPaymentInfo?> ReadFirstPaymentAsync(string asaasSubscriptionId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var list = await _asaas.ListSubscriptionPaymentsAsync(asaasSubscriptionId, cancellationToken);
+            return list.Data
+                .Where(p => !p.Deleted && !string.IsNullOrWhiteSpace(p.Id))
+                .OrderBy(p => p.DueDate, StringComparer.Ordinal)
+                .FirstOrDefault();
+        }
+        catch (AsaasException ex)
+        {
+            _logger.LogWarning("Cobrancas da assinatura {AsaasId} indisponiveis: HTTP {Status}.", asaasSubscriptionId, (int?)ex.StatusCode);
+            return null;
+        }
+    }
+
+    private async Task<string> EnsureCustomerAsync(User user, string? cpfCnpj, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _customers.EnsureCustomerAsync(user, cpfCnpj, cancellationToken);
+        }
+        catch (AsaasException ex)
+        {
+            _logger.LogWarning("Cliente do Asaas do usuario {UserId} indisponivel: {Status}", user.UserId, (int?)ex.StatusCode);
+            if (ex.IsBadRequest)
+                throw new ArgumentException(TokenCheckoutService.PayerDataMessage);
+            throw new PaymentUnavailableException();
+        }
+    }
+
+    // Um cliente que nao existe mais no ambiente e recriado uma vez.
+    private async Task<AsaasSubscriptionInfo> CreateSubscriptionAsync(User user, AsaasSubscriptionRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _asaas.CreateSubscriptionAsync(request, cancellationToken);
+        }
+        catch (AsaasException ex) when (ex.IsInvalidCustomer)
+        {
+            await _customers.ForgetCustomerAsync(user);
+            request.Customer = await EnsureCustomerAsync(user, null, cancellationToken);
+            return await _asaas.CreateSubscriptionAsync(request, cancellationToken);
+        }
+    }
+
+    // Cartao recusado: a assinatura nao e criada no Asaas; assinatura Failed e compra Refused (402).
+    private async Task HandleCreateFailureAsync(AgentSubscription subscription, AgentPurchase purchase, PaymentMethod method,
+        AsaasException ex, CancellationToken cancellationToken)
+    {
+        var refused = method == PaymentMethod.CreditCard && ex.IsCardRefused;
+        await _apply.MarkAsync(purchase, refused ? PurchasePaymentStatus.Refused : PurchasePaymentStatus.Canceled);
+
+        var refreshed = await _subscriptions.GetByIdAsync(subscription.AgentSubscriptionId) ?? subscription;
+        if (refreshed.Status == AgentSubscriptionStatus.Pending)
+        {
+            refreshed.Status = AgentSubscriptionStatus.Failed;
+            await _subscriptions.UpdateAsync(refreshed);
+        }
+
+        if (refused)
+        {
+            _logger.LogInformation("Cartao recusado na assinatura {SubscriptionId} (compra {PurchaseId}).", subscription.AgentSubscriptionId, purchase.AgentPurchaseId);
+            throw new PaymentRefusedException(await _checkout.BuildAsync(purchase, cancellationToken: cancellationToken));
+        }
+
+        _logger.LogWarning("Assinatura {SubscriptionId} nao criada no Asaas: HTTP {Status}, codigos {Codes}.",
+            subscription.AgentSubscriptionId, (int?)ex.StatusCode, string.Join(",", ex.ErrorCodes));
+        if (ex.IsBadRequest)
+            throw new ArgumentException(method == PaymentMethod.CreditCard ? TokenCheckoutService.CardDataMessage : TokenCheckoutService.PayerDataMessage);
+        throw new PaymentUnavailableException();
+    }
+
+    /// <summary>Primeiro vencimento em data de Brasilia: hoje no PIX e no cartao; hoje + BoletoDueDays no boleto (R6).</summary>
+    private DateOnly FirstDueDate(PaymentMethod method, DateTime utcNow)
+    {
+        var today = DateOnly.FromDateTime(EmailFormatting.ToBrasilia(utcNow));
+        return method == PaymentMethod.Boleto ? today.AddDays(Math.Max(1, _settings.BoletoDueDays)) : today;
+    }
+}

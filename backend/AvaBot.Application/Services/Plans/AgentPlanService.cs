@@ -1,5 +1,6 @@
 using AvaBot.Application.Services.AiConfig;
 using AvaBot.Application.Services.Email;
+using AvaBot.Application.Services.Payments;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.DTO.Settings;
@@ -9,8 +10,10 @@ using Microsoft.Extensions.Logging;
 namespace AvaBot.Application.Services.Plans;
 
 /// <summary>
-/// Catalogo, plano do agente, previa e troca de plano (feature 028, research R2/R7). Nao ha cobranca:
-/// a troca vale na hora e nao apaga configuracao (FR-007, FR-010).
+/// Catalogo, plano do agente, previa e troca de plano (feature 028, research R2/R7). A troca nao apaga configuracao
+/// (FR-007, FR-010). Feature 032 (T042): plano pago so com assinatura paga. Upgrade, troca de mensal para anual ou
+/// plano pago sem assinatura respondem 402 (PaymentRequiredException); downgrade pago e troca de anual para mensal
+/// ficam agendados para a renovacao; o Gratuito cancela a assinatura (ou, sem ela, troca na hora).
 /// </summary>
 public class AgentPlanService
 {
@@ -29,6 +32,8 @@ public class AgentPlanService
     private readonly ILogger<AgentPlanService> _logger;
     private readonly Func<DateTime> _utcNow;
     private readonly IUnitOfWork? _unitOfWork;
+    // Feature 032: sem assinaturas (testes antigos), todo agente e tratado como sem assinatura.
+    private readonly IPlanSubscriptions? _subscriptions;
 
     public AgentPlanService(
         IAgentRepository<Agent> agents,
@@ -40,8 +45,9 @@ public class AgentPlanService
         IUserRepository<User> users,
         IEmailNotificationService emails,
         ILogger<AgentPlanService> logger,
-        IUnitOfWork? unitOfWork = null)
-        : this(agents, planChanges, balances, images, policy, purchases, users, emails, logger, () => DateTime.UtcNow, unitOfWork) { }
+        IUnitOfWork? unitOfWork = null,
+        IPlanSubscriptions? subscriptions = null)
+        : this(agents, planChanges, balances, images, policy, purchases, users, emails, logger, () => DateTime.UtcNow, unitOfWork, subscriptions) { }
 
     public AgentPlanService(
         IAgentRepository<Agent> agents,
@@ -54,7 +60,8 @@ public class AgentPlanService
         IEmailNotificationService emails,
         ILogger<AgentPlanService> logger,
         Func<DateTime> utcNow,
-        IUnitOfWork? unitOfWork = null)
+        IUnitOfWork? unitOfWork = null,
+        IPlanSubscriptions? subscriptions = null)
     {
         _agents = agents;
         _planChanges = planChanges;
@@ -67,6 +74,7 @@ public class AgentPlanService
         _logger = logger;
         _utcNow = utcNow;
         _unitOfWork = unitOfWork;
+        _subscriptions = subscriptions;
     }
 
     public PlanCatalogInfo GetCatalog() => new()
@@ -95,7 +103,8 @@ public class AgentPlanService
     public async Task<AgentPlanInfo> GetAsync(long agentId, long userId)
     {
         var agent = await LoadAsync(agentId, userId);
-        return await ToInfoAsync(agent, userId);
+        var subscription = _subscriptions == null ? null : await _subscriptions.GetCurrentAsync(agent.AgentId);
+        return await ToInfoAsync(agent, userId, subscription);
     }
 
     /// <summary>O que a troca faria, sem trocar. So o dono.</summary>
@@ -119,24 +128,59 @@ public class AgentPlanService
         };
     }
 
-    /// <summary>Troca o plano e/ou o ciclo. So o dono; exige confirmacao quando desliga recursos em uso.</summary>
+    /// <summary>
+    /// Troca o plano e/ou o ciclo. So o dono; exige confirmacao quando desliga recursos em uso. Feature 032 (T042):
+    /// - upgrade, troca de mensal para anual ou plano pago sem assinatura: PaymentRequiredException (402);
+    /// - downgrade pago ou troca de anual para mensal: agenda na assinatura para a proxima renovacao (scheduled);
+    /// - Gratuito: cancela a assinatura (o plano continua ate o fim do periodo); sem assinatura, troca na hora.
+    /// </summary>
     public async Task<AgentPlanInfo> ChangeAsync(long agentId, long userId, AgentPlanChangeInfo info)
     {
         var agent = await LoadOwnedAsync(agentId, userId);
         var target = RequireActivePlan(info.PlanKey);
         var cycle = RequireCycle(info.BillingCycle);
+        var subscription = _subscriptions == null ? null : await _subscriptions.GetCurrentAsync(agent.AgentId);
 
         if (agent.PlanKey == target.Key && agent.BillingCycle == cycle)
-            return await ToInfoAsync(agent, userId);
+        {
+            // Voltar ao plano atual desfaz um downgrade agendado.
+            if (subscription?.ScheduledPlanKey != null && subscription.PlanKey == target.Key && subscription.BillingCycle == cycle)
+                await _subscriptions!.ScheduleChangeAsync(agent, subscription, target, cycle);
+            return await ToInfoAsync(agent, userId, subscription);
+        }
 
         var current = _policy.Get(agent);
+        var isFree = target.Key == PlanKeys.Free || AgentPurchaseService.Amount(target, cycle) <= 0;
+
+        if (!isFree)
+        {
+            var upgrade = target.Order > current.Order;
+            var toAnnual = cycle == BillingCycle.Annual && agent.BillingCycle != BillingCycle.Annual;
+            if (subscription == null || upgrade || toAnnual)
+                throw new PaymentRequiredException(target.Key, cycle);
+        }
+
         var lost = await LostFeaturesAsync(agent, current, target);
         if (lost.Count > 0 && !info.Confirm)
             throw new PlanChangeConfirmationRequiredException(lost);
 
+        if (subscription != null)
+        {
+            if (isFree)
+                await _subscriptions!.CancelAsync(agent, subscription, userId);
+            else
+                await _subscriptions!.ScheduleChangeAsync(agent, subscription, target, cycle);
+
+            _logger.LogInformation(isFree
+                    ? "Assinatura do agente {AgentId} cancelada pela troca para {To} ({Cycle}) pelo usuario {UserId}."
+                    : "Troca do agente {AgentId} para {To} ({Cycle}) agendada pelo usuario {UserId}.",
+                agent.AgentId, target.Key, cycle.ToKey(), userId);
+            return await ToInfoAsync(agent, userId, isFree ? null : subscription);
+        }
+
+        // Sem assinatura, so o Gratuito chega aqui: troca na hora, como na feature 031.
         var fromKey = agent.PlanKey;
         var fromCycle = agent.BillingCycle;
-        var planChanged = fromKey != target.Key;
         var now = _utcNow();
 
         // Feature 031 (research R6): agente, historico, cota e compra numa transacao so; uma falha em qualquer
@@ -144,28 +188,7 @@ public class AgentPlanService
         AgentPurchase purchase = null!;
         await InTransactionAsync(async () =>
         {
-            // So plano, ciclo e datas: Telegram, WhatsApp, Power BI, nome e imagem ficam guardados (FR-010).
-            agent.PlanKey = target.Key;
-            agent.BillingCycle = cycle;
-            agent.PlanStartedAt = now;
-            agent.PlanRenewsAt = Agent.RenewalFor(now, cycle);
-            await _agents.UpdateAsync(agent);
-
-            await _planChanges.AddAsync(new AgentPlanChange
-            {
-                AgentId = agent.AgentId,
-                FromPlanKey = fromKey,
-                ToPlanKey = target.Key,
-                BillingCycle = cycle,
-                ChangedByUserId = userId,
-                Reason = PlanChangeReason.Changed,
-                CreatedAt = now
-            });
-
-            // A cota do mes corrente passa a ser a do plano novo; o consumo do mes fica (research R7).
-            if (planChanged)
-                await _balances.SetQuotaAsync(agent.AgentId, TokenQuotaService.PeriodStartFor(now), Math.Max(0, target.MonthlyTokens));
-
+            await ApplyChangeCoreAsync(agent, target, cycle, userId, now);
             purchase = await _purchases.RecordPlanChangeAsync(agent, current, target, fromCycle, cycle, userId, now);
         });
 
@@ -177,6 +200,39 @@ public class AgentPlanService
 
         return await ToInfoAsync(agent, userId);
     }
+
+    /// <summary>
+    /// Aplicacao da troca (feature 031): agente (plano, ciclo e datas), historico e cota do mes. Nao grava a compra
+    /// nem abre transacao: o chamador decide (ChangeAsync ou ApplyPaidChangeAsync).
+    /// </summary>
+    private Task ApplyChangeCoreAsync(Agent agent, PlanDefinition target, BillingCycle cycle, long? userId, DateTime now) =>
+        PlanChangeApplier.ApplyAsync(_agents, _planChanges, _balances, agent, target, cycle, now, userId, now);
+
+    /// <summary>
+    /// Feature 032 (T017/T042): aplica uma troca de plano ja paga, descrita pela compra (plano e ciclo de destino).
+    /// Usa a mesma rotina da feature 031 (agente, historico e cota), dentro da transacao do chamador (ou numa
+    /// propria). Nao grava a compra (ja existe) nem envia email: o chamador chama NotifyPaidPlanChangedAsync
+    /// depois do commit. Devolve os planos de origem e de destino.
+    /// </summary>
+    public async Task<(PlanDefinition From, PlanDefinition To)> ApplyPaidChangeAsync(Agent agent, AgentPurchase purchase, long? userId, DateTime now)
+    {
+        // Sem exigir "ativo": o plano pode ter saido do catalogo entre a cobranca e o pagamento.
+        var target = _policy.Catalog.Find(purchase.ToPlanKey)
+            ?? throw new InvalidOperationException(PlanRequiredMessage);
+        var cycle = purchase.BillingCycle ?? agent.BillingCycle;
+        var current = _policy.Get(agent);
+
+        await InTransactionAsync(() => ApplyChangeCoreAsync(agent, target, cycle, userId, now));
+
+        _logger.LogInformation("Plano pago aplicado ao agente {AgentId}: {From} para {To} ({Cycle}), compra {PurchaseId}.",
+            agent.AgentId, current.Key, target.Key, cycle.ToKey(), purchase.AgentPurchaseId);
+        return (current, target);
+    }
+
+    /// <summary>Feature 032: email de troca de plano paga, com a frase do pagamento. Chamar depois do commit. Nunca lanca.</summary>
+    public Task NotifyPaidPlanChangedAsync(Agent agent, AgentPurchase purchase, PlanDefinition from, PlanDefinition to,
+        long actorUserId, string paymentNote) =>
+        NotifyPlanChangedAsync(agent, purchase, from, to, actorUserId, paymentNote);
 
     private Task InTransactionAsync(Func<Task> work) =>
         _unitOfWork == null ? work() : _unitOfWork.ExecuteInTransactionAsync(work);
@@ -221,7 +277,8 @@ public class AgentPlanService
         PlanEnumNames.AllFeatures.Where(f => current.Has(f) && !target.Has(f)).ToList();
 
     // Email so para o dono (Q1 = A). Hoje o dono e quem troca. Nunca lanca.
-    private async Task NotifyPlanChangedAsync(Agent agent, AgentPurchase purchase, PlanDefinition current, PlanDefinition target, long actorUserId)
+    private async Task NotifyPlanChangedAsync(Agent agent, AgentPurchase purchase, PlanDefinition current, PlanDefinition target, long actorUserId,
+        string? paymentNote = null)
     {
         try
         {
@@ -231,8 +288,12 @@ public class AgentPlanService
                 return;
             var actor = actorUserId == owner.UserId ? owner : await _users.GetByIdAsync(actorUserId);
 
-            _emails.EnqueuePlanChanged(owner, agent, purchase, current, target,
-                GainedFeatures(current, target), RemovedFeatures(current, target), actor?.Name ?? owner.Name);
+            if (paymentNote == null)
+                _emails.EnqueuePlanChanged(owner, agent, purchase, current, target,
+                    GainedFeatures(current, target), RemovedFeatures(current, target), actor?.Name ?? owner.Name);
+            else
+                _emails.EnqueuePlanChanged(owner, agent, purchase, current, target,
+                    GainedFeatures(current, target), RemovedFeatures(current, target), actor?.Name ?? owner.Name, paymentNote);
         }
         catch (Exception ex)
         {
@@ -270,7 +331,7 @@ public class AgentPlanService
         return agent;
     }
 
-    private async Task<AgentPlanInfo> ToInfoAsync(Agent agent, long userId)
+    private async Task<AgentPlanInfo> ToInfoAsync(Agent agent, long userId, AgentSubscription? subscription = null)
     {
         var plan = _policy.Get(agent);
         var catalogPlan = _policy.Catalog.Find(agent.PlanKey);
@@ -294,7 +355,23 @@ public class AgentPlanService
                 Reason = h.Reason.ToKey(),
                 ChangedBy = h.ChangedBy?.Name,
                 CreatedAt = h.CreatedAt
-            }).ToList()
+            }).ToList(),
+            Scheduled = ToScheduled(agent, subscription)
+        };
+    }
+
+    // Feature 032: downgrade agendado na assinatura; vale na renovacao (plan_renews_at).
+    private AgentPlanScheduledInfo? ToScheduled(Agent agent, AgentSubscription? subscription)
+    {
+        if (subscription?.ScheduledPlanKey is not { } scheduledKey)
+            return null;
+        var scheduled = _policy.Catalog.Find(scheduledKey);
+        return new AgentPlanScheduledInfo
+        {
+            PlanKey = scheduledKey,
+            PlanName = scheduled?.Name ?? scheduledKey,
+            BillingCycle = (subscription.ScheduledBillingCycle ?? subscription.BillingCycle).ToKey(),
+            EffectiveAt = agent.PlanRenewsAt
         };
     }
 }

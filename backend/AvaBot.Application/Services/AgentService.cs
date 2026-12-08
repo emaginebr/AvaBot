@@ -98,8 +98,13 @@ public class AgentService
             agent.Name = PlanKeys.DefaultAgentName;
         agent.Slug = await GenerateUniqueSlugAsync(agent.Name);
 
+        // Feature 032 (R10, T043): nada pago sem pagamento. Um plano pago pedido vira Gratuito, e o painel abre a
+        // assinatura do plano escolhido (RequiresPaymentFor). O nome e os campos ja validados pelo plano pedido ficam
+        // guardados, como num downgrade, e voltam com a assinatura.
+        var stored = IsPaid(plan) ? _planPolicy.Get(PlanKeys.Free) : plan;
+
         var now = DateTime.UtcNow;
-        agent.PlanKey = plan.Key;
+        agent.PlanKey = stored.Key;
         agent.BillingCycle = cycle;
         agent.PlanStartedAt = now;
         agent.PlanRenewsAt = Agent.RenewalFor(now, cycle);
@@ -118,7 +123,7 @@ public class AgentService
         {
             AgentId = created.AgentId,
             FromPlanKey = null,
-            ToPlanKey = plan.Key,
+            ToPlanKey = stored.Key,
             BillingCycle = cycle,
             ChangedByUserId = userId,
             Reason = PlanChangeReason.Created,
@@ -127,6 +132,21 @@ public class AgentService
 
         return created;
     }
+
+    /// <summary>
+    /// Feature 032 (R10): o plano pago pedido na criacao, que ainda precisa ser assinado (campo requiresPayment da
+    /// resposta). Nulo para o Gratuito ou um pedido invalido.
+    /// </summary>
+    public RequiresPaymentInfo? RequiresPaymentFor(AgentInsertInfo info)
+    {
+        var plan = _planPolicy.Catalog.Find(info.PlanKey);
+        var cycle = PlanEnumNames.ParseBillingCycle(info.BillingCycle);
+        if (plan == null || !plan.Active || cycle == null || !IsPaid(plan))
+            return null;
+        return new RequiresPaymentInfo { RequiresPayment = true, PlanKey = plan.Key, BillingCycle = cycle.Value.ToKey() };
+    }
+
+    private static bool IsPaid(PlanDefinition plan) => plan.Key != PlanKeys.Free && plan.MonthlyPrice > 0;
 
     public async Task<Agent?> UpdateAsync(long id, AgentInsertInfo info, long userId)
     {

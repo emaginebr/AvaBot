@@ -1,5 +1,5 @@
 import type { AgentTestPowerBIQueryInfo } from './powerbi'
-import type { BillingCycle, PlanFeatures } from './plan'
+import type { BillingCycle, PlanFeatures, RequiresPaymentInfo } from './plan'
 
 export interface AgentInfo {
   agentId: number;
@@ -36,6 +36,11 @@ export interface AgentInfo {
   features: PlanFeatures;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Feature 032, só na resposta da criação: o plano pago pedido ainda precisa ser assinado (o agente
+   * nasce no Gratuito). Ausente quando não há pagamento a fazer.
+   */
+  requiresPayment?: RequiresPaymentInfo | null;
 }
 
 /** Feature 030: imagem pronta do catálogo da AvaBot (`imageUrl` relativo à API, com `?v=`). */

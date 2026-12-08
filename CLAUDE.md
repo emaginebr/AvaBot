@@ -47,6 +47,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `AddAgentImagePreset`: coluna `image_preset varchar(40)` nula em `avabot_agents`. (030-agent-preset-images)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, AutoMapper, emails transacionais da feature 025 (MailerSend, modelos embutidos). **Nenhuma dependência nova.** (031-plan-purchase-emails)
 - PostgreSQL. Migração `AddAgentPurchases`: tabela `avabot_agent_purchases` (ligada ao agente, índice `(agent_id, created_at desc)`) com carga inicial das trocas de plano e dos pacotes de tokens. (031-plan-purchase-emails)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `IHttpClientFactory` (Asaas REST v3, skill `dotnet-asaas`: PIX, boleto, cartão de crédito sem redirecionar e assinaturas), `BackgroundService` (conciliação), emails da feature 025. **Nenhuma dependência nova.** (032-asaas-payments)
+- PostgreSQL. Migração `AddAsaasPayments`: colunas de pagamento em `avabot_agent_purchases` e de pagador em `avabot_users`, tabelas `avabot_agent_subscriptions` e `avabot_payment_events`. Nenhum dado de cartão é gravado. (032-asaas-payments)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -111,9 +113,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 032-asaas-payments: Added pagamento pelo Asaas (PIX, boleto e cartão de crédito no próprio painel, sem dados de cartão guardados), pacotes de tokens a US$ 0,90 por milhão convertidos por cotação fixa, assinatura recorrente dos planos (upgrade na confirmação, downgrade agendado, Gratuito após 7 dias de atraso), webhook idempotente e conciliação. **Nenhuma dependência nova.**
 - 031-plan-purchase-emails: Added emails de troca de plano (upgrade, downgrade, ciclo) e de compra de tokens para o dono, e histórico de compras por agente (página de plano) e da conta (`/admin/purchases`), sem cobrança. **Nenhuma dependência nova.**
 - 030-agent-preset-images: Added galeria de imagens prontas para o agente (Ava e Bia), escolhida pelo dono no cartão "Imagem do agente", com a mesma regra de plano da imagem própria (personalização). **Nenhuma dependência nova.**
-- 029-agent-scoped-mcp: Added MCP por agente: tokens do agente no lugar das chaves por conta (que param na implantação), catálogo único de funções do agente usado pelo MCP e pelo chat do painel (o agente executa as funções sobre si mesmo, com confirmação para ações irreversíveis), WebSocket do painel autenticado e registro de uso. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

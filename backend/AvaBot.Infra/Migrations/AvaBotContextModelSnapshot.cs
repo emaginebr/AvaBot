@@ -631,13 +631,36 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("agent_id");
 
+                    b.Property<long?>("AgentSubscriptionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_subscription_id");
+
                     b.Property<decimal?>("Amount")
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("amount");
 
+                    b.Property<DateTime?>("AppliedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<string>("AsaasPaymentId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("asaas_payment_id");
+
                     b.Property<int?>("BillingCycle")
                         .HasColumnType("integer")
                         .HasColumnName("billing_cycle");
+
+                    b.Property<string>("CardBrand")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("card_brand");
+
+                    b.Property<string>("CardLast4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("card_last4");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
@@ -649,6 +672,10 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("currency");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
                     b.Property<string>("FromPlanKey")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -659,9 +686,21 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("from_plan_name");
 
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<int?>("PaymentMethod")
+                        .HasColumnType("integer")
+                        .HasColumnName("payment_method");
+
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("integer")
                         .HasColumnName("payment_status");
+
+                    b.Property<DateTime?>("StatusCheckedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("status_checked_at");
 
                     b.Property<string>("ToPlanKey")
                         .HasMaxLength(40)
@@ -688,6 +727,14 @@ namespace AvaBot.Infra.Migrations
                     b.HasKey("AgentPurchaseId")
                         .HasName("avabot_agent_purchases_pkey");
 
+                    b.HasIndex("AgentSubscriptionId")
+                        .HasDatabaseName("ix_agent_purchases_subscription");
+
+                    b.HasIndex("AsaasPaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agent_purchases_asaas_payment")
+                        .HasFilter("asaas_payment_id IS NOT NULL");
+
                     b.HasIndex("UserId");
 
                     b.HasIndex("AgentId", "CreatedAt")
@@ -695,6 +742,123 @@ namespace AvaBot.Infra.Migrations
                         .HasDatabaseName("ix_agent_purchases_agent_created");
 
                     b.ToTable("avabot_agent_purchases", (string)null);
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentSubscription", b =>
+                {
+                    b.Property<long>("AgentSubscriptionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_subscription_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("AgentSubscriptionId"));
+
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<string>("AsaasSubscriptionId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("asaas_subscription_id");
+
+                    b.Property<int>("BillingCycle")
+                        .HasColumnType("integer")
+                        .HasColumnName("billing_cycle");
+
+                    b.Property<DateTime?>("CanceledAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("canceled_at");
+
+                    b.Property<string>("CardBrand")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("card_brand");
+
+                    b.Property<string>("CardLast4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("card_last4");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<DateOnly?>("NextDueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("next_due_date");
+
+                    b.Property<int>("OverdueNotices")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("overdue_notices");
+
+                    b.Property<DateOnly?>("OverdueSince")
+                        .HasColumnType("date")
+                        .HasColumnName("overdue_since");
+
+                    b.Property<int>("PaymentMethod")
+                        .HasColumnType("integer")
+                        .HasColumnName("payment_method");
+
+                    b.Property<string>("PlanKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("plan_key");
+
+                    b.Property<int?>("ScheduledBillingCycle")
+                        .HasColumnType("integer")
+                        .HasColumnName("scheduled_billing_cycle");
+
+                    b.Property<string>("ScheduledPlanKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("scheduled_plan_key");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("status");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<decimal>("Value")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("value");
+
+                    b.HasKey("AgentSubscriptionId")
+                        .HasName("avabot_agent_subscriptions_pkey");
+
+                    b.HasIndex("AgentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agent_subscriptions_agent_active")
+                        .HasFilter("status IN (2,3)");
+
+                    b.HasIndex("AsaasSubscriptionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agent_subscriptions_asaas")
+                        .HasFilter("asaas_subscription_id IS NOT NULL");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_agent_subscriptions_created_by");
+
+                    b.HasIndex("AgentId", "Status")
+                        .HasDatabaseName("ix_agent_subscriptions_agent");
+
+                    b.ToTable("avabot_agent_subscriptions", (string)null);
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentTokenBalance", b =>
@@ -1124,6 +1288,52 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_password_resets", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.PaymentEvent", b =>
+                {
+                    b.Property<long>("PaymentEventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_event_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("PaymentEventId"));
+
+                    b.Property<string>("AsaasEventId")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("asaas_event_id");
+
+                    b.Property<string>("AsaasPaymentId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("asaas_payment_id");
+
+                    b.Property<string>("Event")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("event");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("outcome");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("received_at");
+
+                    b.HasKey("PaymentEventId")
+                        .HasName("avabot_payment_events_pkey");
+
+                    b.HasIndex("AsaasEventId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payment_events_event");
+
+                    b.ToTable("avabot_payment_events", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.PowerBIDataset", b =>
                 {
                     b.Property<long>("PowerBIDatasetId")
@@ -1337,6 +1547,16 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnName("user_id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("UserId"));
+
+                    b.Property<string>("AsaasCustomerId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("asaas_customer_id");
+
+                    b.Property<string>("CpfCnpj")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)")
+                        .HasColumnName("cpf_cnpj");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
@@ -1720,6 +1940,11 @@ namespace AvaBot.Infra.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_agent_purchase_agent");
 
+                    b.HasOne("AvaBot.Domain.Models.AgentSubscription", "Subscription")
+                        .WithMany()
+                        .HasForeignKey("AgentSubscriptionId")
+                        .HasConstraintName("fk_agent_purchase_subscription");
+
                     b.HasOne("AvaBot.Domain.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -1727,7 +1952,27 @@ namespace AvaBot.Infra.Migrations
 
                     b.Navigation("Agent");
 
+                    b.Navigation("Subscription");
+
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentSubscription", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_subscription_agent");
+
+                    b.HasOne("AvaBot.Domain.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .HasConstraintName("fk_agent_subscription_user");
+
+                    b.Navigation("Agent");
+
+                    b.Navigation("CreatedBy");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentTokenBalance", b =>

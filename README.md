@@ -33,7 +33,8 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - 📊 **Chat History** - Paginated sessions and messages with user context in AI prompts
 - 🔢 **Token Usage** - Every AI call (chat, search rewrite, agent test) records its token count; the dashboard shows the total per period with a daily chart and a breakdown by agent and usage type (see [docs/TOKEN_USAGE.md](docs/TOKEN_USAGE.md))
 - 🧠 **AI Models & Token Quota** - Each agent answers through the AvaBot models (Qwen by default, provider set per environment) or its own OpenAI, Qwen or Claude key, configured in the "Modelos de IA" page; AvaBot models use the monthly token quota of the agent's plan plus extra token packs, and the dashboard has a chat with the selected agent (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
-- 💳 **Agent Plans** - Every agent has a plan (Gratuito, Basic, Pro, Business, Business + BI or Max, monthly or annual with 20% off) that sets custom name and image (a ready-made character, Ava or Bia, or an uploaded file), monthly AvaBot tokens and the Telegram, WhatsApp, Power BI and MCP integrations; extra token packs never expire. No billing yet: choosing or changing a plan takes effect immediately (see [docs/PLANS.md](docs/PLANS.md))
+- 💳 **Agent Plans** - Every agent has a plan (Gratuito, Basic, Pro, Business, Business + BI or Max, monthly or annual with 20% off) that sets custom name and image (a ready-made character, Ava or Bia, or an uploaded file), monthly AvaBot tokens and the Telegram, WhatsApp, Power BI and MCP integrations; extra token packs never expire. Paid plans are billed as a recurring subscription and only take effect after the first confirmed payment (see [docs/PLANS.md](docs/PLANS.md))
+- 💰 **Payments (Asaas)** - PIX, boleto and credit card paid inside the panel (no redirect to the provider; debit card not supported yet), recurring plan subscriptions (upgrade on confirmation, downgrade scheduled for renewal, back to Gratuito after 7 days overdue), token packs at US$ 0.90 per million converted by a fixed USD/BRL rate (R$ 24,75 for 5M), idempotent webhook plus reconciliation; card number, CVV and expiry are never stored or logged (see [docs/PAYMENTS.md](docs/PAYMENTS.md))
 - 🐳 **Docker Ready** - Development and production compose files with health checks
 
 ---
@@ -150,6 +151,33 @@ APP_PORT=5000
   AvaBot mode answer "Sistema não disponível". An agent may instead use its own OpenAI, Qwen or
   Claude key, set in the "Modelos de IA" page and stored encrypted in the database
   (`POWERBI_SECRET_ENCRYPTION_KEY` protects it). See [docs/AI_MODELS.md](docs/AI_MODELS.md).
+- Payments are optional per environment. Without `Asaas__ApiKey` the API starts with payments
+  **disabled**: starting a payment answers `503` "Pagamento indisponível no momento." (upgrades and
+  token purchases are blocked; downgrades, cancellations and reads keep working). See
+  [Payments configuration](#payments-configuration-asaas).
+
+### Payments configuration (Asaas)
+
+| Variable | Default | Description |
+|---|---|---|
+| `Asaas__Environment` | `Sandbox` (`Production` in `appsettings.Production.json`) | Asaas environment |
+| `Asaas__ApiKey` | empty | API key. **Secret.** `$aact_hmlg_...` only with `Sandbox`, `$aact_prod_...` only with `Production`; empty disables payments |
+| `Asaas__WebhookToken` | empty | Expected value of the `asaas-access-token` header on `POST /api/webhooks/asaas`. **Secret.** Required when the key is set |
+| `Asaas__ApiUrl` | empty | Empty uses the environment's default URL; must be HTTPS |
+| `Asaas__UserAgent` / `Asaas__TimeoutSeconds` | `AvaBot` / `30` | |
+| `Payments__TokenCostUsdPerMillion` | `0.30` | Token cost per million (US$ 6 per 20 million) |
+| `Payments__TokenMarkup` | `3` | Sale price multiplier |
+| `Payments__UsdBrlRate` | `5.50` | Fixed USD/BRL rate, adjusted by hand |
+| `Payments__MinimumChargeBrl` | `5.00` | Asaas minimum charge; cheaper packs are shown as unavailable |
+| `Payments__PixExpirationHours` / `Payments__BoletoDueDays` | `24` / `3` | PIX validity and boleto due date |
+| `Payments__OverdueSecondNoticeDays` / `Payments__OverdueGraceDays` | `3` / `7` | Second overdue notice and fallback to Gratuito |
+| `Payments__SubscriptionInviteDays` | `7` | Notice to legacy paid agents without a subscription |
+
+Secrets: `AVABOT_ASAAS_API_KEY` and `AVABOT_ASAAS_WEBHOOK_TOKEN` (environment `production`),
+`AVABOT_HOMOLOG_ASAAS_API_KEY` and `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN` (environment `homolog`, Asaas
+Sandbox key). Both pairs are optional and map to `Asaas__ApiKey` / `Asaas__WebhookToken`. Pricing,
+subscription lifecycle, webhook, reconciliation, sensitive data and Sandbox tests:
+[docs/PAYMENTS.md](docs/PAYMENTS.md).
 
 ### 3. Accounts and authentication
 
@@ -377,6 +405,12 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 | DELETE | `/api/agents/{id}/mcp-tokens/{tokenId}` | Revoke an agent MCP token |
 | GET | `/api/agents/{id}/mcp-logs` | Agent function usage log (token and panel chat; last 90 days, paginated) |
 | POST | `/api/mcp` | MCP server (Streamable HTTP, `Authorization: Bearer avabot_agt_...`; operates only the token's agent) |
+| POST | `/api/agents/{id}/token-packs` | Buy a token pack with PIX, boleto or credit card (owner; credited on confirmation) |
+| GET / POST / DELETE | `/api/agents/{id}/subscription` | Read, create (upgrade with payment) or cancel the plan subscription |
+| PUT | `/api/agents/{id}/subscription/card` | Replace the subscription's credit card (owner) |
+| GET | `/api/purchases/{purchaseId}/payment` | Payment status, PIX QR Code or boleto line (members) |
+| POST | `/api/purchases/{purchaseId}/cancel` | Cancel a pending payment (owner) |
+| POST | `/api/webhooks/asaas` | Asaas webhook (`asaas-access-token` header; idempotent) |
 
 ### WebSocket Protocol
 
@@ -451,6 +485,8 @@ production's. Its frontend is built with `VITE_APP_ENV=homolog` (a "Homologaçã
 Production runs on the shared DigitalOcean Kubernetes cluster (`do-nyc2-emagine-k8s`, namespace `avabot`), behind Cloudflare Tunnel and ingress-nginx. Deploys are manual only (merging to `main` does not publish): Actions → **Deploy Production** (`ref`, `skip_tests`) runs `.github/workflows/deploy-prod.yml`, which tests, publishes the `avabot-api` and `avabot-web` images to GHCR and applies `deploy/k8s/avabot`. See [`deploy/k8s/README.md`](deploy/k8s/README.md) for architecture, bootstrap, rollback and operations.
 
 **Required secrets (environment `production`):** `KUBECONFIG` (deployer ServiceAccount, never the admin one), `AVABOT_CONNECTION_STRING`, `AVABOT_JWT_SECRET`, `POWERBI_SECRET_ENCRYPTION_KEY`, `GHCR_PULL_TOKEN` (+ variable `GHCR_PULL_USER`).
+
+**Optional payment secrets:** `AVABOT_ASAAS_API_KEY` (must start with `$aact_prod_`) and `AVABOT_ASAAS_WEBHOOK_TOKEN`; without them payments stay disabled. The Asaas webhook is registered in the Asaas panel with `https://avabot.net/api/webhooks/asaas` (see [docs/PAYMENTS.md](docs/PAYMENTS.md#configuração)).
 
 `POWERBI_SECRET_ENCRYPTION_KEY` is required: it is the AES-256 key that protects each
 agent's stored credentials (OpenAI API key and Power BI client secret). Use a fresh

@@ -1,8 +1,8 @@
 # Planos dos agentes
 
 > Catálogo de planos, o que cada plano libera, troca de plano, tokens mensais e avulsos, histórico de
-> compras com os emails de aviso, imagem do agente (imagem própria ou pronta) e como ajustar o
-> catálogo na configuração (features 028, 030 e 031).
+> compras com os emails de aviso, imagem do agente (imagem própria ou pronta), cobrança por assinatura
+> e preço dos tokens, e como ajustar o catálogo na configuração (features 028, 030, 031 e 032).
 
 **Created:** 2026-12-07
 **Last Updated:** 2026-12-08
@@ -19,9 +19,11 @@ Cada agente tem um **plano**. O plano define o que o agente pode fazer:
 O plano é **por agente**, não por conta. Uma conta pode ter agentes em planos diferentes, e não há
 limite de agentes no Gratuito.
 
-> **Não há cobrança nesta fase.** Os preços aparecem no painel para quando a cobrança existir, mas
-> escolher ou trocar o plano vale na hora, sem pagamento, nota fiscal nem bloqueio por falta de
-> pagamento. Os pacotes de tokens avulsos também são creditados na hora, sem preço.
+> **Cobrança ativa desde a feature 032.** Os planos pagos são cobrados por **assinatura recorrente**
+> (mensal ou anual) pelo Asaas, com PIX, boleto ou cartão de crédito, e o plano só muda depois do
+> primeiro pagamento confirmado. Os pacotes de tokens avulsos têm preço em reais e só são creditados
+> na confirmação. Formas de pagamento, assinatura, avisos e configuração em
+> [PAYMENTS.md](PAYMENTS.md).
 
 ---
 
@@ -40,7 +42,8 @@ limite de agentes no Gratuito.
   AnnualDiscountPercent / 100)`, arredondado a 2 casas; total do ano = 12 × esse valor.
 - **Business + BI**: é o Business com a integração Power BI, que soma R$ 1.000 ao preço mensal.
 - **Renovação**: cada agente tem uma data de renovação, um mês ou um ano depois da ativação, conforme
-  o ciclo. Nesta fase ela é só informativa.
+  o ciclo. Desde a feature 032, é a data da próxima cobrança da assinatura; sem renovação paga, o
+  agente volta para o Gratuito (veja [PAYMENTS.md](PAYMENTS.md#assinatura-dos-planos)).
 
 ### O que cada plano inclui
 
@@ -78,15 +81,21 @@ Com o catálogo inicial:
 Ao criar um agente (`/admin/agents/new`), o primeiro cartão é **Plano**:
 - alternância "Mensal" / "Anual (20% de desconto)";
 - um cartão por plano ativo, com preço, tokens do mês e o que inclui;
-- nenhum plano pré-selecionado. Salvar sem escolher mostra "Escolha um plano.";
-- aviso fixo: "Nesta fase não há cobrança: o plano vale assim que você salvar."
+- nenhum plano pré-selecionado. Salvar sem escolher mostra "Escolha um plano.".
+
+Desde a feature 032, **o agente sempre nasce no Gratuito**. Com um plano pago escolhido, a resposta
+traz `requiresPayment = { requiresPayment: true, planKey, billingCycle }` (nulo no Gratuito), e o
+painel segue para a página de plano com o diálogo de assinatura do plano
+escolhido aberto. O plano pago vale só depois do primeiro pagamento confirmado.
 
 No **Gratuito**, o campo Nome fica desabilitado com "Ava" e a imagem não pode ser trocada: nem por
 uma imagem pronta, nem por um arquivo próprio. O nome enviado é ignorado e o agente nasce "Ava". O endereço público continua único (`ava`, `ava-2`...).
 
-Um agente com tokens mensais no plano já nasce com o saldo do mês igual à cota do plano.
+Um agente com tokens mensais no plano recebe o saldo do mês igual à cota do plano quando a
+assinatura é confirmada.
 
-Pela API, `POST /agents` exige `planKey` (plano ativo) e `billingCycle` (`monthly` ou `annual`).
+Pela API, `POST /agents` exige `planKey` (plano ativo) e `billingCycle` (`monthly` ou `annual`); um
+plano pago vira Gratuito com `requiresPayment`.
 Pelo MCP, `criar_agente` exige `plano` e aceita `ciclo` (`mensal` ou `anual`, padrão `mensal`).
 
 ---
@@ -167,12 +176,27 @@ a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, P
 
 - **Só o dono** troca o plano. Os membros veem o plano atual e a nota "Só o dono do agente pode
   trocar o plano."; pela API, recebem 403 "Só o dono do agente pode fazer isso.".
-- **Vale na hora**, sem pagamento. As travas do painel mudam assim que a troca termina.
-- **Subir de plano** libera os recursos e muda a cota do mês para a do plano novo.
+- **Subir de plano** (ou trocar de mensal para anual) cria uma **assinatura nova**, com o valor cheio
+  do novo período e sem proporcional. O plano muda só no **primeiro pagamento confirmado**; no cartão
+  aprovado, na hora. Nesse momento, os recursos são liberados, a cota do mês passa a ser a do plano
+  novo e a assinatura anterior é substituída. Pela API, `PUT agents/{id}/plan` responde **402** com o
+  código `payment_required` e `dados = { requiresPayment: true, planKey, billingCycle }`, e o painel
+  usa `POST agents/{id}/subscription`. Uma assinatura já pendente responde **409**
+  `subscription_pending` com `{ pendingPurchaseId, lostFeatures }`.
+- **Descer para outro plano pago** (ou trocar de anual para mensal) é **agendado para a renovação**:
+  o plano atual continua até o fim do período já pago, e a renovação seguinte cobra o valor do plano
+  menor ("Muda para Pro na renovação de 08/01/2027"). A resposta traz
+  `scheduled = { planKey, planName, billingCycle, effectiveAt }`. Escolher de novo o plano atual
+  desfaz o agendamento.
+- **Trocar para o Gratuito** cancela a assinatura: nada é cobrado de novo, e o plano pago vale até o
+  fim do período já pago. Sem assinatura, a troca para o Gratuito vale na hora.
+- As travas do painel mudam assim que a troca é aplicada. Ciclo de vida da assinatura, atraso e
+  agentes antigos sem assinatura em [PAYMENTS.md](PAYMENTS.md#assinatura-dos-planos).
 - **Descer de plano** exige **confirmação**. Antes de trocar, o painel consulta o que será
   desligado (`GET agents/{id}/plan/preview`) e mostra, por exemplo: "Serão desligados: Telegram,
   Power BI, MCP. As configurações ficam guardadas e voltam se você mudar de plano de novo.". Pela
-  API, `PUT agents/{id}/plan` sem `confirm: true` responde **409** com `dados.lostFeatures`.
+  API, `PUT agents/{id}/plan` (ou `POST agents/{id}/subscription`) sem `confirm: true` responde
+  **409** `plan_change_confirmation_required` com `dados.lostFeatures`.
 - Só entram na lista os recursos que o agente usa de fato: Telegram com token, WhatsApp com sessão,
   Power BI ligado, nome ou imagem personalizados (pronta ou própria), e o MCP sempre que o plano atual
   o inclui.
@@ -182,11 +206,16 @@ a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, P
 - **Para o Gratuito**: o agente passa a aparecer como "Ava", com a imagem padrão. O nome e a imagem
   escolhidos (pronta ou própria) não são apagados e voltam quando ele sai do Gratuito. O endereço público (slug) não
   muda.
-- **Só o ciclo** (mensal ↔ anual, mesmo plano): muda o ciclo e recomeça a contagem da renovação.
+- **Só o ciclo** (mensal ↔ anual, mesmo plano): mensal → anual é uma assinatura nova, aplicada no
+  pagamento; anual → mensal é agendado para a renovação. Ao ser aplicada, a troca recomeça a contagem
+  da renovação.
 - Toda escolha ou troca fica no registro interno `avabot_agent_plan_changes` (plano anterior, plano
   novo, ciclo, quem trocou e quando), que inclui a criação e a migração. Na tela, as trocas aparecem
   no histórico de compras (`avabot_agent_purchases`), com o valor da época.
-- Cada troca envia ao dono o email `plan-changed` (upgrade, downgrade ou troca de ciclo).
+- O dono recebe o email `plan-changed`: no upgrade e na troca para anual, na confirmação do
+  pagamento; no cancelamento (ou troca para o Gratuito), na hora, com a data até a qual o plano vale;
+  em cada renovação paga, com o rótulo "Renovação do plano". O downgrade agendado não envia email ao
+  ser agendado; ele aparece na renovação.
 - Um plano retirado do catálogo não aparece para troca. O agente que já está nele mostra o selo
   "Plano retirado" e continua com as mesmas regras.
 
@@ -195,9 +224,14 @@ a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, P
 | GET | `plans` | anônimo | catálogo de planos ativos e pacotes de tokens |
 | GET | `agents/{id}/plan` | membros | plano atual, ciclo, datas, `canChange`, `planActive` e histórico de trocas (o painel usa `agents/{id}/purchases`) |
 | GET | `agents/{id}/plan/preview?planKey=&billingCycle=` | dono | o que a troca faria, sem trocar |
-| PUT | `agents/{id}/plan` | dono | troca (`planKey`, `billingCycle`, `confirm`); grava a compra e envia o email `plan-changed` |
+| PUT | `agents/{id}/plan` | dono | troca (`planKey`, `billingCycle`, `confirm`): downgrade agendado (`scheduled`) ou Gratuito; upgrade, mensal → anual ou plano pago sem assinatura → 402 `payment_required` |
+| GET | `agents/{id}/subscription` | membros | assinatura do agente (situação, forma, próxima cobrança, troca agendada, `pendingPurchaseId` e, em atraso, `overdueSince` e `graceEndsAt`) |
+| POST | `agents/{id}/subscription` | dono | assina o plano (upgrade, mensal → anual ou primeira assinatura), com pagamento |
+| DELETE | `agents/{id}/subscription` | dono | cancela; o plano vale até o fim do período pago |
+| PUT | `agents/{id}/subscription/card` | dono | troca o cartão das próximas cobranças |
 
-Contrato completo em [`specs/028-agent-plans/contracts/api.md`](../specs/028-agent-plans/contracts/api.md).
+Contrato completo em [`specs/028-agent-plans/contracts/api.md`](../specs/028-agent-plans/contracts/api.md)
+e, para a assinatura, em [`specs/032-asaas-payments/contracts/api.md`](../specs/032-asaas-payments/contracts/api.md).
 
 ---
 
@@ -221,11 +255,17 @@ não consomem tokens e o plano não limita o uso deles. Veja [AI_MODELS.md](AI_M
 
 - O dono adiciona um pacote de **1 milhão**, **5 milhões** ou **10 milhões** de tokens, em qualquer
   plano, no cartão **Tokens avulsos** de **Modelos de IA** (modo AvaBot).
-- O crédito é imediato e vale já na mensagem seguinte. Nesta fase não há cobrança.
+- **Preço**: US$ 0,90 por milhão de tokens (custo de US$ 0,30 por milhão × 3), convertido pela
+  cotação fixa da configuração (padrão R$ 5,50) e arredondado para o centavo: **R$ 24,75** (5
+  milhões) e **R$ 49,50** (10 milhões). O pacote de 1 milhão (R$ 4,95) fica **indisponível**, porque o
+  Asaas não aceita cobranças abaixo de R$ 5,00. Fórmula e configuração em
+  [PAYMENTS.md](PAYMENTS.md#preço-dos-pacotes-de-tokens).
+- O pagamento é por PIX, boleto ou cartão de crédito. O crédito entra **só na confirmação** (no
+  cartão aprovado, na hora) e vale já na mensagem seguinte.
 - O saldo avulso fica no agente (`avabot_agents.extra_token_balance`) e **não expira** na virada do
   mês.
 - Cada pacote fica no registro `avabot_agent_token_packs` (tokens, quem adicionou e quando) e no
-  histórico de compras, com valor "—". O dono recebe o email `tokens-purchased`.
+  histórico de compras, com o valor cobrado. O dono recebe o email `tokens-purchased` na confirmação.
 - No Gratuito e no Basic, que não recebem tokens mensais, os pacotes avulsos são o único jeito de
   usar os modelos da AvaBot. Sem saldo, o painel avisa: "Este plano não inclui tokens. Adicione
   tokens avulsos ou use modelos próprios.".
@@ -261,7 +301,7 @@ flowchart TD
 | Método | Rota | Quem | Descrição |
 |---|---|---|---|
 | GET | `agents/{id}/token-packs` | membros | últimos 50 pacotes, mais recentes primeiro |
-| POST | `agents/{id}/token-packs` | dono | `{ "tokens": 5000000 }`; fora da lista → 400 "Escolha um pacote da lista."; grava a compra e envia o email `tokens-purchased` |
+| POST | `agents/{id}/token-packs` | dono | `{ "tokens": 5000000, "payment": { ... } }`; fora da lista ou abaixo do mínimo → 400; cria a compra e a cobrança e responde 201 com `PaymentCheckoutInfo`; credita e envia o email `tokens-purchased` só na confirmação |
 
 ---
 
@@ -271,8 +311,10 @@ Feature 031. Cada troca de plano e cada compra de tokens avulsos vira uma **comp
 **agente** (não à conta). O histórico junta as duas, da mais recente para a mais antiga, com o valor
 que valia no momento.
 
-> **Sem cobrança.** Todas as compras têm a situação "Sem cobrança". As situações "Pago" e "Pendente"
-> ficam para a feature de cobrança.
+> **Situação do pagamento (feature 032).** As compras cobradas mostram a situação real: Aguardando
+> pagamento, Paga, Recusada, Expirada, Cancelada, Estornada ou Em revisão. As compras antigas (feature
+> 031), os downgrades e os cancelamentos continuam "Sem cobrança". Estados e transições em
+> [PAYMENTS.md](PAYMENTS.md#situação-da-compra).
 
 ### Tabela `avabot_agent_purchases`
 
@@ -283,13 +325,14 @@ Uma linha por troca de plano ou pacote de tokens, ligada ao agente pela FK `fk_a
 | Coluna | Conteúdo |
 |---|---|
 | `agent_id` | agente da compra |
-| `type` | 1 `upgrade`, 2 `downgrade`, 3 `cycle_change`, 4 `token_pack` |
+| `type` | 1 `upgrade`, 2 `downgrade`, 3 `cycle_change`, 4 `token_pack`, 5 `renewal` (feature 032) |
 | `from_plan_key`, `from_plan_name`, `to_plan_key`, `to_plan_name` | planos de origem e destino, com o nome da época; nulos nos tokens |
 | `billing_cycle` | ciclo do plano novo; nulo nos tokens |
 | `tokens` | quantidade, só nos tokens |
 | `amount`, `currency` | valor da época em `BRL`; nulo = "—" |
-| `payment_status` | 1 `not_charged` ("Sem cobrança"), único valor nesta fase |
+| `payment_status` | 1 `not_charged`, 2 `pending`, 3 `paid`, 4 `refused`, 5 `expired`, 6 `canceled`, 7 `refunded`, 8 `review` |
 | `user_id`, `created_at` | quem fez e quando (UTC) |
+| `payment_method`, `asaas_payment_id`, `agent_subscription_id`, `due_date`, `paid_at`, `card_brand`, `card_last4`, `applied_at` | dados do pagamento (feature 032); do cartão, só a bandeira e os 4 últimos dígitos |
 
 As tabelas `avabot_agent_plan_changes` e `avabot_agent_token_packs` continuam como estão e seguem
 sendo gravadas.
@@ -301,7 +344,8 @@ sendo gravadas.
 | Upgrade | plano de ordem maior (`Order`) | preço do ciclo escolhido: `MonthlyPrice` no mensal, total anual com desconto no anual |
 | Downgrade | plano de ordem menor | idem; o **Gratuito aparece como R$ 0,00** |
 | Troca de ciclo | mesmo plano, outro ciclo | idem |
-| Tokens avulsos | compra de pacote | nulo, exibido como **"—"** (os pacotes ainda não têm preço) |
+| Tokens avulsos | compra de pacote | preço em reais do pacote (feature 032); nulo ("—") nas compras antigas |
+| Renovação | renovação paga da assinatura | valor do período cobrado |
 
 - O valor é o **da época**: mudar o preço no catálogo não altera as linhas antigas. Um plano retirado
   mantém o nome e o valor gravados.
@@ -344,28 +388,37 @@ continuam no agente.
   Agente e o filtro "Agente" ("Todos os agentes" ou um agente, guardado na URL em `?agentId=`).
 
 Colunas: Data, Agente (só na página da conta), Tipo (Upgrade, Downgrade, Troca de ciclo, Tokens
-avulsos), Descrição (ex.: "Basic → Business, mensal", "Pro, mensal → anual", "5.000.000 tokens"),
-Valor (`R$ 990,00`, `R$ 0,00` ou "—"), Por e Pagamento ("Sem cobrança"). Abaixo da tabela, a nota "A
-cobrança ainda não está ativa: nenhuma compra foi cobrada.".
+avulsos, Renovação), Descrição (ex.: "Basic → Business, mensal", "Pro, mensal → anual", "5.000.000
+tokens"), Valor (`R$ 990,00`, `R$ 0,00` ou "—"), Por, Pagamento (badge da situação) e Forma ("PIX",
+"Boleto", "Cartão •••• 1234" ou "—"). Nas linhas pendentes, "Ver PIX" ou "Ver boleto" reabre o
+pagamento, e "Cancelar" (só o dono) cancela a cobrança. Abaixo da tabela, a nota "Pagamentos
+processados pelo Asaas. Os dados do cartão não ficam guardados no AvaBot.".
 
 ### Emails
 
 Cada troca de plano e cada compra de tokens envia um email **só ao dono** do agente: `plan-changed`
-(upgrade, downgrade ou troca de ciclo) e `tokens-purchased`. Os dois dizem "Nenhuma cobrança foi
-feita." e levam a `/admin/plan` e `/admin/purchases`. Uma falha no email não desfaz a ação. Detalhes
-em [EMAILS.md](EMAILS.md#troca-de-plano-e-compra-de-tokens).
+(upgrade, downgrade ou troca de ciclo) e `tokens-purchased`. Desde a feature 032, numa compra paga
+eles saem **só na confirmação do pagamento**, e o campo `paymentNote` diz como foi pago ("Pagamento
+confirmado por PIX em 08/12/2026 15:30."). No cancelamento da assinatura, a `paymentNote` diz até
+quando o plano vale; numa troca sem cobrança, "Nenhuma cobrança foi feita.". As renovações pagas
+usam o `plan-changed` com o rótulo "Renovação do plano". Os dois levam a `/admin/plan` e `/admin/purchases`. Uma falha no email não
+desfaz a ação. Detalhes em [EMAILS.md](EMAILS.md#troca-de-plano-e-compra-de-tokens).
 
 ```mermaid
 sequenceDiagram
     actor Dono
     participant API
+    participant Asaas
     participant DB as PostgreSQL
     participant Fila as Fila de email
-    Dono->>API: PUT agents/{id}/plan ou POST agents/{id}/token-packs
-    API->>DB: grava a troca ou o pacote e a linha em avabot_agent_purchases
-    API->>Fila: plan-changed ou tokens-purchased (nunca falha a ação)
-    API-->>Dono: resposta (contrato sem mudança)
-    Fila-->>Dono: email com "Nenhuma cobrança foi feita."
+    Dono->>API: POST agents/{id}/subscription ou POST agents/{id}/token-packs
+    API->>Asaas: cria a assinatura ou a cobrança
+    API->>DB: compra "Aguardando pagamento" em avabot_agent_purchases
+    API-->>Dono: 201 PaymentCheckoutInfo (PIX, boleto ou cartão)
+    Asaas->>API: aviso de pagamento confirmado (webhook ou conciliação)
+    API->>DB: aplica o plano ou credita os tokens e marca a compra "Paga"
+    API->>Fila: plan-changed ou tokens-purchased com a paymentNote (nunca falha a ação)
+    Fila-->>Dono: email com "Pagamento confirmado"
 ```
 
 ---
@@ -480,8 +533,9 @@ Gratuito e gravam um erro no log, para nunca liberar mais do que o devido.
 
 ### Ajustes comuns
 
-- **Mudar preço ou desconto**: edite `MonthlyPrice` ou `AnnualDiscountPercent`. Nesta fase não muda
-  nada nos agentes existentes, porque não há cobrança; só os valores exibidos.
+- **Mudar preço ou desconto**: edite `MonthlyPrice` ou `AnnualDiscountPercent`. Vale para as
+  assinaturas novas; as assinaturas existentes no Asaas mantêm o valor com que foram criadas, e as
+  compras já feitas mantêm o valor gravado.
 - **Mudar tokens mensais**: edite `MonthlyTokens`. Vale para a linha de cada mês quando ela nasce; o
   mês corrente de quem já tem linha só muda numa troca de plano.
 - **Mudar recursos**: ligue ou desligue os booleanos. A regra vale na próxima requisição depois do
@@ -491,7 +545,9 @@ Gratuito e gravam um erro no log, para nunca liberar mais do que o devido.
   estão nele dependem da chave para manter as regras. O plano retirado some do cadastro e da troca,
   e quem já está nele continua com as mesmas regras e vê o selo "Plano retirado". `free` e `max` não
   podem ser retirados.
-- **Mudar pacotes avulsos**: edite `TokenPacks`. Os pacotes já creditados não mudam.
+- **Mudar pacotes avulsos**: edite `TokenPacks`. Os pacotes já creditados não mudam. O preço de cada
+  pacote vem da seção `Payments` (custo, multiplicador e cotação), descrita em
+  [PAYMENTS.md](PAYMENTS.md#configuração).
 
 Para sobrescrever só num ambiente, use o `appsettings.<Ambiente>.json` ou variáveis no formato
 `Plans__Items__2__MonthlyPrice=500` (índice da lista, a partir de 0).
@@ -542,11 +598,12 @@ ORDER BY p.created_at DESC
 LIMIT 50;
 ```
 
-Histórico de compras de um agente (`type`: 1 upgrade, 2 downgrade, 3 troca de ciclo, 4 tokens):
+Histórico de compras de um agente (`type`: 1 upgrade, 2 downgrade, 3 troca de ciclo, 4 tokens,
+5 renovação):
 
 ```sql
 SELECT created_at, type, from_plan_name, to_plan_name, billing_cycle, tokens, amount,
-       payment_status, user_id
+       payment_status, payment_method, paid_at, user_id
 FROM avabot_agent_purchases
 WHERE agent_id = :id
 ORDER BY created_at DESC, agent_purchase_id DESC;
@@ -566,6 +623,7 @@ ORDER BY created_at DESC, agent_purchase_id DESC;
 - Histórico de compras e emails: [`specs/031-plan-purchase-emails/spec.md`](../specs/031-plan-purchase-emails/spec.md)
   (contratos de [API](../specs/031-plan-purchase-emails/contracts/api.md) e
   [UI](../specs/031-plan-purchase-emails/contracts/ui.md))
+- Pagamentos (Asaas): [PAYMENTS.md](PAYMENTS.md) e [`specs/032-asaas-payments/spec.md`](../specs/032-asaas-payments/spec.md)
 - Emails transacionais: [EMAILS.md](EMAILS.md)
 - Modelos de IA e cota: [AI_MODELS.md](AI_MODELS.md)
 - Consumo de tokens: [TOKEN_USAGE.md](TOKEN_USAGE.md)

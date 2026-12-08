@@ -124,8 +124,8 @@ const CurrentPlanCard = ({ plan, agentFeatures, catalog }: CurrentPlanCardProps)
         <p className="m-0 mt-auto flex items-start gap-2.5 rounded-xl border border-gray-100 bg-gray-50 px-3 py-[11px] text-[12.5px] text-ink-2">
           <AdminIcon name="info" className="mt-px h-4 w-4 text-ava-700" />
           <span>
-            <b className="font-semibold text-ink">Nesta fase não há cobrança.</b> As trocas valem na hora, e a renovação é só
-            uma data de referência.
+            <b className="font-semibold text-ink">Planos pagos são cobrados por assinatura.</b> Um upgrade vale quando o
+            pagamento é confirmado; um downgrade, na próxima renovação.
           </span>
         </p>
       </div>

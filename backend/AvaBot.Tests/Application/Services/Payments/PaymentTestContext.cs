@@ -1,0 +1,463 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Moq;
+using AvaBot.Application.Services.Email;
+using AvaBot.Application.Services.Payments;
+using AvaBot.Application.Services.Plans;
+using AvaBot.Domain.Models;
+using AvaBot.DTO;
+using AvaBot.DTO.Asaas;
+using AvaBot.DTO.Settings;
+using AvaBot.Infra.AppServices;
+using AvaBot.Infra.Interfaces.AppServices;
+using AvaBot.Infra.Interfaces.Repository;
+
+namespace AvaBot.Tests.Application.Services.Payments;
+
+/// <summary>
+/// Monta os servicos de pagamento da feature 032 sobre repositorios falsos (compras e assinaturas em memoria, com a
+/// semantica dos UPDATEs atomicos) e mocks. Todos os loggers escrevem no mesmo LogSink, para os testes de
+/// vazamento conferirem o que foi logado.
+/// </summary>
+public sealed class PaymentTestContext
+{
+    public const long AgentId = 12;
+    public const long OwnerId = 7;
+    public const long MemberId = 55;
+    public const string ValidCpf = "52998224725";
+    public const string ValidCnpj = "11222333000181";
+    public const string RemoteIp = "200.100.50.25";
+
+    /// <summary>2026-12-08 15:00 UTC = 12:00 em Brasilia.</summary>
+    public static readonly DateTime Now = new(2026, 12, 8, 15, 0, 0, DateTimeKind.Utc);
+
+    public FixedTimeProvider Time { get; } = new() { Now = new DateTimeOffset(Now) };
+    public LogSink Logs { get; } = new();
+    public PlansSettings Plans { get; } = PlansSettings.CreateDefault();
+    public PaymentsSettings Payments { get; } = new();
+
+    public Mock<IAgentRepository<Agent>> Agents { get; } = new();
+    public Mock<IUserRepository<User>> Users { get; } = new();
+    public FakePurchaseRepository Purchases { get; } = new();
+    public FakeSubscriptionRepository Subscriptions { get; } = new();
+    public Mock<IAgentPlanChangeRepository<AgentPlanChange>> PlanChanges { get; } = new();
+    public Mock<IAgentTokenBalanceRepository<AgentTokenBalance>> Balances { get; } = new();
+    public Mock<IAgentImageRepository<AgentImage>> Images { get; } = new();
+    public Mock<IAgentTokenPackRepository<AgentTokenPack>> TokenPackRepo { get; } = new();
+    public Mock<IEmailNotificationService> Emails { get; } = new();
+    public Mock<IUnitOfWork> UnitOfWork { get; } = new();
+    public Mock<IPaymentEventRepository> Events { get; } = new();
+    public Mock<IAsaasAppService> AsaasMock { get; } = new();
+
+    /// <summary>Quando preenchido antes de usar o Apply, substitui o SubscriptionService como hook.</summary>
+    public Mock<ISubscriptionPaymentHook>? HookMock { get; set; }
+
+    public IAsaasAppService Asaas { get; private set; }
+    public FakeHttpHandler? Http { get; private set; }
+
+    public Agent Agent { get; }
+    public User Owner { get; }
+    public User Member { get; }
+
+    /// <summary>Saldo avulso devolvido por GetAgentQuotaStateAsync.</summary>
+    public long ExtraBalance { get; set; } = 7_000_000;
+
+    public List<string> UserBillingUpdates { get; } = new();
+
+    public PaymentTestContext(bool asaasConfigured = true)
+    {
+        Asaas = AsaasMock.Object;
+        AsaasMock.SetupGet(a => a.IsConfigured).Returns(asaasConfigured);
+
+        Owner = new User { UserId = OwnerId, Name = "Rodrigo", Email = "dono@exemplo.com" };
+        Member = new User { UserId = MemberId, Name = "Membro", Email = "membro@exemplo.com" };
+        Agent = new Agent
+        {
+            AgentId = AgentId,
+            OwnerUserId = OwnerId,
+            Name = "Loja Azul",
+            Slug = "loja-azul",
+            PlanKey = PlanKeys.Free,
+            BillingCycle = BillingCycle.Monthly,
+            PlanStartedAt = Now.AddDays(-10),
+            PlanRenewsAt = Now.AddDays(20)
+        };
+
+        Agents.Setup(r => r.GetByIdAsync(AgentId)).ReturnsAsync(() => Agent);
+        Agents.Setup(r => r.GetByIdAsync(AgentId, OwnerId)).ReturnsAsync(() => Agent);
+        Agents.Setup(r => r.GetByIdAsync(AgentId, MemberId)).ReturnsAsync(() => Agent);
+        Agents.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        Users.Setup(r => r.GetByIdAsync(OwnerId)).ReturnsAsync(() => Owner);
+        Users.Setup(r => r.GetByIdAsync(MemberId)).ReturnsAsync(() => Member);
+        Users.Setup(r => r.UpdateBillingAsync(It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Callback<long, string?, string?>((id, cpf, customer) => UserBillingUpdates.Add($"{id}|{cpf}|{customer}"))
+            .Returns(Task.CompletedTask);
+
+        PlanChanges.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>())).ReturnsAsync((AgentPlanChange c) => c);
+        Images.Setup(r => r.GetHashAsync(It.IsAny<long>())).ReturnsAsync((string?)null);
+        TokenPackRepo.Setup(r => r.AddAsync(It.IsAny<AgentTokenPack>())).ReturnsAsync((AgentTokenPack p) => p);
+        Balances.Setup(r => r.GetAgentQuotaStateAsync(AgentId)).ReturnsAsync(() => new AgentQuotaState(Agent.PlanKey, ExtraBalance));
+        UnitOfWork.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>())).Returns((Func<Task> work) => work());
+        Events.Setup(e => e.TryAddAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<DateTime>()))
+            .ReturnsAsync(true);
+    }
+
+    public ILogger<T> Logger<T>() => new ListLogger<T>(Logs);
+
+    /// <summary>Troca o mock do Asaas pelo AsaasAppService real, falando com um HttpMessageHandler falso.</summary>
+    public FakeHttpHandler UseRealAsaas(Func<HttpRequestMessage, string?, HttpResponseMessage> respond)
+    {
+        Http = new FakeHttpHandler(respond);
+        var settings = new AsaasSettings { ApiKey = "$aact_hmlg_chave-de-teste", WebhookToken = "whk" };
+        var client = new HttpClient(Http) { BaseAddress = new Uri(settings.ResolveApiUrl()) };
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(AsaasAppService.HTTP_CLIENT_NAME)).Returns(client);
+        Asaas = new AsaasAppService(factory.Object, Options.Create(settings), Logger<AsaasAppService>());
+        return Http;
+    }
+
+    // ---------- Servicos (montados sob demanda, uma instancia por contexto) ----------
+
+    private IAgentPlanPolicy? _policy;
+    public IAgentPlanPolicy Policy => _policy ??= new AgentPlanPolicy(Options.Create(Plans), Logger<AgentPlanPolicy>());
+
+    private TokenPricing? _pricing;
+    public TokenPricing Pricing => _pricing ??= new TokenPricing(Options.Create(Payments));
+
+    private PaymentCustomerService? _customers;
+    public PaymentCustomerService Customers => _customers ??= new PaymentCustomerService(Users.Object, Asaas, Logger<PaymentCustomerService>());
+
+    private PaymentCheckoutFactory? _checkout;
+    public PaymentCheckoutFactory Checkout => _checkout ??= new PaymentCheckoutFactory(Asaas, Logger<PaymentCheckoutFactory>());
+
+    private SubscriptionService? _subscriptionService;
+    public SubscriptionService SubscriptionService => _subscriptionService ??= new SubscriptionService(
+        Agents.Object, Users.Object, Subscriptions, Purchases, PlanChanges.Object, Balances.Object, Policy, Asaas, Emails.Object,
+        UnitOfWork.Object, Options.Create(Payments), Time, Logger<SubscriptionService>());
+
+    private AgentPlanService? _plans;
+    public AgentPlanService PlanService => _plans ??= new AgentPlanService(
+        Agents.Object, PlanChanges.Object, Balances.Object, Images.Object, Policy, new AgentPurchaseService(Purchases, Agents.Object),
+        Users.Object, Emails.Object, Logger<AgentPlanService>(), () => Time.UtcNow, UnitOfWork.Object, SubscriptionService);
+
+    private TokenPackService? _tokenPacks;
+    public TokenPackService TokenPacks => _tokenPacks ??= new TokenPackService(Agents.Object, TokenPackRepo.Object, Balances.Object, Logger<TokenPackService>());
+
+    private PaymentApplyService? _apply;
+    public PaymentApplyService Apply => _apply ??= new PaymentApplyService(
+        Purchases, Agents.Object, Users.Object, Balances.Object, TokenPacks, PlanService,
+        HookMock?.Object ?? SubscriptionService, Emails.Object, UnitOfWork.Object, Time, Logger<PaymentApplyService>());
+
+    private PaymentWebhookService? _webhook;
+    public PaymentWebhookService Webhook => _webhook ??= new PaymentWebhookService(
+        Events.Object, Purchases, Asaas, Apply, HookMock?.Object ?? SubscriptionService, Time, Logger<PaymentWebhookService>());
+
+    private PaymentQueryService? _query;
+    public PaymentQueryService Query => _query ??= new PaymentQueryService(Purchases, Agents.Object, Asaas, Apply, Checkout, Time,
+        Logger<PaymentQueryService>());
+
+    private TokenCheckoutService? _tokenCheckout;
+    public TokenCheckoutService TokenCheckout => _tokenCheckout ??= new TokenCheckoutService(
+        Agents.Object, Users.Object, Purchases, Policy, Asaas, Pricing, Customers, Apply, Checkout, Options.Create(Payments), Time,
+        Logger<TokenCheckoutService>());
+
+    private SubscriptionCheckoutService? _subscriptionCheckout;
+    public SubscriptionCheckoutService SubscriptionCheckout => _subscriptionCheckout ??= new SubscriptionCheckoutService(
+        Agents.Object, Users.Object, Subscriptions, Purchases, Policy, Asaas, PlanService, Customers, Apply, Checkout,
+        Options.Create(Payments), Time, Logger<SubscriptionCheckoutService>());
+
+    // ---------- Dados de apoio ----------
+
+    public AgentPurchase SeedTokenPurchase(long tokens = 5_000_000, decimal amount = 24.75m,
+        PurchasePaymentStatus status = PurchasePaymentStatus.Pending, PaymentMethod method = PaymentMethod.Pix,
+        string? paymentId = "pay_100", DateTime? createdAt = null) =>
+        Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId,
+            Type = PurchaseType.TokenPack,
+            Tokens = tokens,
+            Amount = amount,
+            PaymentStatus = status,
+            PaymentMethod = method,
+            AsaasPaymentId = paymentId,
+            UserId = OwnerId,
+            CreatedAt = createdAt ?? Now.AddMinutes(-10),
+            Agent = Agent
+        });
+
+    public AgentSubscription SeedSubscription(string planKey = PlanKeys.Business, BillingCycle cycle = BillingCycle.Monthly,
+        AgentSubscriptionStatus status = AgentSubscriptionStatus.Active, string? asaasId = "sub_1",
+        PaymentMethod method = PaymentMethod.CreditCard, decimal? value = null) =>
+        Subscriptions.Seed(new AgentSubscription
+        {
+            AgentId = AgentId,
+            AsaasSubscriptionId = asaasId,
+            PlanKey = planKey,
+            BillingCycle = cycle,
+            Value = value ?? AgentPurchaseService.Amount(Plans.Find(planKey)!, cycle),
+            PaymentMethod = method,
+            Status = status,
+            CreatedAt = Now.AddDays(-40),
+            Agent = Agent
+        });
+
+    public static AsaasPaymentInfo Payment(string id = "pay_100", string status = AsaasPaymentStatus.CONFIRMED, decimal value = 24.75m,
+        string billingType = AsaasBillingType.PIX, string? subscription = null, string dueDate = "2026-12-08") => new()
+    {
+        Id = id,
+        Status = status,
+        Value = value,
+        BillingType = billingType,
+        Subscription = subscription,
+        DueDate = dueDate
+    };
+
+    public static PaymentInfo Pix(string? cpf = ValidCpf) => new() { Method = PaymentEnumNames.Pix, CpfCnpj = cpf };
+
+    public static PaymentInfo Boleto(string? cpf = ValidCpf) => new() { Method = PaymentEnumNames.Boleto, CpfCnpj = cpf };
+
+    public static PaymentInfo Card(string? cpf = ValidCpf) => new()
+    {
+        Method = PaymentEnumNames.CreditCard,
+        CpfCnpj = cpf,
+        CreditCard = TestCard(),
+        CreditCardHolder = TestHolder()
+    };
+
+    /// <summary>Cartao de teste do Asaas (contracts/api.md).</summary>
+    public static CreditCardInfo TestCard() => new()
+    {
+        HolderName = "NOME IMPRESSO",
+        Number = "5162306219378829",
+        ExpiryMonth = "05",
+        ExpiryYear = "2028",
+        Ccv = "318"
+    };
+
+    public static CreditCardHolderInfo TestHolder() => new()
+    {
+        Name = "Nome do titular",
+        Email = "titular@exemplo.com",
+        CpfCnpj = ValidCpf,
+        PostalCode = "01310100",
+        AddressNumber = "1000",
+        Phone = "11999999999"
+    };
+
+    public static readonly JsonSerializerOptions SnapshotJson = new()
+    {
+        ReferenceHandler = ReferenceHandler.IgnoreCycles,
+        WriteIndented = false
+    };
+}
+
+/// <summary>Linhas de log capturadas: mensagem formatada, valores dos parametros e excecao.</summary>
+public sealed class LogSink
+{
+    public ConcurrentQueue<(LogLevel Level, string Text)> Entries { get; } = new();
+
+    public string All => string.Join("\n", Entries.Select(e => e.Text));
+}
+
+public sealed class ListLogger<T> : ILogger<T>
+{
+    private readonly LogSink _sink;
+
+    public ListLogger(LogSink sink) => _sink = sink;
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        var text = new StringBuilder(formatter(state, exception));
+        if (state is IEnumerable<KeyValuePair<string, object?>> values)
+            foreach (var kv in values)
+                text.Append(" | ").Append(kv.Key).Append('=').Append(kv.Value);
+        if (exception != null)
+            text.Append(" | ").Append(exception);
+        _sink.Entries.Enqueue((logLevel, text.ToString()));
+    }
+}
+
+/// <summary>HttpMessageHandler falso: grava cada requisicao (com o corpo lido) e responde pela funcao dada.</summary>
+public sealed class FakeHttpHandler : HttpMessageHandler
+{
+    private readonly Func<HttpRequestMessage, string?, HttpResponseMessage> _respond;
+
+    public FakeHttpHandler(Func<HttpRequestMessage, string?, HttpResponseMessage> respond) => _respond = respond;
+
+    public List<(HttpRequestMessage Request, string? Body)> Requests { get; } = new();
+
+    public (HttpRequestMessage Request, string? Body) Last => Requests[^1];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var body = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+        Requests.Add((request, body));
+        return _respond(request, body);
+    }
+
+    public static HttpResponseMessage Json(HttpStatusCode status, string json) =>
+        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    public static HttpResponseMessage Ok(string json) => Json(HttpStatusCode.OK, json);
+}
+
+/// <summary>
+/// Compras em memoria. DbStatus e Applied fazem o papel do banco nos UPDATEs atomicos (TryUpdateStatusAsync e
+/// TryMarkAppliedAsync); Snapshots guarda o JSON de cada gravacao.
+/// </summary>
+public sealed class FakePurchaseRepository : IAgentPurchaseRepository<AgentPurchase>
+{
+    private long _nextId = 100;
+
+    public List<AgentPurchase> Items { get; } = new();
+    public Dictionary<long, PurchasePaymentStatus> DbStatus { get; } = new();
+    public HashSet<long> Applied { get; } = new();
+    public List<string> Snapshots { get; } = new();
+    public int UpdateCount { get; private set; }
+
+    public AgentPurchase Seed(AgentPurchase purchase)
+    {
+        if (purchase.AgentPurchaseId == 0)
+            purchase.AgentPurchaseId = _nextId++;
+        Items.Add(purchase);
+        DbStatus[purchase.AgentPurchaseId] = purchase.PaymentStatus;
+        if (purchase.AppliedAt != null)
+            Applied.Add(purchase.AgentPurchaseId);
+        return purchase;
+    }
+
+    private PurchasePaymentStatus StatusOf(AgentPurchase p) => DbStatus.TryGetValue(p.AgentPurchaseId, out var s) ? s : p.PaymentStatus;
+
+    private void Snapshot(AgentPurchase p) => Snapshots.Add(JsonSerializer.Serialize(p, PaymentTestContext.SnapshotJson));
+
+    public Task<AgentPurchase> AddAsync(AgentPurchase purchase)
+    {
+        Seed(purchase);
+        Snapshot(purchase);
+        return Task.FromResult(purchase);
+    }
+
+    public Task<(List<AgentPurchase> Items, int Total)> ListByAgentAsync(long agentId, int page, int pageSize)
+    {
+        var all = Items.Where(p => p.AgentId == agentId).OrderByDescending(p => p.CreatedAt).ToList();
+        return Task.FromResult((all.Skip((page - 1) * pageSize).Take(pageSize).ToList(), all.Count));
+    }
+
+    public Task<(List<AgentPurchase> Items, int Total)> ListByAgentsAsync(IReadOnlyCollection<long> agentIds, int page, int pageSize)
+    {
+        var all = Items.Where(p => agentIds.Contains(p.AgentId)).OrderByDescending(p => p.CreatedAt).ToList();
+        return Task.FromResult((all.Skip((page - 1) * pageSize).Take(pageSize).ToList(), all.Count));
+    }
+
+    public Task<AgentPurchase?> GetByIdAsync(long agentPurchaseId) =>
+        Task.FromResult(Items.FirstOrDefault(p => p.AgentPurchaseId == agentPurchaseId));
+
+    public Task<AgentPurchase?> GetByAsaasPaymentIdAsync(string asaasPaymentId) =>
+        Task.FromResult(Items.FirstOrDefault(p => p.AsaasPaymentId == asaasPaymentId));
+
+    public Task<AgentPurchase> UpdateAsync(AgentPurchase purchase)
+    {
+        UpdateCount++;
+        DbStatus[purchase.AgentPurchaseId] = purchase.PaymentStatus;
+        Snapshot(purchase);
+        return Task.FromResult(purchase);
+    }
+
+    public Task<List<AgentPurchase>> ListPendingAsync(DateTime olderThan, int limit) =>
+        Task.FromResult(Items
+            .Where(p => StatusOf(p) == PurchasePaymentStatus.Pending && !string.IsNullOrWhiteSpace(p.AsaasPaymentId) && p.CreatedAt < olderThan)
+            .OrderBy(p => p.CreatedAt).Take(limit).ToList());
+
+    public Task<AgentPurchase?> GetPendingTokenPackAsync(long agentId, long tokens) =>
+        Task.FromResult(Items
+            .Where(p => p.AgentId == agentId && p.Type == PurchaseType.TokenPack && p.Tokens == tokens && StatusOf(p) == PurchasePaymentStatus.Pending)
+            .OrderByDescending(p => p.CreatedAt).FirstOrDefault());
+
+    public Task<List<AgentPurchase>> ListBySubscriptionAsync(long agentSubscriptionId) =>
+        Task.FromResult(Items.Where(p => p.AgentSubscriptionId == agentSubscriptionId)
+            .OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.AgentPurchaseId).ToList());
+
+    public Task<bool> TryMarkAppliedAsync(long agentPurchaseId, DateTime appliedAt) => Task.FromResult(Applied.Add(agentPurchaseId));
+
+    public Task<bool> TryUpdateStatusAsync(long agentPurchaseId, PurchasePaymentStatus from, PurchasePaymentStatus to, DateTime checkedAt)
+    {
+        if (!DbStatus.TryGetValue(agentPurchaseId, out var current) || current != from)
+            return Task.FromResult(false);
+        DbStatus[agentPurchaseId] = to;
+        return Task.FromResult(true);
+    }
+}
+
+/// <summary>Assinaturas em memoria; Snapshots guarda o JSON de cada gravacao.</summary>
+public sealed class FakeSubscriptionRepository : IAgentSubscriptionRepository<AgentSubscription>
+{
+    private long _nextId = 90;
+
+    public List<AgentSubscription> Items { get; } = new();
+    public List<string> Snapshots { get; } = new();
+    public List<long> AgentIdsWithoutSubscription { get; } = new();
+
+    public AgentSubscription Seed(AgentSubscription subscription)
+    {
+        if (subscription.AgentSubscriptionId == 0)
+            subscription.AgentSubscriptionId = _nextId++;
+        Items.Add(subscription);
+        return subscription;
+    }
+
+    private void Snapshot(AgentSubscription s) => Snapshots.Add(JsonSerializer.Serialize(s, PaymentTestContext.SnapshotJson));
+
+    public Task<AgentSubscription?> GetByIdAsync(long agentSubscriptionId) =>
+        Task.FromResult(Items.FirstOrDefault(s => s.AgentSubscriptionId == agentSubscriptionId));
+
+    public Task<AgentSubscription?> GetActiveByAgentAsync(long agentId) =>
+        Task.FromResult(Items.FirstOrDefault(s => s.AgentId == agentId
+            && s.Status is AgentSubscriptionStatus.Active or AgentSubscriptionStatus.Overdue));
+
+    public Task<AgentSubscription?> GetPendingByAgentAsync(long agentId) =>
+        Task.FromResult(Items.Where(s => s.AgentId == agentId && s.Status == AgentSubscriptionStatus.Pending)
+            .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.AgentSubscriptionId).FirstOrDefault());
+
+    public Task<AgentSubscription?> GetByAsaasIdAsync(string asaasSubscriptionId) =>
+        Task.FromResult(Items.FirstOrDefault(s => s.AsaasSubscriptionId == asaasSubscriptionId));
+
+    public Task<AgentSubscription> AddAsync(AgentSubscription subscription)
+    {
+        Seed(subscription);
+        Snapshot(subscription);
+        return Task.FromResult(subscription);
+    }
+
+    public Task<AgentSubscription> UpdateAsync(AgentSubscription subscription)
+    {
+        Snapshot(subscription);
+        return Task.FromResult(subscription);
+    }
+
+    public Task<List<AgentSubscription>> ListOverdueAsync(DateOnly today) =>
+        Task.FromResult(Items.Where(s => s.Status == AgentSubscriptionStatus.Overdue && s.OverdueSince <= today).ToList());
+
+    public Task<List<AgentSubscription>> ListCanceledEndingAsync(DateTime now) =>
+        Task.FromResult(Items.Where(s => s.Status == AgentSubscriptionStatus.Canceled && s.EndsAt != null && s.EndsAt <= now).ToList());
+
+    public Task<List<AgentSubscription>> ListByAgentAsync(long agentId) =>
+        Task.FromResult(Items.Where(s => s.AgentId == agentId)
+            .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.AgentSubscriptionId).ToList());
+
+    public Task<List<AgentSubscription>> ListCurrentAsync() =>
+        Task.FromResult(Items.Where(s => s.Status is AgentSubscriptionStatus.Active or AgentSubscriptionStatus.Overdue
+            && !string.IsNullOrWhiteSpace(s.AsaasSubscriptionId)).ToList());
+
+    public Task<List<long>> ListAgentIdsWithoutSubscriptionAsync(string freePlanKey, DateTime renewsBefore) =>
+        Task.FromResult(AgentIdsWithoutSubscription.ToList());
+}

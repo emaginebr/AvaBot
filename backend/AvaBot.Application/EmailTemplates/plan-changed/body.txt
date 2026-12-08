@@ -10,7 +10,7 @@ Valor: {{amountLabel}}
 
 Feito por {{actorName}} em {{changedAt}}.
 
-Nenhuma cobrança foi feita. A cobrança será ativada em breve, e você será avisado antes.
+{{paymentNote}}
 
 Ver o plano: {{planUrl}}
 Histórico de compras: {{purchasesUrl}}

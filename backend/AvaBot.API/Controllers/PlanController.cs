@@ -2,15 +2,19 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
+using AvaBot.API.Filters;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Payments;
 using AvaBot.Application.Services.Plans;
 using AvaBot.DTO;
+using AvaBot.Infra.Interfaces.AppServices;
 
 namespace AvaBot.API.Controllers;
 
 /// <summary>
 /// Planos dos agentes (feature 028, contracts/api.md): catalogo, plano do agente, previa e troca, e
-/// pacotes de tokens avulsos. Nao ha cobranca: escolher ou trocar vale na hora.
+/// pacotes de tokens avulsos. Feature 032: o pacote de tokens e pago pelo Asaas (PIX, boleto ou cartao) e so e
+/// creditado na confirmacao; o catalogo traz o preco dos pacotes e a disponibilidade do pagamento.
 /// </summary>
 [Authorize]
 [ApiController]
@@ -18,26 +22,32 @@ public class PlanController : ControllerBase
 {
     private readonly AgentPlanService _planService;
     private readonly TokenPackService _tokenPackService;
+    private readonly TokenCheckoutService _checkoutService;
     private readonly IValidator<AgentPlanChangeInfo> _changeValidator;
-    private readonly IValidator<TokenPackInsertInfo> _packValidator;
+    private readonly IValidator<TokenPackPurchaseInfo> _packValidator;
 
     public PlanController(
         AgentPlanService planService,
         TokenPackService tokenPackService,
+        TokenCheckoutService checkoutService,
         IValidator<AgentPlanChangeInfo> changeValidator,
-        IValidator<TokenPackInsertInfo> packValidator)
+        IValidator<TokenPackPurchaseInfo> packValidator)
     {
         _planService = planService;
         _tokenPackService = tokenPackService;
+        _checkoutService = checkoutService;
         _changeValidator = changeValidator;
         _packValidator = packValidator;
     }
 
-    /// <summary>Catalogo de planos ativos, na ordem de exibicao, e os pacotes de tokens avulsos.</summary>
+    /// <summary>
+    /// Catalogo de planos ativos, na ordem de exibicao, os pacotes de tokens avulsos com o preco (tokenPackPrices) e
+    /// a disponibilidade do pagamento (payments).
+    /// </summary>
     [AllowAnonymous]
     [HttpGet("plans")]
     public IActionResult GetCatalog() =>
-        Ok(Result<PlanCatalogInfo>.Success(_planService.GetCatalog(), "Planos listados com sucesso"));
+        Ok(Result<PlanCatalogInfo>.Success(_checkoutService.DecorateCatalog(_planService.GetCatalog()), "Planos listados com sucesso"));
 
     /// <summary>Plano atual do agente, ciclo, datas e historico. Qualquer membro.</summary>
     [HttpGet("agents/{id:long}/plan")]
@@ -100,19 +110,26 @@ public class PlanController : ControllerBase
         }
     }
 
-    /// <summary>Adiciona um pacote de tokens avulsos (credito imediato). So o dono. Devolve o saldo.</summary>
+    /// <summary>
+    /// Compra um pacote de tokens avulsos (feature 032): cria a compra e a cobranca e responde 201 com o
+    /// PaymentCheckoutInfo. O credito entra so na confirmacao (no cartao aprovado, ja na resposta). So o dono.
+    /// 402 cartao recusado; 409 compra pendente igual (com o checkout dela); 503 pagamento desligado.
+    /// </summary>
+    [SensitivePayload]
     [HttpPost("agents/{id:long}/token-packs")]
-    public async Task<IActionResult> AddTokenPack(long id, [FromBody] TokenPackInsertInfo info)
+    public async Task<IActionResult> BuyTokenPack(long id, [FromBody] TokenPackPurchaseInfo info, CancellationToken cancellationToken)
     {
         try
         {
-            await _packValidator.ValidateAndThrowAsync(info);
-            var result = await _tokenPackService.AddAsync(id, User.GetUserId(), info.Tokens);
-            return Ok(Result<TokenQuotaInfo>.Success(result, "Pacote de tokens adicionado"));
+            await _packValidator.ValidateAndThrowAsync(info, cancellationToken);
+            var result = await _checkoutService.StartAsync(id, User.GetUserId(), info.Tokens, info.Payment,
+                PaymentResults.RemoteIp(HttpContext), cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, Result<PaymentCheckoutInfo>.Success(result,
+                result.Status == PurchasePaymentStatus.Paid.ToKey() ? "Pagamento confirmado" : "Pagamento criado"));
         }
         catch (Exception ex) when (ex is not PlanFeatureUnavailableException)
         {
-            return Failure(ex, "adicionar o pacote de tokens");
+            return PaymentResults.Failure(this, ex);
         }
     }
 
@@ -121,6 +138,16 @@ public class PlanController : ControllerBase
         ValidationException validation => BadRequest(Result<object>.Failure(
             validation.Errors.Select(e => e.ErrorMessage).FirstOrDefault() ?? validation.Message,
             validation.Errors.Select(e => e.ErrorMessage).Distinct().ToArray())),
+        // Feature 032 (T042): upgrade, troca para anual ou plano pago sem assinatura so com pagamento.
+        PaymentRequiredException payment => StatusCode(StatusCodes.Status402PaymentRequired, new Result<RequiresPaymentInfo>
+        {
+            Sucesso = false,
+            Mensagem = payment.Message,
+            Erros = new[] { PaymentRequiredException.ErrorCode },
+            Dados = payment.Info
+        }),
+        PaymentUnavailableException or AsaasException => StatusCode(StatusCodes.Status503ServiceUnavailable,
+            Result<object>.Failure(PaymentUnavailableException.DefaultMessage, new[] { "payment_unavailable" })),
         PlanChangeConfirmationRequiredException confirm => Conflict(new Result<PlanChangeConfirmationInfo>
         {
             Sucesso = false,

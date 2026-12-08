@@ -3,7 +3,7 @@ import type { AdminIconName } from '../AdminIcon'
 import StatusBadge from '../ui/StatusBadge'
 import type { StatusTone } from '../ui/StatusBadge'
 
-type ConnectionTone = Exclude<StatusTone, 'info'>
+type ConnectionTone = Exclude<StatusTone, 'info' | 'orange'>
 
 export interface ConnectionItem {
   key: string

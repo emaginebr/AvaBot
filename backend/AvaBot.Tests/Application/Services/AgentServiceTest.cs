@@ -523,11 +523,46 @@ public class AgentServiceTest
         Assert.NotNull(change);
         Assert.Equal(31, change!.AgentId);
         Assert.Null(change.FromPlanKey);
-        Assert.Equal(PlanKeys.Business, change.ToPlanKey);
+        // Feature 032 (R10): o plano pago pedido vira Gratuito ate a assinatura ser paga.
+        Assert.Equal(PlanKeys.Free, change.ToPlanKey);
         Assert.Equal(BillingCycle.Annual, change.BillingCycle);
         Assert.Equal(OwnerId, change.ChangedByUserId);
         Assert.Equal(PlanChangeReason.Created, change.Reason);
         Assert.Equal(agent.PlanStartedAt, change.CreatedAt);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldStoreTheFreePlan_WhenAPaidPlanIsRequested()
+    {
+        ArrangeCreate();
+
+        var agent = await _sut.CreateAsync(new AgentInsertInfo { Name = "Loja", PlanKey = PlanKeys.Business, BillingCycle = "annual" }, OwnerId);
+
+        // Feature 032 (R10): nada pago sem pagamento; o nome pedido fica guardado.
+        Assert.Equal(PlanKeys.Free, agent.PlanKey);
+        Assert.Equal(BillingCycle.Annual, agent.BillingCycle);
+        Assert.Equal("Loja", agent.Name);
+    }
+
+    [Theory]
+    [InlineData(PlanKeys.Business, "annual", true)]
+    [InlineData(PlanKeys.Basic, "monthly", true)]
+    [InlineData(PlanKeys.Free, "monthly", false)]
+    [InlineData("platinum", "monthly", false)]
+    [InlineData(PlanKeys.Pro, "weekly", false)]
+    public void RequiresPaymentFor_ShouldReturnThePaidPlanAndCycle(string planKey, string cycle, bool expected)
+    {
+        var info = _sut.RequiresPaymentFor(new AgentInsertInfo { Name = "Loja", PlanKey = planKey, BillingCycle = cycle });
+
+        if (!expected)
+        {
+            Assert.Null(info);
+            return;
+        }
+        Assert.NotNull(info);
+        Assert.True(info!.RequiresPayment);
+        Assert.Equal(planKey, info.PlanKey);
+        Assert.Equal(cycle, info.BillingCycle);
     }
 
     [Theory]
