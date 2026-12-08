@@ -2,11 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import AgentForm from '../../components/admin/AgentForm'
-import {
-  PLAN_PARAM_AGENT,
-  PLAN_PARAM_CYCLE,
-  PLAN_PARAM_SUBSCRIBE,
-} from '../../components/admin/plans/planFormat'
+import { checkoutUrl } from '../../components/admin/payments/checkout/checkoutParams'
 import PageHeader from '../../components/admin/ui/PageHeader'
 import { AgentService } from '../../Services/AgentService'
 import { useAgentStore } from '../../stores/useAgentStore'
@@ -75,16 +71,19 @@ const AgentFormPage = () => {
           const planKey = info.planKey || data.planKey
           const billingCycle = info.billingCycle || data.billingCycle || 'monthly'
           if (planKey && planKey !== FREE_PLAN_KEY) {
-            toast.success('Agente criado no plano Gratuito. Assine o plano escolhido para liberar os recursos.')
+            // O aviso "Agente criado no plano Gratuito…" aparece no passo 1 do checkout (origem agente-novo).
             await loadAgents()
             const created = useAgentStore.getState().agents.find((a) => a.agentId === result.dados.agentId) ?? result.dados
             selectAgent(created)
-            const params = new URLSearchParams({
-              [PLAN_PARAM_AGENT]: String(created.agentId),
-              [PLAN_PARAM_SUBSCRIBE]: planKey,
-              [PLAN_PARAM_CYCLE]: billingCycle,
-            })
-            navigate(`/admin/plan?${params}`)
+            navigate(
+              checkoutUrl({
+                tipo: 'assinatura',
+                agente: created.agentId,
+                plano: planKey,
+                ciclo: billingCycle,
+                origem: 'agente-novo',
+              }),
+            )
             return
           }
         }

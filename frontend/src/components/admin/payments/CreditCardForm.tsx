@@ -6,6 +6,7 @@ import AdminIcon from '../AdminIcon'
 import Button from '../ui/Button'
 import Field from '../ui/Field'
 import { Input } from '../ui/Input'
+import { cx } from '../ui/cx'
 import CpfCnpjField from './CpfCnpjField'
 import {
   CARD_BRAND_LABELS,
@@ -35,8 +36,15 @@ export interface CardHolderDefaults {
 interface CreditCardFormProps {
   /** Prefixo dos ids dos campos (único na tela). */
   idPrefix: string
-  /** "Pagar R$ 24,75" ou "Salvar cartão". */
-  submitLabel: string
+  /** "Pagar R$ 24,75" ou "Salvar cartão" (ignorado com `hideSubmit`). */
+  submitLabel?: string
+  /** id do `<form>`, para um botão de envio fora dele (`form="…"`, rodapé do checkout). */
+  formId?: string
+  /**
+   * Sem o botão interno nem a nota de segurança do rodapé: quem usa põe o envio no próprio rodapé
+   * (`type="submit" form={formId}`) e a nota acima dos campos.
+   */
+  hideSubmit?: boolean
   /** Titular: sem isso, vem o nome e o email da conta. */
   defaultHolder?: CardHolderDefaults
   /**
@@ -83,7 +91,15 @@ const FIELD_ORDER: FieldKey[] = [
  * store, localStorage, sessionStorage, cookie ou console; o estado some ao desmontar, o número e o
  * CVV são apagados depois de qualquer envio e todo o cartão depois de um envio aprovado.
  */
-const CreditCardForm = ({ idPrefix, submitLabel, defaultHolder, onSubmit, disabled = false }: CreditCardFormProps) => {
+const CreditCardForm = ({
+  idPrefix,
+  submitLabel = 'Pagar',
+  formId,
+  hideSubmit = false,
+  defaultHolder,
+  onSubmit,
+  disabled = false,
+}: CreditCardFormProps) => {
   const user = useAuthStore((state) => state.user)
   const [number, setNumber] = useState('')
   const [printedName, setPrintedName] = useState('')
@@ -142,8 +158,8 @@ const CreditCardForm = ({ idPrefix, submitLabel, defaultHolder, onSubmit, disabl
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    // O diálogo é um portal, mas o evento sintético sobe pela árvore React: sem isto, um <form>
-    // da página em volta (ex.: Modelos de IA) também receberia o submit.
+    // O evento sintético sobe pela árvore React: sem isto, um <form> em volta também receberia o
+    // submit.
     event.stopPropagation()
     if (submittingRef.current || disabled) return
 
@@ -194,7 +210,14 @@ const CreditCardForm = ({ idPrefix, submitLabel, defaultHolder, onSubmit, disabl
   const locked = disabled || submitting
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} noValidate autoComplete="on" className="flex flex-col gap-3.5">
+    <form
+      ref={formRef}
+      id={formId}
+      onSubmit={handleSubmit}
+      noValidate
+      autoComplete="on"
+      className={cx('flex flex-col gap-3.5', hideSubmit && 'max-w-[620px]')}
+    >
       <Field
         id={id('number')}
         label="Número do cartão"
@@ -373,14 +396,18 @@ const CreditCardForm = ({ idPrefix, submitLabel, defaultHolder, onSubmit, disabl
         </Field>
       </fieldset>
 
-      <p className="m-0 flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12.5px] text-ink-2">
-        <AdminIcon name="lock" className="mt-px h-3.5 w-3.5 text-ink-3" />
-        <span>Os dados do cartão são enviados com segurança para o processamento e não ficam guardados no AvaBot.</span>
-      </p>
+      {!hideSubmit && (
+        <>
+          <p className="m-0 flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12.5px] text-ink-2">
+            <AdminIcon name="lock" className="mt-px h-3.5 w-3.5 text-ink-3" />
+            <span>Os dados do cartão são enviados com segurança para o processamento e não ficam guardados no AvaBot.</span>
+          </p>
 
-      <Button type="submit" variant="primary" size="lg" icon="card" loading={submitting} disabled={disabled}>
-        {submitLabel}
-      </Button>
+          <Button type="submit" variant="primary" size="lg" icon="card" loading={submitting} disabled={disabled}>
+            {submitLabel}
+          </Button>
+        </>
+      )}
     </form>
   )
 }

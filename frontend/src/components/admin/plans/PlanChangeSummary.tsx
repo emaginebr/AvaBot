@@ -20,6 +20,8 @@ interface PlanChangeSummaryProps {
   referencePrice: string
   /** Quando a troca vale (feature 032): na hora, na confirmação do pagamento ou na renovação. */
   intro?: ReactNode
+  /** id do bloco "Serão desligados" (aria-describedby da confirmação no checkout). */
+  lostId?: string
 }
 
 const formatFromTokens = (tokens: number | null) => (tokens == null ? '—' : tokens > 0 ? formatTokenAmount(tokens) : 'Nenhum')
@@ -35,12 +37,13 @@ const PlanChangeSummary = ({
   monthlyRemainingAfter,
   referencePrice,
   intro = 'A troca vale na hora.',
+  lostId,
 }: PlanChangeSummaryProps) => (
   <>
     <span className="text-ink-2">{intro}</span>
     <div className="mt-3 flex flex-col gap-3">
       {lost.length > 0 && (
-        <div className="rounded-xl border border-err-line bg-err-bg px-3.5 py-3">
+        <div id={lostId} className="rounded-xl border border-err-line bg-err-bg px-3.5 py-3">
           <b className="mb-1.5 block text-[13px] font-semibold text-[#8a1a12]">Serão desligados</b>
           <ul className="m-0 flex list-none flex-col gap-[5px] p-0 text-[#8a1a12]">
             {lost.map((feature) => (

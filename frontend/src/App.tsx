@@ -24,6 +24,8 @@ import McpPage from './pages/admin/McpPage'
 import AccountPage from './pages/admin/AccountPage'
 import AgentMembersPage from './pages/admin/AgentMembersPage'
 import PlanPage from './pages/admin/PlanPage'
+import CheckoutPage from './pages/admin/CheckoutPage'
+import ChangeCardPage from './pages/admin/ChangeCardPage'
 import PurchasesPage from './pages/admin/PurchasesPage'
 import InvitePage from './pages/InvitePage'
 import ChatPage from './pages/chat/ChatPage'
@@ -58,6 +60,8 @@ const App = () => {
           <Route path="/admin/ai-models" element={<AiModelsPage />} />
           <Route path="/admin/members" element={<AgentMembersPage />} />
           <Route path="/admin/plan" element={<PlanPage />} />
+          <Route path="/admin/plan/checkout" element={<CheckoutPage />} />
+          <Route path="/admin/plan/cartao" element={<ChangeCardPage />} />
           <Route path="/admin/telegram" element={<TelegramBotPage />} />
           <Route path="/admin/whatsapp" element={<WhatsappPage />} />
           <Route path="/admin/powerbi" element={<PowerBIPage />} />

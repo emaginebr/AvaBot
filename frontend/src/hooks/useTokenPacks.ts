@@ -12,7 +12,7 @@ const FAILURE_MESSAGE = 'Não foi possível carregar os pacotes de tokens'
 
 /**
  * Pacotes de tokens avulsos do agente (feature 028): lista e recarga. A compra é paga
- * (feature 032) e passa pelo `PaymentDialog`.
+ * (feature 032) e passa pelo checkout em página (`/admin/plan/checkout?tipo=tokens`).
  */
 export const useTokenPacks = (agentId: number | null) => {
   const [reloadToken, setReloadToken] = useState(0)

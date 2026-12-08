@@ -11,6 +11,8 @@ interface CardProps extends HTMLAttributes<HTMLElement> {
   tone?: CardTone
   /** Realça a borda e a sombra no hover (cartões navegáveis). Desligado por padrão. */
   interactive?: boolean
+  /** Só com as="form": validação feita pelo próprio formulário. */
+  noValidate?: boolean
   children: ReactNode
 }
 
@@ -46,6 +48,8 @@ interface CardHeaderProps {
   titleId?: string
   /** Sem margem inferior e centralizado (cartões que só têm o cabeçalho, como a zona de perigo). */
   flush?: boolean
+  /** O h2 aceita foco por script (tabIndex -1): passos do checkout, retorno depois de uma ação. */
+  titleFocusable?: boolean
   className?: string
 }
 
@@ -56,7 +60,17 @@ const ICON_TONES = {
   danger: 'bg-err-bg text-err',
 }
 
-export const CardHeader = ({ title, subtitle, icon, iconTone = 'ava', actions, titleId, flush = false, className }: CardHeaderProps) => (
+export const CardHeader = ({
+  title,
+  subtitle,
+  icon,
+  iconTone = 'ava',
+  actions,
+  titleId,
+  flush = false,
+  titleFocusable = false,
+  className,
+}: CardHeaderProps) => (
   <div className={cx('flex flex-wrap justify-between gap-3', flush ? 'items-center' : 'mb-4 items-start', className)}>
     <div className="flex min-w-0 flex-[1_1_240px] items-center gap-3">
       {icon && (
@@ -65,7 +79,14 @@ export const CardHeader = ({ title, subtitle, icon, iconTone = 'ava', actions, t
         </span>
       )}
       <div className="min-w-0">
-        <h2 id={titleId} className="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-ink">
+        <h2
+          id={titleId}
+          tabIndex={titleFocusable ? -1 : undefined}
+          className={cx(
+            'font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-ink',
+            titleFocusable && 'outline-none',
+          )}
+        >
           {title}
         </h2>
         {subtitle && <p className="mt-[3px] text-[12.5px] [overflow-wrap:anywhere] text-ink-3">{subtitle}</p>}

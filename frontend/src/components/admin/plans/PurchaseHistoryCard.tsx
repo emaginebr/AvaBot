@@ -12,7 +12,8 @@ const PurchaseHistoryCard = ({ agentId }: PurchaseHistoryCardProps) => {
   const purchases = useAgentPurchases(agentId)
 
   return (
-    <Card as="section" aria-labelledby="plano-compras-titulo">
+    // id: âncora do "Ver histórico de compras" do checkout (/admin/plan#plano-historico).
+    <Card as="section" id="plano-historico" aria-labelledby="plano-compras-titulo">
       <CardHeader
         titleId="plano-compras-titulo"
         icon="clock"
