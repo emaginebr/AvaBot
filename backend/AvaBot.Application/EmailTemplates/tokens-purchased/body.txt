@@ -1,0 +1,12 @@
+Olá, {{userName}}!
+
+{{tokensLabel}} foram adicionados ao agente {{agentName}}.
+
+Saldo avulso agora: {{extraBalanceLabel}}. Os tokens avulsos não expiram.
+
+Feito por {{actorName}} em {{purchasedAt}}.
+
+Nenhuma cobrança foi feita. A cobrança será ativada em breve, e você será avisado antes.
+
+Ver o plano: {{planUrl}}
+Histórico de compras: {{purchasesUrl}}

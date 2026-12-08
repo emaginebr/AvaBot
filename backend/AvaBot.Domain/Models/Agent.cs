@@ -44,6 +44,11 @@ public class Agent
     public DateTime PlanRenewsAt { get; set; }
     /// <summary>Saldo de tokens avulsos (research R8). So muda por UPDATE atomico no repositorio.</summary>
     public long ExtraTokenBalance { get; set; }
+    /// <summary>
+    /// Feature 030: chave da imagem pronta escolhida (catalogo AgentImagePresetCatalog), inclusive de
+    /// personagem retirada. Nula = sem imagem pronta. Nunca coexiste com a imagem propria (AgentImage).
+    /// </summary>
+    public string? ImagePreset { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

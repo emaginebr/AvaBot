@@ -44,8 +44,10 @@ A moldura HTML também recebe `title`, que é o assunto.
 | `agent-reactivated` | `userName`, `agentName`, `actorName`, `changedAt`, `settingsUrl` |
 | `member-removed` | `userName`, `agentName`, `actorName` |
 | `member-left` | `ownerName`, `memberName`, `memberEmail`, `agentName`, `membersUrl` |
+| `plan-changed` | `userName`, `agentName`, `changeLabel`, `fromPlan`, `toPlan`, `cycleLabel`, `amountLabel`, `featuresSummary`, `actorName`, `changedAt`, `planUrl`, `purchasesUrl` |
+| `tokens-purchased` | `userName`, `agentName`, `tokensLabel`, `extraBalanceLabel`, `actorName`, `purchasedAt`, `planUrl`, `purchasesUrl` |
 
-As datas (`changedAt`, `expiresAt`) chegam prontas, no horário de Brasília: `06/12/2026 às 14:30`.
+As datas (`changedAt`, `expiresAt`, `purchasedAt`) chegam prontas, no horário de Brasília: `06/12/2026 às 14:30`.
 Os links (`*Url`) já vêm com o endereço do ambiente (`App:PublicUrl`).
 
 ## Regras visuais

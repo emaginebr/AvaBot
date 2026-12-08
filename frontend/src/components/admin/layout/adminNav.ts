@@ -73,6 +73,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: 'Conta',
     items: [
       { id: 'conta', label: 'Minha conta', to: '/admin/account', icon: 'user', requiresAgent: false },
+      { id: 'compras', label: 'Compras', to: '/admin/purchases', icon: 'card', requiresAgent: false },
     ],
   },
 ]

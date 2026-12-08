@@ -32,4 +32,10 @@ public class EmailLinkBuilder
 
     /// <summary>Configuracoes do agente selecionado no painel (onde se suspende e reativa).</summary>
     public string Settings() => $"{BaseUrl}/admin/settings";
+
+    /// <summary>Pagina de plano do agente selecionado no painel (feature 031).</summary>
+    public string Plan() => $"{BaseUrl}/admin/plan";
+
+    /// <summary>Historico de compras da conta (feature 031).</summary>
+    public string Purchases() => $"{BaseUrl}/admin/purchases";
 }

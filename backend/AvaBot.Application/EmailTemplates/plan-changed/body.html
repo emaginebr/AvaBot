@@ -1,0 +1,28 @@
+<p style="margin:0 0 16px 0;">Olá, {{userName}}!</p>
+<p style="margin:0 0 16px 0;">{{changeLabel}} do agente <strong>{{agentName}}</strong>: {{fromPlan}} → <strong>{{toPlan}}</strong>.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 16px 0; border-collapse:collapse;">
+  <tr>
+    <td style="padding:8px 0; border-bottom:1px solid #e5e7eb; color:#6b7280; width:40%;">Plano</td>
+    <td style="padding:8px 0; border-bottom:1px solid #e5e7eb;">{{fromPlan}} → {{toPlan}}</td>
+  </tr>
+  <tr>
+    <td style="padding:8px 0; border-bottom:1px solid #e5e7eb; color:#6b7280;">Ciclo</td>
+    <td style="padding:8px 0; border-bottom:1px solid #e5e7eb;">{{cycleLabel}}</td>
+  </tr>
+  <tr>
+    <td style="padding:8px 0; border-bottom:1px solid #e5e7eb; color:#6b7280;">Valor</td>
+    <td style="padding:8px 0; border-bottom:1px solid #e5e7eb;">{{amountLabel}}</td>
+  </tr>
+</table>
+<p style="margin:0 0 16px 0;">{{featuresSummary}}</p>
+<p style="margin:0 0 16px 0;">Feito por {{actorName}} em {{changedAt}}.</p>
+<p style="margin:0 0 16px 0;"><strong>Nenhuma cobrança foi feita.</strong> A cobrança será ativada em breve, e você será avisado antes.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px 0;">
+  <tr>
+    <td align="center" bgcolor="#1f45f1" style="border-radius:8px;">
+      <a href="{{planUrl}}" style="display:inline-block; padding:12px 24px; font-size:16px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:8px;">Ver o plano</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 16px 0; font-size:13px; line-height:20px; color:#6b7280;">Se o botão não funcionar, copie e cole este endereço no navegador:<br><a href="{{planUrl}}" style="color:#3668fc; word-break:break-all;">{{planUrl}}</a></p>
+<p style="margin:0 0 16px 0; font-size:13px; line-height:20px; color:#6b7280;"><a href="{{purchasesUrl}}" style="color:#3668fc;">Histórico de compras</a></p>

@@ -36,6 +36,7 @@ public class AgentImageRepository : IAgentImageRepository<AgentImage>
 
     public async Task<AgentImage> UpsertAsync(AgentImage image)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         image.UpdatedAt = DateTime.UtcNow;
         var existing = await _context.AgentImages.FirstOrDefaultAsync(i => i.AgentId == image.AgentId);
         if (existing == null)
@@ -52,12 +53,33 @@ public class AgentImageRepository : IAgentImageRepository<AgentImage>
         }
 
         await _context.SaveChangesAsync();
+        // Feature 030: enviar arquivo descarta a imagem pronta.
+        await SetPresetAsync(image.AgentId, null);
+        await transaction.CommitAsync();
         return existing ?? image;
     }
 
     public async Task<bool> DeleteAsync(long agentId)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         var deleted = await _context.AgentImages.Where(i => i.AgentId == agentId).ExecuteDeleteAsync();
-        return deleted > 0;
+        // Feature 030: remover volta para a imagem padrao, inclusive com imagem pronta escolhida.
+        var cleared = await SetPresetAsync(agentId, null);
+        await transaction.CommitAsync();
+        return deleted > 0 || cleared > 0;
     }
+
+    public async Task SelectPresetAsync(long agentId, string preset)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.AgentImages.Where(i => i.AgentId == agentId).ExecuteDeleteAsync();
+        await SetPresetAsync(agentId, preset);
+        await transaction.CommitAsync();
+    }
+
+    /// <summary>Grava a imagem pronta sem regravar o agente inteiro; devolve as linhas alteradas.</summary>
+    private Task<int> SetPresetAsync(long agentId, string? preset) =>
+        _context.Agents
+            .Where(a => a.AgentId == agentId && a.ImagePreset != preset)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ImagePreset, preset));
 }

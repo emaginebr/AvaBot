@@ -17,6 +17,8 @@ exceção é a recuperação de senha, cujo link serve para definir a senha nova
 | Agente reativado | `agent-reactivated` | o dono reativa o agente | cada membro, inclusive o dono | fila |
 | Membro removido | `member-removed` | o dono remove um membro | o membro removido | fila |
 | Membro saiu | `member-left` | um membro sai do agente | o dono | fila |
+| Troca de plano | `plan-changed` | o dono troca o plano do agente (`PUT agents/{id}/plan`): upgrade, downgrade ou troca de ciclo | só o dono do agente | fila |
+| Compra de tokens | `tokens-purchased` | o dono compra um pacote de tokens avulsos (`POST agents/{id}/token-packs`) | só o dono do agente | fila |
 
 Regras comuns:
 
@@ -27,6 +29,55 @@ Regras comuns:
   convite valem do mesmo jeito. No convite, o painel avisa e o link continua disponível para copiar
   (`emailStatus`: `sent`, `failed` ou `disabled`).
 - Suspender ou reativar um agente que já está no estado pedido não envia nada.
+
+## Troca de plano e compra de tokens
+
+Feature 031. Os dois emails são o comprovante da ação e vão **só para o dono** do agente, nunca para
+os outros membros. Hoje só o dono troca o plano e compra tokens, então o destinatário é quem fez a
+ação. Uma falha no email não desfaz a troca nem a compra: fica só o registro no log.
+
+Os dois trazem a frase fixa **"Nenhuma cobrança foi feita. A cobrança será ativada em breve, e você
+será avisado antes."**, o botão "Ver o plano" (`/admin/plan`) e o link "Histórico de compras"
+(`/admin/purchases`). Veja o histórico em [PLANS.md](PLANS.md#histórico-de-compras).
+
+### `plan-changed`
+
+Sai a cada troca de plano feita pelo dono:
+- **upgrade**: plano de ordem maior (por exemplo, Basic → Business);
+- **downgrade**: plano de ordem menor;
+- **troca de ciclo**: mesmo plano, outro ciclo (mensal ↔ anual).
+
+Não sai email na criação do agente (vale o de boas-vindas da conta, como antes), nem numa "troca" para
+o mesmo plano e ciclo, que não acontece.
+
+| Campo | Exemplo |
+|---|---|
+| assunto | `{{changeLabel}}: {{agentName}} agora está no plano {{toPlan}}` |
+| `userName`, `agentName` | Rodrigo, Ava |
+| `changeLabel` | Upgrade de plano / Downgrade de plano / Troca de ciclo |
+| `fromPlan` / `toPlan` | Basic / Business |
+| `cycleLabel` | mensal / anual (20% de desconto) |
+| `amountLabel` | R$ 990,00 por mês / R$ 9.504,00 por ano / Gratuito |
+| `featuresSummary` | "Recursos liberados: WhatsApp e MCP." / "Recursos desligados: Telegram. As configurações continuam guardadas e voltam se você mudar de plano de novo." / "Os recursos do plano não mudam." |
+| `actorName`, `changedAt` | Rodrigo, 08/12/2026 10:00 |
+| `planUrl`, `purchasesUrl` | `{App:PublicUrl}/admin/plan`, `{App:PublicUrl}/admin/purchases` |
+
+O tipo da troca e a frase dos recursos chegam prontos ao modelo, porque o renderizador não tem
+condicionais. Com ganhos e perdas ao mesmo tempo, `featuresSummary` traz as duas frases.
+
+### `tokens-purchased`
+
+Sai a cada pacote de tokens avulsos comprado; duas compras seguidas geram dois emails. Nesta fase o
+pacote não tem preço, então o email mostra só a quantidade.
+
+| Campo | Exemplo |
+|---|---|
+| assunto | `Tokens adicionados ao agente {{agentName}}` |
+| `userName`, `agentName` | Rodrigo, Ava |
+| `tokensLabel` | 5.000.000 tokens |
+| `extraBalanceLabel` | 6.000.000 tokens avulsos (saldo avulso depois da compra) |
+| `actorName`, `purchasedAt` | Rodrigo, 08/12/2026 10:00 |
+| `planUrl`, `purchasesUrl` | `{App:PublicUrl}/admin/plan`, `{App:PublicUrl}/admin/purchases` |
 
 ## Recuperação de senha
 
@@ -51,7 +102,7 @@ uma pasta por email com `subject.txt`, `body.html` e `body.txt`, mais a moldura 
 modelo e publicar de novo. O README da pasta explica a sintaxe e os campos de cada modelo.
 
 Todo dado inserido no HTML (nome da pessoa, nome do agente) é codificado: um nome com `<script>`
-aparece como texto. O teste `EmailTemplateRendererTest` confere os 9 modelos e falha se faltar um
+aparece como texto. O teste `EmailTemplateRendererTest` confere os 11 modelos e falha se faltar um
 campo.
 
 ## Configuração
@@ -116,4 +167,5 @@ Falhas transitórias (429, 5xx, timeout) têm até 3 tentativas, esperando o `re
   continua logado até o token expirar, porque o projeto não revoga tokens. O aviso de senha
   alterada orienta a recuperar a senha se não foi a pessoa.
 - Os links dos avisos de membros e de suspensão levam a `/admin/members` e `/admin/settings`, que
-  abrem o agente selecionado no painel.
+  abrem o agente selecionado no painel. O mesmo vale para o link `/admin/plan` dos emails de plano e
+  de tokens; `/admin/purchases` não depende do agente selecionado.

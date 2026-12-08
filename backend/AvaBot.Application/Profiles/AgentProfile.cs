@@ -26,6 +26,8 @@ public class AgentProfile : Profile
             .ForMember(d => d.DisplayName, opt => opt.Ignore())
             .ForMember(d => d.ImageUrl, opt => opt.Ignore())
             .ForMember(d => d.Features, opt => opt.Ignore())
+            // Feature 030: chave da imagem pronta escolhida (so no painel; nunca no AgentChatConfigInfo).
+            .ForMember(d => d.ImagePreset, opt => opt.MapFrom(s => s.ImagePreset))
             .ForMember(d => d.HasTelegramBotToken, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.TelegramBotToken)))
             .ForMember(d => d.HasTelegramWebhookSecret, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.TelegramWebhookSecret)))
             .ForMember(d => d.HasWhatsappToken, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.WhatsappToken)));
@@ -68,6 +70,8 @@ public class AgentProfile : Profile
             .ForMember(d => d.PlanRenewsAt, opt => opt.Ignore())
             .ForMember(d => d.ExtraTokenBalance, opt => opt.Ignore())
             .ForMember(d => d.Image, opt => opt.Ignore())
+            // Feature 030: a imagem pronta so muda pelo AgentImageService.
+            .ForMember(d => d.ImagePreset, opt => opt.Ignore())
             .ForMember(d => d.PlanChanges, opt => opt.Ignore())
             .ForMember(d => d.TokenPacks, opt => opt.Ignore());
     }

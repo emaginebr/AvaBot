@@ -1,13 +1,12 @@
+import type { AgentImagePreset, AgentImageUploadInfo } from '../types/agent'
 import type { Result } from '../types/result'
 import { getAgentApiUrl, isApiUrlOverridden } from './AgentService'
 import { AuthService } from './AuthService'
 
+export type { AgentImageUploadInfo } from '../types/agent'
+
 /** Imagem padrão da Ava (public/images), usada quando o agente não tem imagem ou o plano não permite. */
 export const DEFAULT_AGENT_IMAGE = '/images/ava-default.svg'
-
-export interface AgentImageUploadInfo {
-  imageUrl: string | null
-}
 
 const handleResponse = async <T>(response: Response, action: string): Promise<Result<T>> => {
   if (AuthService.handleUnauthorized(response)) {
@@ -42,7 +41,7 @@ const widgetOrigin = (): string => {
   }
 }
 
-/** Feature 028: imagem do agente (só o dono, plano com personalização). */
+/** Feature 028: imagem do agente (só o dono, plano com personalização); feature 030: imagens prontas. */
 export const AgentImageService = {
   /**
    * URL para o `<img>`: `imageUrl` vem relativo à API (`/agents/{slug}/image?v=...`) e ganha a base
@@ -74,5 +73,28 @@ export const AgentImageService = {
       headers: AuthService.getAuthHeaders(),
     })
     return handleResponse(response, 'remove')
+  },
+
+  /** Feature 030: imagens prontas ativas, na ordem da galeria (qualquer membro logado). */
+  listPresets: async (): Promise<Result<AgentImagePreset[]>> => {
+    console.log('[AgentImageService] listPresets — GET /agent-image-presets')
+    const response = await fetch(`${getAgentApiUrl()}/agent-image-presets`, {
+      headers: AuthService.getAuthHeaders(),
+    })
+    return handleResponse(response, 'listPresets')
+  },
+
+  /**
+   * Feature 030: escolhe uma imagem pronta (só o dono). Descarta a imagem própria; a mesma chave de
+   * antes devolve 200 sem mudança. Recusa: "Imagem não encontrada." (400).
+   */
+  selectPreset: async (agentId: number, preset: string): Promise<Result<AgentImageUploadInfo>> => {
+    console.log(`[AgentImageService] selectPreset — PUT /agents/${agentId}/image/preset (${preset})`)
+    const response = await fetch(`${getAgentApiUrl()}/agents/${agentId}/image/preset`, {
+      method: 'PUT',
+      headers: AuthService.getAuthHeaders(),
+      body: JSON.stringify({ preset }),
+    })
+    return handleResponse(response, 'selectPreset')
   },
 }

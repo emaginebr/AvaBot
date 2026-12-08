@@ -84,6 +84,17 @@ public static class PlanEnumNames
         _ => feature.ToString()
     };
 
+    /// <summary>Nome do recurso sem artigo, para listas (emails da feature 031).</summary>
+    public static string DisplayName(this PlanFeature feature) => feature switch
+    {
+        PlanFeature.CustomBranding => "Nome e imagem personalizados",
+        PlanFeature.Telegram => "Telegram",
+        PlanFeature.Whatsapp => "WhatsApp",
+        PlanFeature.PowerBI => "Power BI",
+        PlanFeature.Mcp => "MCP",
+        _ => feature.ToString()
+    };
+
     public static string ToKey(this PlanChangeReason reason) => reason switch
     {
         PlanChangeReason.Created => "created",

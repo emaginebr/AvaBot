@@ -1,4 +1,5 @@
 using AvaBot.Application.Services.AiConfig;
+using AvaBot.Application.Services.Email;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.DTO.Settings;
@@ -22,8 +23,12 @@ public class AgentPlanService
     private readonly IAgentTokenBalanceRepository<AgentTokenBalance> _balances;
     private readonly IAgentImageRepository<AgentImage> _images;
     private readonly IAgentPlanPolicy _policy;
+    private readonly AgentPurchaseService _purchases;
+    private readonly IUserRepository<User> _users;
+    private readonly IEmailNotificationService _emails;
     private readonly ILogger<AgentPlanService> _logger;
     private readonly Func<DateTime> _utcNow;
+    private readonly IUnitOfWork? _unitOfWork;
 
     public AgentPlanService(
         IAgentRepository<Agent> agents,
@@ -31,25 +36,37 @@ public class AgentPlanService
         IAgentTokenBalanceRepository<AgentTokenBalance> balances,
         IAgentImageRepository<AgentImage> images,
         IAgentPlanPolicy policy,
-        ILogger<AgentPlanService> logger)
-        : this(agents, planChanges, balances, images, policy, logger, () => DateTime.UtcNow) { }
-
-    public AgentPlanService(
-        IAgentRepository<Agent> agents,
-        IAgentPlanChangeRepository<AgentPlanChange> planChanges,
-        IAgentTokenBalanceRepository<AgentTokenBalance> balances,
-        IAgentImageRepository<AgentImage> images,
-        IAgentPlanPolicy policy,
+        AgentPurchaseService purchases,
+        IUserRepository<User> users,
+        IEmailNotificationService emails,
         ILogger<AgentPlanService> logger,
-        Func<DateTime> utcNow)
+        IUnitOfWork? unitOfWork = null)
+        : this(agents, planChanges, balances, images, policy, purchases, users, emails, logger, () => DateTime.UtcNow, unitOfWork) { }
+
+    public AgentPlanService(
+        IAgentRepository<Agent> agents,
+        IAgentPlanChangeRepository<AgentPlanChange> planChanges,
+        IAgentTokenBalanceRepository<AgentTokenBalance> balances,
+        IAgentImageRepository<AgentImage> images,
+        IAgentPlanPolicy policy,
+        AgentPurchaseService purchases,
+        IUserRepository<User> users,
+        IEmailNotificationService emails,
+        ILogger<AgentPlanService> logger,
+        Func<DateTime> utcNow,
+        IUnitOfWork? unitOfWork = null)
     {
         _agents = agents;
         _planChanges = planChanges;
         _balances = balances;
         _images = images;
         _policy = policy;
+        _purchases = purchases;
+        _users = users;
+        _emails = emails;
         _logger = logger;
         _utcNow = utcNow;
+        _unitOfWork = unitOfWork;
     }
 
     public PlanCatalogInfo GetCatalog() => new()
@@ -118,36 +135,51 @@ public class AgentPlanService
             throw new PlanChangeConfirmationRequiredException(lost);
 
         var fromKey = agent.PlanKey;
+        var fromCycle = agent.BillingCycle;
         var planChanged = fromKey != target.Key;
         var now = _utcNow();
 
-        // So plano, ciclo e datas: Telegram, WhatsApp, Power BI, nome e imagem ficam guardados (FR-010).
-        agent.PlanKey = target.Key;
-        agent.BillingCycle = cycle;
-        agent.PlanStartedAt = now;
-        agent.PlanRenewsAt = Agent.RenewalFor(now, cycle);
-        await _agents.UpdateAsync(agent);
-
-        await _planChanges.AddAsync(new AgentPlanChange
+        // Feature 031 (research R6): agente, historico, cota e compra numa transacao so; uma falha em qualquer
+        // passo desfaz a troca inteira, para o historico de compras ficar completo.
+        AgentPurchase purchase = null!;
+        await InTransactionAsync(async () =>
         {
-            AgentId = agent.AgentId,
-            FromPlanKey = fromKey,
-            ToPlanKey = target.Key,
-            BillingCycle = cycle,
-            ChangedByUserId = userId,
-            Reason = PlanChangeReason.Changed,
-            CreatedAt = now
+            // So plano, ciclo e datas: Telegram, WhatsApp, Power BI, nome e imagem ficam guardados (FR-010).
+            agent.PlanKey = target.Key;
+            agent.BillingCycle = cycle;
+            agent.PlanStartedAt = now;
+            agent.PlanRenewsAt = Agent.RenewalFor(now, cycle);
+            await _agents.UpdateAsync(agent);
+
+            await _planChanges.AddAsync(new AgentPlanChange
+            {
+                AgentId = agent.AgentId,
+                FromPlanKey = fromKey,
+                ToPlanKey = target.Key,
+                BillingCycle = cycle,
+                ChangedByUserId = userId,
+                Reason = PlanChangeReason.Changed,
+                CreatedAt = now
+            });
+
+            // A cota do mes corrente passa a ser a do plano novo; o consumo do mes fica (research R7).
+            if (planChanged)
+                await _balances.SetQuotaAsync(agent.AgentId, TokenQuotaService.PeriodStartFor(now), Math.Max(0, target.MonthlyTokens));
+
+            purchase = await _purchases.RecordPlanChangeAsync(agent, current, target, fromCycle, cycle, userId, now);
         });
 
-        // A cota do mes corrente passa a ser a do plano novo; o consumo do mes fica (research R7).
-        if (planChanged)
-            await _balances.SetQuotaAsync(agent.AgentId, TokenQuotaService.PeriodStartFor(now), Math.Max(0, target.MonthlyTokens));
+        // O email vai para a fila so depois da confirmacao, e nunca derruba nada.
+        await NotifyPlanChangedAsync(agent, purchase, current, target, userId);
 
         _logger.LogInformation("Plano do agente {AgentId} trocado de {From} para {To} ({Cycle}) pelo usuario {UserId}.",
             agent.AgentId, fromKey, target.Key, cycle.ToKey(), userId);
 
         return await ToInfoAsync(agent, userId);
     }
+
+    private Task InTransactionAsync(Func<Task> work) =>
+        _unitOfWork == null ? work() : _unitOfWork.ExecuteInTransactionAsync(work);
 
     /// <summary>
     /// Recursos do plano atual que o novo nao tem e que o agente usa (data-model, "Troca"): Telegram com
@@ -164,6 +196,7 @@ public class AgentPlanService
             var inUse = feature switch
             {
                 PlanFeature.CustomBranding => !string.Equals(agent.Name, PlanKeys.DefaultAgentName, StringComparison.Ordinal)
+                    || !string.IsNullOrEmpty(agent.ImagePreset)
                     || await _images.GetHashAsync(agent.AgentId) != null,
                 PlanFeature.Telegram => !string.IsNullOrEmpty(agent.TelegramBotToken),
                 PlanFeature.Whatsapp => !string.IsNullOrEmpty(agent.WhatsappToken),
@@ -177,6 +210,34 @@ public class AgentPlanService
         }
 
         return lost;
+    }
+
+    /// <summary>Recursos do plano de destino que a origem nao tem.</summary>
+    public static List<PlanFeature> GainedFeatures(PlanDefinition current, PlanDefinition target) =>
+        PlanEnumNames.AllFeatures.Where(f => target.Has(f) && !current.Has(f)).ToList();
+
+    /// <summary>Recursos do plano de origem que o destino nao tem (em uso ou nao).</summary>
+    public static List<PlanFeature> RemovedFeatures(PlanDefinition current, PlanDefinition target) =>
+        PlanEnumNames.AllFeatures.Where(f => current.Has(f) && !target.Has(f)).ToList();
+
+    // Email so para o dono (Q1 = A). Hoje o dono e quem troca. Nunca lanca.
+    private async Task NotifyPlanChangedAsync(Agent agent, AgentPurchase purchase, PlanDefinition current, PlanDefinition target, long actorUserId)
+    {
+        try
+        {
+            var ownerId = agent.OwnerUserId ?? actorUserId;
+            var owner = agent.Owner?.UserId == ownerId ? agent.Owner : await _users.GetByIdAsync(ownerId);
+            if (owner == null)
+                return;
+            var actor = actorUserId == owner.UserId ? owner : await _users.GetByIdAsync(actorUserId);
+
+            _emails.EnqueuePlanChanged(owner, agent, purchase, current, target,
+                GainedFeatures(current, target), RemovedFeatures(current, target), actor?.Name ?? owner.Name);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Erro ao preparar o email de troca de plano do agente {AgentId}: {Error}", agent.AgentId, ex.GetType().Name);
+        }
     }
 
     private async Task<long> UsedThisMonthAsync(long agentId)

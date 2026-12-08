@@ -79,6 +79,10 @@ public class AgentInfo
     [JsonPropertyName("imageUrl")]
     public string? ImageUrl { get; set; }
 
+    /// <summary>Feature 030: chave da imagem pronta escolhida (nula = imagem propria ou padrao).</summary>
+    [JsonPropertyName("imagePreset")]
+    public string? ImagePreset { get; set; }
+
     [JsonPropertyName("features")]
     public PlanFeaturesInfo Features { get; set; } = new();
 

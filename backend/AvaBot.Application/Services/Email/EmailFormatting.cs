@@ -19,6 +19,23 @@ public static class EmailFormatting
         return local.ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
     }
 
+    /// <summary>R$ 1.234,00 (feature 031).</summary>
+    public static string FormatMoney(decimal amount) => "R$ " + amount.ToString("N2", PtBr);
+
+    /// <summary>5.000.000, com separador de milhar pt-BR (feature 031).</summary>
+    public static string FormatNumber(long value) => value.ToString("N0", PtBr);
+
+    /// <summary>20 ou 12,5: percentual sem casas desnecessarias.</summary>
+    public static string FormatPercent(decimal value) => value.ToString("0.##", PtBr);
+
+    /// <summary>"A", "A e B", "A, B e C".</summary>
+    public static string JoinList(IReadOnlyList<string> items) => items.Count switch
+    {
+        0 => string.Empty,
+        1 => items[0],
+        _ => string.Join(", ", items.Take(items.Count - 1)) + " e " + items[^1]
+    };
+
     /// <summary>r***@dominio.com: para logs, quando nao ha id de usuario.</summary>
     public static string MaskEmail(string? email)
     {

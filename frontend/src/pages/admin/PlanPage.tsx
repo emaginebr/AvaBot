@@ -1,45 +1,31 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import AdminIcon from '../../components/admin/AdminIcon'
 import CurrentPlanCard from '../../components/admin/plans/CurrentPlanCard'
 import CycleToggle from '../../components/admin/plans/CycleToggle'
 import PlanChangeSummary from '../../components/admin/plans/PlanChangeSummary'
 import PlanPicker from '../../components/admin/plans/PlanPicker'
+import PurchaseHistoryCard from '../../components/admin/plans/PurchaseHistoryCard'
 import {
   CURRENT_PLAN_TITLE_ID,
   CYCLE_LABELS,
   annualDiscountOf,
   formatReferencePrice,
   gainedFeatures,
-  planDirection,
 } from '../../components/admin/plans/planFormat'
 import Alert from '../../components/admin/ui/Alert'
 import { Card, CardHeader } from '../../components/admin/ui/Card'
-import DataTable from '../../components/admin/ui/DataTable'
-import type { DataColumn } from '../../components/admin/ui/DataTable'
 import PageHeader from '../../components/admin/ui/PageHeader'
-import { EmptyState, ErrorState, LoadingState, NoAgentState } from '../../components/admin/ui/States'
-import StatusBadge from '../../components/admin/ui/StatusBadge'
-import { cx } from '../../components/admin/ui/cx'
+import { ErrorState, LoadingState, NoAgentState } from '../../components/admin/ui/States'
 import { useConfirm } from '../../components/admin/ui/useConfirm'
 import { useAgentPlan } from '../../hooks/useAgentPlan'
 import { useAgentStore } from '../../stores/useAgentStore'
-import { planNameOf, usePlanStore } from '../../stores/usePlanStore'
+import { usePlanStore } from '../../stores/usePlanStore'
 import type { AgentInfo } from '../../types/agent'
-import type { AgentPlanHistoryInfo, BillingCycle } from '../../types/plan'
+import type { BillingCycle } from '../../types/plan'
 import { FREE_PLAN_KEY } from '../../types/plan'
 
 const TITLE = 'Plano'
 const DESCRIPTION = 'O que o agente pode usar: nome e imagem, canais, Power BI, MCP e tokens do mês.'
-
-const REASON_LABELS: Record<AgentPlanHistoryInfo['reason'], string> = {
-  created: 'Criação',
-  changed: 'Troca',
-  migration: 'Migração',
-}
-
-const formatDateTime = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 /** Conteúdo da página, remontado (key) a cada troca de agente. */
 const PlanContent = ({ agent }: { agent: AgentInfo }) => {
@@ -51,6 +37,7 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
   const loadAgents = useAgentStore((state) => state.loadAgents)
   const [cycle, setCycle] = useState<BillingCycle | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [purchasesVersion, setPurchasesVersion] = useState(0)
   const [confirm, confirmDialog] = useConfirm()
 
   useEffect(() => {
@@ -62,8 +49,6 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
 
   const plans = catalog?.plans
   const viewCycle = cycle ?? plan.billingCycle
-  // Plano retirado não está no catálogo: o nome vem da própria resposta do plano.
-  const planName = (key: string | null) => (key != null && key === plan.planKey ? plan.planName : planNameOf(plans, key))
   // Recursos do plano atual: os dados do plano (mesmo retirado) ou, na falta deles, os do agente.
   const currentFeatures = plan.plan ?? plans?.find((p) => p.key === plan.planKey) ?? agent.features ?? null
 
@@ -108,6 +93,7 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
       if (result.sucesso && result.dados) {
         toast.success(`Plano alterado para ${result.dados.planName || targetName}.`)
         setCycle(null)
+        setPurchasesVersion((v) => v + 1)
         // As travas (menu, Telegram, WhatsApp, Power BI, MCP) dependem do agente selecionado.
         await loadAgents()
         // Leitores de tela ouvem o plano novo.
@@ -119,42 +105,6 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
       setBusyKey(null)
     }
   }
-
-  const historyColumns: DataColumn<AgentPlanHistoryInfo>[] = [
-    {
-      key: 'date',
-      header: 'Data',
-      kind: 'main',
-      cell: (row) => <span className="font-ui-mono tabular-nums">{formatDateTime(row.createdAt)}</span>,
-    },
-    {
-      key: 'from',
-      header: 'De',
-      cell: (row) => (row.fromPlanKey ? planName(row.fromPlanKey) : <StatusBadge tone="idle" label={REASON_LABELS[row.reason]} />),
-    },
-    {
-      key: 'to',
-      header: 'Para',
-      cell: (row) => {
-        const direction = planDirection(plans, row.fromPlanKey, row.toPlanKey)
-        return (
-          <span className="inline-flex items-center gap-1.5">
-            {direction && (
-              <AdminIcon name={direction} className={cx('h-3.5 w-3.5', direction === 'up' ? 'text-ok' : 'text-warn')} />
-            )}
-            <b className="font-semibold">{planName(row.toPlanKey)}</b>
-            {direction && <span className="sr-only">{direction === 'up' ? ' (subiu)' : ' (desceu)'}</span>}
-          </span>
-        )
-      },
-    },
-    { key: 'cycle', header: 'Ciclo', cell: (row) => CYCLE_LABELS[row.billingCycle] ?? row.billingCycle },
-    {
-      key: 'by',
-      header: 'Por',
-      cell: (row) => row.changedBy ?? <span className="text-ink-3">{row.reason === 'migration' ? 'Sistema' : '—'}</span>,
-    },
-  ]
 
   return (
     <div className="flex flex-col gap-5">
@@ -211,19 +161,8 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
         </div>
       </Card>
 
-      <Card as="section" aria-labelledby="plano-historico-titulo">
-        <CardHeader titleId="plano-historico-titulo" icon="clock" title="Histórico" subtitle="Escolhas e trocas de plano do agente." />
-        {plan.history.length === 0 ? (
-          <EmptyState icon="clock" title="Nenhuma troca registrada" />
-        ) : (
-          <DataTable
-            columns={historyColumns}
-            rows={plan.history}
-            rowKey={(row) => `${row.createdAt}|${row.toPlanKey}|${row.fromPlanKey ?? ''}`}
-            caption="Histórico de planos"
-          />
-        )}
-      </Card>
+      {/* Remontado (key) depois de cada troca, para mostrar a compra nova. */}
+      <PurchaseHistoryCard key={purchasesVersion} agentId={agent.agentId} />
 
       {confirmDialog}
     </div>

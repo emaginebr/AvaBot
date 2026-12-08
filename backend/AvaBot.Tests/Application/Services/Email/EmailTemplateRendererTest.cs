@@ -147,4 +147,148 @@ public class EmailTemplateRendererTest
     {
         Assert.Equal(expected, EmailFormatting.MaskEmail(email));
     }
+
+    // ---------- Feature 031 ----------
+
+    private const string NoChargeSentence = "A cobrança será ativada em breve, e você será avisado antes.";
+
+    [Fact]
+    public void Catalog_ShouldHaveElevenTemplates()
+    {
+        Assert.Equal(11, Enum.GetValues<EmailTemplate>().Length);
+        Assert.Equal(11, EmailTemplateRenderer.AvailableFolders().Count());
+        Assert.Equal("plan-changed", EmailTemplate.PlanChanged.Folder());
+        Assert.Equal("tokens-purchased", EmailTemplate.TokensPurchased.Folder());
+    }
+
+    [Fact]
+    public void PlanChanged_ShouldRenderTheSubjectInOneLine_AndTheNoChargeSentence()
+    {
+        var fields = SampleFields(EmailTemplate.PlanChanged);
+        fields["changeLabel"] = "Upgrade de plano";
+        fields["agentName"] = "Ava";
+        fields["toPlan"] = "Business";
+        fields["amountLabel"] = "R$ 990,00 por mês";
+
+        var rendered = Renderer().Render(EmailTemplate.PlanChanged, fields);
+
+        Assert.Equal("Upgrade de plano: Ava agora está no plano Business", rendered.Subject);
+        Assert.Contains("Nenhuma cobrança foi feita.", rendered.Html);
+        Assert.Contains(NoChargeSentence, rendered.Html);
+        Assert.Contains("Nenhuma cobrança foi feita. " + NoChargeSentence, rendered.Text);
+        Assert.Contains("R$ 990,00 por mês", rendered.Text);
+        Assert.Contains("href=\"valor-planUrl\"", rendered.Html);
+        Assert.Contains("href=\"valor-purchasesUrl\"", rendered.Html);
+        Assert.Contains("Ver o plano", rendered.Html);
+        Assert.Contains("Histórico de compras", rendered.Html);
+    }
+
+    [Fact]
+    public void PlanChanged_ShouldRemoveLineBreaksFromTheSubject()
+    {
+        var fields = SampleFields(EmailTemplate.PlanChanged);
+        fields["agentName"] = "Vendas\r\nBcc: alguem@x.com";
+
+        var rendered = Renderer().Render(EmailTemplate.PlanChanged, fields);
+
+        Assert.DoesNotContain("\r", rendered.Subject);
+        Assert.DoesNotContain("\n", rendered.Subject);
+    }
+
+    [Fact]
+    public void TokensPurchased_ShouldRenderTheSubjectInOneLine_AndTheNoChargeSentence()
+    {
+        var fields = SampleFields(EmailTemplate.TokensPurchased);
+        fields["agentName"] = "Ava";
+        fields["tokensLabel"] = "5.000.000 tokens";
+        fields["extraBalanceLabel"] = "6.000.000 tokens avulsos";
+
+        var rendered = Renderer().Render(EmailTemplate.TokensPurchased, fields);
+
+        Assert.Equal("Tokens adicionados ao agente Ava", rendered.Subject);
+        Assert.Contains("5.000.000 tokens", rendered.Html);
+        Assert.Contains("6.000.000 tokens avulsos", rendered.Text);
+        Assert.Contains("Nenhuma cobrança foi feita.", rendered.Html);
+        Assert.Contains("Nenhuma cobrança foi feita. " + NoChargeSentence, rendered.Text);
+        Assert.Contains("href=\"valor-purchasesUrl\"", rendered.Html);
+    }
+
+    [Theory]
+    [InlineData(EmailTemplate.PlanChanged, "featuresSummary")]
+    [InlineData(EmailTemplate.TokensPurchased, "actorName")]
+    public void NewTemplates_ShouldEncodeEveryDataField(EmailTemplate template, string field)
+    {
+        var fields = SampleFields(template);
+        fields[field] = Script;
+
+        var rendered = Renderer().Render(template, fields);
+
+        Assert.DoesNotContain(Script, rendered.Html);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", rendered.Html);
+        Assert.Contains(Script, rendered.Text);
+    }
+
+    [Theory]
+    [InlineData(EmailTemplate.PlanChanged)]
+    [InlineData(EmailTemplate.TokensPurchased)]
+    public void NewTemplates_ShouldThrow_WhenAnyRequiredFieldIsMissing(EmailTemplate template)
+    {
+        foreach (var field in template.RequiredFields())
+        {
+            var fields = SampleFields(template);
+            fields.Remove(field);
+
+            Assert.Throws<EmailTemplateException>(() => Renderer().Render(template, fields));
+        }
+    }
+
+    [Fact]
+    public void LinkBuilder_ShouldBuildThePlanAndPurchasesLinks()
+    {
+        var links = new EmailLinkBuilder(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["App:PublicUrl"] = "https://homolog.avabot.net/"
+        }).Build());
+
+        Assert.Equal("https://homolog.avabot.net/admin/plan", links.Plan());
+        Assert.Equal("https://homolog.avabot.net/admin/purchases", links.Purchases());
+    }
+
+    [Theory]
+    [InlineData("990", "R$ 990,00")]
+    [InlineData("9504", "R$ 9.504,00")]
+    [InlineData("1234.5", "R$ 1.234,50")]
+    [InlineData("0", "R$ 0,00")]
+    public void FormatMoney_ShouldUsePtBr(string amount, string expected)
+    {
+        Assert.Equal(expected, EmailFormatting.FormatMoney(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Theory]
+    [InlineData(5_000_000, "5.000.000")]
+    [InlineData(1_000, "1.000")]
+    [InlineData(999, "999")]
+    [InlineData(0, "0")]
+    public void FormatNumber_ShouldUseThePtBrThousandSeparator(long value, string expected)
+    {
+        Assert.Equal(expected, EmailFormatting.FormatNumber(value));
+    }
+
+    [Theory]
+    [InlineData("20", "20")]
+    [InlineData("12.5", "12,5")]
+    [InlineData("20.00", "20")]
+    public void FormatPercent_ShouldDropUselessDecimals(string value, string expected)
+    {
+        Assert.Equal(expected, EmailFormatting.FormatPercent(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public void JoinList_ShouldJoinWithCommasAndE()
+    {
+        Assert.Equal(string.Empty, EmailFormatting.JoinList(Array.Empty<string>()));
+        Assert.Equal("A", EmailFormatting.JoinList(new[] { "A" }));
+        Assert.Equal("A e B", EmailFormatting.JoinList(new[] { "A", "B" }));
+        Assert.Equal("A, B e C", EmailFormatting.JoinList(new[] { "A", "B", "C" }));
+    }
 }

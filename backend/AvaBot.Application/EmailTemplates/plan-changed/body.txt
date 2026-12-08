@@ -1,0 +1,16 @@
+Olá, {{userName}}!
+
+{{changeLabel}} do agente {{agentName}}: {{fromPlan}} → {{toPlan}}.
+
+Plano: {{fromPlan}} → {{toPlan}}
+Ciclo: {{cycleLabel}}
+Valor: {{amountLabel}}
+
+{{featuresSummary}}
+
+Feito por {{actorName}} em {{changedAt}}.
+
+Nenhuma cobrança foi feita. A cobrança será ativada em breve, e você será avisado antes.
+
+Ver o plano: {{planUrl}}
+Histórico de compras: {{purchasesUrl}}

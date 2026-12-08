@@ -206,4 +206,8 @@ public class AgentImageUploadResultInfo
 {
     [JsonPropertyName("imageUrl")]
     public string? ImageUrl { get; set; }
+
+    /// <summary>Feature 030: chave da imagem pronta em uso; nula no envio e na remocao.</summary>
+    [JsonPropertyName("imagePreset")]
+    public string? ImagePreset { get; set; }
 }

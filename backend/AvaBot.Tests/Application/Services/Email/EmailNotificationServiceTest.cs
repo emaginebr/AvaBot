@@ -5,6 +5,7 @@ using Moq;
 using Xunit;
 using AvaBot.Application.Services.Email;
 using AvaBot.Domain.Models;
+using AvaBot.DTO;
 using AvaBot.DTO.Settings;
 using AvaBot.Infra.Interfaces.AppServices;
 using AvaBot.Infra.Interfaces.Repository;
@@ -141,5 +142,203 @@ public class EmailNotificationServiceTest
 
         Assert.Equal(EmailSendOutcome.Disabled, outcome);
         Assert.Empty(Drain());
+    }
+
+    // ---------- Feature 031: troca de plano e compra de tokens ----------
+
+    // 2026-12-08 13:00 UTC = 10:00 em Brasilia.
+    private static readonly DateTime PurchasedAt = new(2026, 12, 8, 13, 0, 0, DateTimeKind.Utc);
+    private static readonly PlansSettings Catalog = PlansSettings.CreateDefault();
+
+    private static PlanDefinition Plan(string key) => Catalog.Find(key)!;
+
+    private static AgentPurchase PlanPurchase(PurchaseType type, string from, string to, BillingCycle cycle, decimal? amount) => new()
+    {
+        AgentId = 12,
+        Type = type,
+        FromPlanKey = from,
+        FromPlanName = Plan(from).Name,
+        ToPlanKey = to,
+        ToPlanName = Plan(to).Name,
+        BillingCycle = cycle,
+        Amount = amount,
+        CreatedAt = PurchasedAt
+    };
+
+    [Fact]
+    public void PlanChanged_ShouldSendOneEmailToTheOwner_WithTheUpgradeFields()
+    {
+        var purchase = PlanPurchase(PurchaseType.Upgrade, PlanKeys.Basic, PlanKeys.Business, BillingCycle.Monthly, 990m);
+
+        _sut.EnqueuePlanChanged(Owner, _agent, purchase, Plan(PlanKeys.Basic), Plan(PlanKeys.Business),
+            new[] { PlanFeature.Telegram, PlanFeature.Whatsapp, PlanFeature.Mcp }, Array.Empty<PlanFeature>(), "Ana");
+
+        var message = Assert.Single(Drain());
+        Assert.Equal(EmailTemplate.PlanChanged, message.Template);
+        Assert.Equal("ana@x.com", message.ToEmail);
+        Assert.Equal(7, message.UserId);
+        Assert.Equal("Ana", message.Fields["userName"]);
+        Assert.Equal("Suporte", message.Fields["agentName"]);
+        Assert.Equal("Upgrade de plano", message.Fields["changeLabel"]);
+        Assert.Equal("Basic", message.Fields["fromPlan"]);
+        Assert.Equal("Business", message.Fields["toPlan"]);
+        Assert.Equal("mensal", message.Fields["cycleLabel"]);
+        Assert.Equal("R$ 990,00 por mês", message.Fields["amountLabel"]);
+        Assert.Equal("Recursos liberados: Telegram, WhatsApp e MCP.", message.Fields["featuresSummary"]);
+        Assert.Equal("Ana", message.Fields["actorName"]);
+        Assert.Equal("08/12/2026 às 10:00", message.Fields["changedAt"]);
+        Assert.Equal("https://homolog.avabot.net/admin/plan", message.Fields["planUrl"]);
+        Assert.Equal("https://homolog.avabot.net/admin/purchases", message.Fields["purchasesUrl"]);
+        Assert.All(EmailTemplate.PlanChanged.RequiredFields(), f => Assert.True(message.Fields.ContainsKey(f), f));
+    }
+
+    [Fact]
+    public void PlanChanged_ShouldDescribeTheAnnualCycle_AndTheAnnualTotal()
+    {
+        var purchase = PlanPurchase(PurchaseType.CycleChange, PlanKeys.Business, PlanKeys.Business, BillingCycle.Annual, 9504m);
+
+        _sut.EnqueuePlanChanged(Owner, _agent, purchase, Plan(PlanKeys.Business), Plan(PlanKeys.Business),
+            Array.Empty<PlanFeature>(), Array.Empty<PlanFeature>(), "Ana");
+
+        var message = Assert.Single(Drain());
+        Assert.Equal("Troca de ciclo", message.Fields["changeLabel"]);
+        Assert.Equal("anual (20% de desconto)", message.Fields["cycleLabel"]);
+        Assert.Equal("R$ 9.504,00 por ano", message.Fields["amountLabel"]);
+        Assert.Equal("Os recursos do plano não mudam.", message.Fields["featuresSummary"]);
+    }
+
+    [Fact]
+    public void PlanChanged_ShouldDescribeTheLostFeatures_OnADowngradeToFree()
+    {
+        var purchase = PlanPurchase(PurchaseType.Downgrade, PlanKeys.Pro, PlanKeys.Free, BillingCycle.Monthly, 0m);
+
+        _sut.EnqueuePlanChanged(Owner, _agent, purchase, Plan(PlanKeys.Pro), Plan(PlanKeys.Free),
+            Array.Empty<PlanFeature>(), new[] { PlanFeature.CustomBranding, PlanFeature.Telegram }, "Ana");
+
+        var message = Assert.Single(Drain());
+        Assert.Equal("Downgrade de plano", message.Fields["changeLabel"]);
+        Assert.Equal("Gratuito", message.Fields["toPlan"]);
+        Assert.Equal("Gratuito", message.Fields["amountLabel"]);
+        Assert.Equal("Recursos desligados: Nome e imagem personalizados e Telegram. "
+            + "As configurações continuam guardadas e voltam se você mudar de plano de novo.", message.Fields["featuresSummary"]);
+    }
+
+    [Fact]
+    public void PlanChanged_ShouldFallBackToTheOwnerName_WhenTheActorIsBlank()
+    {
+        var purchase = PlanPurchase(PurchaseType.Upgrade, PlanKeys.Basic, PlanKeys.Pro, BillingCycle.Monthly, 490m);
+
+        _sut.EnqueuePlanChanged(Owner, _agent, purchase, Plan(PlanKeys.Basic), Plan(PlanKeys.Pro),
+            Array.Empty<PlanFeature>(), Array.Empty<PlanFeature>(), " ");
+
+        Assert.Equal("Ana", Assert.Single(Drain()).Fields["actorName"]);
+    }
+
+    [Fact]
+    public void PlanAndTokens_ShouldSkipAnInactiveOwner()
+    {
+        var purchase = PlanPurchase(PurchaseType.Upgrade, PlanKeys.Basic, PlanKeys.Pro, BillingCycle.Monthly, 490m);
+
+        _sut.EnqueuePlanChanged(Inactive, _agent, purchase, Plan(PlanKeys.Basic), Plan(PlanKeys.Pro),
+            Array.Empty<PlanFeature>(), Array.Empty<PlanFeature>(), "Caio");
+        _sut.EnqueueTokensPurchased(Inactive, _agent, 1_000_000, 1_000_000, "Caio", PurchasedAt);
+
+        Assert.Empty(Drain());
+    }
+
+    [Fact]
+    public void PlanChanged_ShouldNotThrow_WhenThePlanIsMissing()
+    {
+        var purchase = new AgentPurchase { AgentId = 12, Type = PurchaseType.Upgrade, CreatedAt = PurchasedAt };
+
+        var ex = Record.Exception(() => _sut.EnqueuePlanChanged(Owner, _agent, purchase, null!, null!,
+            Array.Empty<PlanFeature>(), Array.Empty<PlanFeature>(), "Ana"));
+
+        Assert.Null(ex);
+        Assert.Empty(Drain());
+    }
+
+    [Fact]
+    public void TokensPurchased_ShouldSendOneEmailToTheOwner_WithTheTokensAndTheBalance()
+    {
+        _sut.EnqueueTokensPurchased(Owner, _agent, 5_000_000, 6_000_000, "Ana", PurchasedAt);
+
+        var message = Assert.Single(Drain());
+        Assert.Equal(EmailTemplate.TokensPurchased, message.Template);
+        Assert.Equal("ana@x.com", message.ToEmail);
+        Assert.Equal(7, message.UserId);
+        Assert.Equal("Ana", message.Fields["userName"]);
+        Assert.Equal("Suporte", message.Fields["agentName"]);
+        Assert.Equal("5.000.000 tokens", message.Fields["tokensLabel"]);
+        Assert.Equal("6.000.000 tokens avulsos", message.Fields["extraBalanceLabel"]);
+        Assert.Equal("Ana", message.Fields["actorName"]);
+        Assert.Equal("08/12/2026 às 10:00", message.Fields["purchasedAt"]);
+        Assert.Equal("https://homolog.avabot.net/admin/plan", message.Fields["planUrl"]);
+        Assert.Equal("https://homolog.avabot.net/admin/purchases", message.Fields["purchasesUrl"]);
+        Assert.All(EmailTemplate.TokensPurchased.RequiredFields(), f => Assert.True(message.Fields.ContainsKey(f), f));
+    }
+
+    [Fact]
+    public void TokensPurchased_ShouldNeverShowANegativeBalance()
+    {
+        _sut.EnqueueTokensPurchased(Owner, _agent, 1_000_000, -5, "Ana", PurchasedAt);
+
+        Assert.Equal("0 tokens avulsos", Assert.Single(Drain()).Fields["extraBalanceLabel"]);
+    }
+
+    // ---------- Rotulos ----------
+
+    [Theory]
+    [InlineData(PurchaseType.Upgrade, "Upgrade de plano")]
+    [InlineData(PurchaseType.Downgrade, "Downgrade de plano")]
+    [InlineData(PurchaseType.CycleChange, "Troca de ciclo")]
+    public void ChangeLabel_ShouldNameTheChange(PurchaseType type, string expected)
+    {
+        Assert.Equal(expected, EmailNotificationService.ChangeLabel(type));
+    }
+
+    [Fact]
+    public void CycleLabel_ShouldShowTheDiscountOfThePlan()
+    {
+        Assert.Equal("mensal", EmailNotificationService.CycleLabel(Plan(PlanKeys.Basic), BillingCycle.Monthly));
+        Assert.Equal("anual (20% de desconto)", EmailNotificationService.CycleLabel(Plan(PlanKeys.Basic), BillingCycle.Annual));
+        Assert.Equal("anual (12,5% de desconto)",
+            EmailNotificationService.CycleLabel(new PlanDefinition { AnnualDiscountPercent = 12.5m }, BillingCycle.Annual));
+        Assert.Equal("anual", EmailNotificationService.CycleLabel(Plan(PlanKeys.Free), BillingCycle.Annual));
+    }
+
+    [Theory]
+    [InlineData("990", BillingCycle.Monthly, "R$ 990,00 por mês")]
+    [InlineData("9504", BillingCycle.Annual, "R$ 9.504,00 por ano")]
+    [InlineData("1152", BillingCycle.Annual, "R$ 1.152,00 por ano")]
+    [InlineData("0", BillingCycle.Monthly, "Gratuito")]
+    [InlineData("0", BillingCycle.Annual, "Gratuito")]
+    [InlineData(null, BillingCycle.Monthly, "—")]
+    public void AmountLabel_ShouldFormatInPtBr(string? amount, BillingCycle cycle, string expected)
+    {
+        decimal? value = amount == null ? null : decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(expected, EmailNotificationService.AmountLabel(value, cycle));
+    }
+
+    [Fact]
+    public void FeaturesSummary_ShouldCombineGainedAndLost()
+    {
+        Assert.Equal("Recursos liberados: Power BI.",
+            EmailNotificationService.FeaturesSummary(new[] { PlanFeature.PowerBI }, Array.Empty<PlanFeature>()));
+        Assert.Equal("Recursos liberados: WhatsApp e MCP. Recursos desligados: Telegram. "
+            + "As configurações continuam guardadas e voltam se você mudar de plano de novo.",
+            EmailNotificationService.FeaturesSummary(new[] { PlanFeature.Whatsapp, PlanFeature.Mcp }, new[] { PlanFeature.Telegram }));
+        Assert.Equal("Os recursos do plano não mudam.",
+            EmailNotificationService.FeaturesSummary(Array.Empty<PlanFeature>(), Array.Empty<PlanFeature>()));
+    }
+
+    [Fact]
+    public void FeaturesSummary_ShouldUseThePtBrNames()
+    {
+        var all = new[] { PlanFeature.CustomBranding, PlanFeature.Telegram, PlanFeature.Whatsapp, PlanFeature.PowerBI, PlanFeature.Mcp };
+
+        Assert.Equal("Recursos liberados: Nome e imagem personalizados, Telegram, WhatsApp, Power BI e MCP.",
+            EmailNotificationService.FeaturesSummary(all, Array.Empty<PlanFeature>()));
     }
 }

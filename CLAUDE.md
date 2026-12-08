@@ -1,6 +1,6 @@
 # AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-12-07 (unified 2026-12-07)
+Auto-generated from all feature plans. Last updated: 2026-12-08 (unified 2026-12-08)
 
 ## Constitution
 
@@ -43,6 +43,10 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `AddAgentPlans`: plano, ciclo, datas e saldo avulso em `avabot_agents`; tabelas `avabot_agent_plan_changes`, `avabot_agent_token_packs` e `avabot_agent_images`. (028-agent-plans)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `ModelContextProtocol.AspNetCore` 2.2.0 (já na API; `WithTools(IEnumerable<McpServerTool>)`), `IMemoryCache`, `BackgroundService`. **Nenhuma dependência nova.** (029-agent-scoped-mcp)
 - PostgreSQL. Migração `AgentScopedMcp`: tabelas `avabot_agent_mcp_tokens` e `avabot_agent_function_logs`, coluna `panel_user_id` em `avabot_chat_sessions`, remoção de `avabot_mcp_access_keys`. (029-agent-scoped-mcp)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, recurso embutido (imagens prontas em `backend/AvaBot.Application/AgentImagePresets/`). **Nenhuma dependência nova.** (030-agent-preset-images)
+- PostgreSQL. Migração `AddAgentImagePreset`: coluna `image_preset varchar(40)` nula em `avabot_agents`. (030-agent-preset-images)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, AutoMapper, emails transacionais da feature 025 (MailerSend, modelos embutidos). **Nenhuma dependência nova.** (031-plan-purchase-emails)
+- PostgreSQL. Migração `AddAgentPurchases`: tabela `avabot_agent_purchases` (ligada ao agente, índice `(agent_id, created_at desc)`) com carga inicial das trocas de plano e dos pacotes de tokens. (031-plan-purchase-emails)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -107,9 +111,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 031-plan-purchase-emails: Added emails de troca de plano (upgrade, downgrade, ciclo) e de compra de tokens para o dono, e histórico de compras por agente (página de plano) e da conta (`/admin/purchases`), sem cobrança. **Nenhuma dependência nova.**
+- 030-agent-preset-images: Added galeria de imagens prontas para o agente (Ava e Bia), escolhida pelo dono no cartão "Imagem do agente", com a mesma regra de plano da imagem própria (personalização). **Nenhuma dependência nova.**
 - 029-agent-scoped-mcp: Added MCP por agente: tokens do agente no lugar das chaves por conta (que param na implantação), catálogo único de funções do agente usado pelo MCP e pelo chat do painel (o agente executa as funções sobre si mesmo, com confirmação para ações irreversíveis), WebSocket do painel autenticado e registro de uso. **Nenhuma dependência nova.**
-- 028-agent-plans: Added planos por agente (Gratuito, Basic, Pro, Business, Business + BI, Max; mensal ou anual com 20% de desconto), regras de plano no painel, API e MCP, tokens avulsos e imagem do agente. Sem cobrança nesta fase. **Nenhuma dependência nova.**
-- 027-ai-models-token-quota: Added página "Modelos de IA" (modelos da AvaBot ou próprios: OpenAI, Qwen, Claude), prompt padrão, cota mensal de tokens por agente (1 milhão, só modelos da AvaBot) e chat do agente no dashboard. **Dependência nova:** `Anthropic` 13.x.
 
 
 <!-- MANUAL ADDITIONS START -->

@@ -10,6 +10,10 @@ import { Card } from '../ui/Card'
 interface PlanLockProps {
   agent: AgentInfo
   feature: PlanFeature
+  /** Troca o título padrão (ex.: a imagem do agente, feature 030). */
+  title?: string
+  /** Versão em linha, dentro de um cartão, em vez de ocupar o lugar da página. */
+  compact?: boolean
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -18,7 +22,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
  * Recurso fora do plano do agente (feature 028, contracts/ui.md): ocupa o lugar do conteúdo da
  * página. "Trocar plano" só para o dono; os membros veem a orientação para pedir ao dono.
  */
-const PlanLock = ({ agent, feature }: PlanLockProps) => {
+const PlanLock = ({ agent, feature, title: customTitle, compact = false }: PlanLockProps) => {
   const catalog = usePlanStore((state) => state.catalog)
   const loadCatalog = usePlanStore((state) => state.loadCatalog)
 
@@ -29,9 +33,43 @@ const PlanLock = ({ agent, feature }: PlanLockProps) => {
   const required = catalog ? minimumPlanFor(catalog.plans, feature) : null
   const phrase = PLAN_FEATURE_PHRASES[feature]
   const title =
-    feature === 'customBranding' && agent.planKey === 'free'
+    customTitle ??
+    (feature === 'customBranding' && agent.planKey === 'free'
       ? 'O plano Gratuito não permite alterar o nome nem a imagem do agente.'
-      : `O plano ${agent.planName || agent.planKey} não inclui ${phrase}.`
+      : `O plano ${agent.planName || agent.planKey} não inclui ${phrase}.`)
+  const requirement = required
+    ? `Disponível a partir do plano ${required.name}.`
+    : catalog
+      ? `${capitalize(phrase)} não está disponível nos planos atuais.`
+      : ' '
+
+  if (compact) {
+    return (
+      <div
+        role="group"
+        aria-labelledby={`plano-trava-${feature}`}
+        className="flex flex-wrap items-center gap-3 rounded-xl border border-ava-100 bg-ava-50 px-4 py-3"
+      >
+        <span aria-hidden="true" className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-white text-ava-700 ring-1 ring-ava-100">
+          <AdminIcon name="lock" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p id={`plano-trava-${feature}`} className="m-0 text-[13px] font-semibold text-ink">
+            {title}
+          </p>
+          <p className="m-0 text-[12.5px] text-ink-2">
+            {requirement}
+            {!agent.isOwner && ' Peça ao dono do agente para trocar o plano.'}
+          </p>
+        </div>
+        {agent.isOwner && (
+          <ButtonLink to="/admin/plan" variant="primary" icon="card" size="sm">
+            Trocar plano
+          </ButtonLink>
+        )}
+      </div>
+    )
+  }
 
   return (
     <Card aria-labelledby={`plano-trava-${feature}`} className="overflow-hidden p-0">

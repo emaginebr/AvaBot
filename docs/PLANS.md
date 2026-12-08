@@ -1,17 +1,18 @@
 # Planos dos agentes
 
-> Catálogo de planos, o que cada plano libera, troca de plano, tokens mensais e avulsos, imagem do
-> agente e como ajustar o catálogo na configuração (feature 028).
+> Catálogo de planos, o que cada plano libera, troca de plano, tokens mensais e avulsos, histórico de
+> compras com os emails de aviso, imagem do agente (imagem própria ou pronta) e como ajustar o
+> catálogo na configuração (features 028, 030 e 031).
 
 **Created:** 2026-12-07
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-08
 
 ---
 
 ## Visão geral
 
 Cada agente tem um **plano**. O plano define o que o agente pode fazer:
-- personalizar o nome e a imagem;
+- personalizar o nome e a imagem (uma personagem pronta, como Ava ou Bia, ou um arquivo próprio);
 - receber tokens mensais dos modelos da AvaBot;
 - usar as integrações (Telegram, WhatsApp, Power BI e MCP).
 
@@ -45,7 +46,7 @@ limite de agentes no Gratuito.
 
 | Recurso | Gratuito | Basic | Pro | Business | Business + BI | Max |
 |---|---|---|---|---|---|---|
-| Nome e imagem próprios | — ("Ava" e imagem padrão) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Nome e imagem (pronta ou própria) | — ("Ava" e imagem padrão) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Tokens mensais da AvaBot | — | — | 1 milhão | 3 milhões | 5 milhões | 10 milhões |
 | Telegram | — | — | ✓ | ✓ | ✓ | ✓ |
 | WhatsApp | — | — | — | ✓ | ✓ | ✓ |
@@ -64,7 +65,7 @@ Com o catálogo inicial:
 
 | Recurso (`PlanFeature`) | Plano mínimo |
 |---|---|
-| `CustomBranding` (nome e imagem) | Basic |
+| `CustomBranding` (nome e imagem, pronta ou própria) | Basic |
 | `Telegram` | Pro |
 | `Whatsapp` | Business |
 | `Mcp` | Business |
@@ -80,8 +81,8 @@ Ao criar um agente (`/admin/agents/new`), o primeiro cartão é **Plano**:
 - nenhum plano pré-selecionado. Salvar sem escolher mostra "Escolha um plano.";
 - aviso fixo: "Nesta fase não há cobrança: o plano vale assim que você salvar."
 
-No **Gratuito**, o campo Nome fica desabilitado com "Ava" e o envio de imagem some. O nome enviado
-é ignorado e o agente nasce "Ava". O endereço público continua único (`ava`, `ava-2`...).
+No **Gratuito**, o campo Nome fica desabilitado com "Ava" e a imagem não pode ser trocada: nem por
+uma imagem pronta, nem por um arquivo próprio. O nome enviado é ignorado e o agente nasce "Ava". O endereço público continua único (`ava`, `ava-2`...).
 
 Um agente com tokens mensais no plano já nasce com o saldo do mês igual à cota do plano.
 
@@ -97,7 +98,7 @@ As regras valem igualmente no painel, na API, no MCP e nos webhooks. Um único s
 
 > O plano {atual} não inclui {recurso}. Disponível a partir do plano {mínimo}.
 
-Exceção: no Gratuito, alterar nome ou imagem responde "O plano Gratuito não permite alterar o nome
+Exceção: no Gratuito, alterar nome ou imagem (enviar arquivo ou escolher imagem pronta) responde "O plano Gratuito não permite alterar o nome
 nem a imagem do agente.".
 
 ### Painel
@@ -127,6 +128,7 @@ Um recurso fora do plano responde **403** no envelope `Result`, com o código
 |---|---|
 | `PUT agents/{id}` alterando o nome, no Gratuito | `customBranding` |
 | `PUT agents/{id}/image` | `customBranding` |
+| `PUT agents/{id}/image/preset` | `customBranding` |
 | `PUT agents/{id}` alterando `telegramBotName` ou `telegramBotToken` | `telegram` |
 | `telegram/*` de configuração (`setup`, `webhook`, `regenerate-secret`) | `telegram` |
 | `whatsapp/*` de configuração e `whatsapp-access/*` | `whatsapp` |
@@ -159,7 +161,9 @@ Com o plano sem o recurso, a configuração fica guardada, mas o recurso para de
 ## Troca de plano
 
 A troca fica na página **Plano** (`/admin/plan`, no menu quando há um agente selecionado). A página
-mostra o plano atual, o ciclo, a data de renovação e o histórico (Data, De, Para, Ciclo, Por).
+mostra o plano atual, o ciclo, a data de renovação e o cartão **"Histórico de compras"** do agente
+(trocas de plano e tokens avulsos, com valor; veja [Histórico de compras](#histórico-de-compras)). Desde
+a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, Para, Ciclo, Por).
 
 - **Só o dono** troca o plano. Os membros veem o plano atual e a nota "Só o dono do agente pode
   trocar o plano."; pela API, recebem 403 "Só o dono do agente pode fazer isso.".
@@ -170,25 +174,28 @@ mostra o plano atual, o ciclo, a data de renovação e o histórico (Data, De, P
   Power BI, MCP. As configurações ficam guardadas e voltam se você mudar de plano de novo.". Pela
   API, `PUT agents/{id}/plan` sem `confirm: true` responde **409** com `dados.lostFeatures`.
 - Só entram na lista os recursos que o agente usa de fato: Telegram com token, WhatsApp com sessão,
-  Power BI ligado, nome ou imagem próprios, e o MCP sempre que o plano atual o inclui.
+  Power BI ligado, nome ou imagem personalizados (pronta ou própria), e o MCP sempre que o plano atual
+  o inclui.
 - **A configuração fica guardada.** Tokens do Telegram, sessão do WhatsApp, conexão do Power BI,
-  nome e imagem continuam no banco. Ao voltar a um plano que inclua o recurso, tudo volta a funcionar
+  nome, imagem própria e a escolha de imagem pronta continuam no banco. Ao voltar a um plano que inclua o recurso, tudo volta a funcionar
   sem ser refeito.
 - **Para o Gratuito**: o agente passa a aparecer como "Ava", com a imagem padrão. O nome e a imagem
-  escolhidos não são apagados e voltam quando ele sai do Gratuito. O endereço público (slug) não
+  escolhidos (pronta ou própria) não são apagados e voltam quando ele sai do Gratuito. O endereço público (slug) não
   muda.
 - **Só o ciclo** (mensal ↔ anual, mesmo plano): muda o ciclo e recomeça a contagem da renovação.
-- Toda escolha ou troca fica no histórico (`avabot_agent_plan_changes`): plano anterior, plano novo,
-  ciclo, quem trocou e quando.
+- Toda escolha ou troca fica no registro interno `avabot_agent_plan_changes` (plano anterior, plano
+  novo, ciclo, quem trocou e quando), que inclui a criação e a migração. Na tela, as trocas aparecem
+  no histórico de compras (`avabot_agent_purchases`), com o valor da época.
+- Cada troca envia ao dono o email `plan-changed` (upgrade, downgrade ou troca de ciclo).
 - Um plano retirado do catálogo não aparece para troca. O agente que já está nele mostra o selo
   "Plano retirado" e continua com as mesmas regras.
 
 | Método | Rota | Quem | Descrição |
 |---|---|---|---|
 | GET | `plans` | anônimo | catálogo de planos ativos e pacotes de tokens |
-| GET | `agents/{id}/plan` | membros | plano atual, ciclo, datas, `canChange`, `planActive` e histórico |
+| GET | `agents/{id}/plan` | membros | plano atual, ciclo, datas, `canChange`, `planActive` e histórico de trocas (o painel usa `agents/{id}/purchases`) |
 | GET | `agents/{id}/plan/preview?planKey=&billingCycle=` | dono | o que a troca faria, sem trocar |
-| PUT | `agents/{id}/plan` | dono | troca (`planKey`, `billingCycle`, `confirm`) |
+| PUT | `agents/{id}/plan` | dono | troca (`planKey`, `billingCycle`, `confirm`); grava a compra e envia o email `plan-changed` |
 
 Contrato completo em [`specs/028-agent-plans/contracts/api.md`](../specs/028-agent-plans/contracts/api.md).
 
@@ -217,7 +224,8 @@ não consomem tokens e o plano não limita o uso deles. Veja [AI_MODELS.md](AI_M
 - O crédito é imediato e vale já na mensagem seguinte. Nesta fase não há cobrança.
 - O saldo avulso fica no agente (`avabot_agents.extra_token_balance`) e **não expira** na virada do
   mês.
-- Cada pacote fica no histórico (`avabot_agent_token_packs`): tokens, quem adicionou e quando.
+- Cada pacote fica no registro `avabot_agent_token_packs` (tokens, quem adicionou e quando) e no
+  histórico de compras, com valor "—". O dono recebe o email `tokens-purchased`.
 - No Gratuito e no Basic, que não recebem tokens mensais, os pacotes avulsos são o único jeito de
   usar os modelos da AvaBot. Sem saldo, o painel avisa: "Este plano não inclui tokens. Adicione
   tokens avulsos ou use modelos próprios.".
@@ -253,27 +261,163 @@ flowchart TD
 | Método | Rota | Quem | Descrição |
 |---|---|---|---|
 | GET | `agents/{id}/token-packs` | membros | últimos 50 pacotes, mais recentes primeiro |
-| POST | `agents/{id}/token-packs` | dono | `{ "tokens": 5000000 }`; fora da lista → 400 "Escolha um pacote da lista." |
+| POST | `agents/{id}/token-packs` | dono | `{ "tokens": 5000000 }`; fora da lista → 400 "Escolha um pacote da lista."; grava a compra e envia o email `tokens-purchased` |
+
+---
+
+## Histórico de compras
+
+Feature 031. Cada troca de plano e cada compra de tokens avulsos vira uma **compra**, ligada ao
+**agente** (não à conta). O histórico junta as duas, da mais recente para a mais antiga, com o valor
+que valia no momento.
+
+> **Sem cobrança.** Todas as compras têm a situação "Sem cobrança". As situações "Pago" e "Pendente"
+> ficam para a feature de cobrança.
+
+### Tabela `avabot_agent_purchases`
+
+Uma linha por troca de plano ou pacote de tokens, ligada ao agente pela FK `fk_agent_purchase_agent`
+(e ao autor por `fk_agent_purchase_user`). Índice `ix_agent_purchases_agent_created` em
+`(agent_id, created_at DESC)`.
+
+| Coluna | Conteúdo |
+|---|---|
+| `agent_id` | agente da compra |
+| `type` | 1 `upgrade`, 2 `downgrade`, 3 `cycle_change`, 4 `token_pack` |
+| `from_plan_key`, `from_plan_name`, `to_plan_key`, `to_plan_name` | planos de origem e destino, com o nome da época; nulos nos tokens |
+| `billing_cycle` | ciclo do plano novo; nulo nos tokens |
+| `tokens` | quantidade, só nos tokens |
+| `amount`, `currency` | valor da época em `BRL`; nulo = "—" |
+| `payment_status` | 1 `not_charged` ("Sem cobrança"), único valor nesta fase |
+| `user_id`, `created_at` | quem fez e quando (UTC) |
+
+As tabelas `avabot_agent_plan_changes` e `avabot_agent_token_packs` continuam como estão e seguem
+sendo gravadas.
+
+### Tipos e valores
+
+| Tipo | Quando | Valor gravado |
+|---|---|---|
+| Upgrade | plano de ordem maior (`Order`) | preço do ciclo escolhido: `MonthlyPrice` no mensal, total anual com desconto no anual |
+| Downgrade | plano de ordem menor | idem; o **Gratuito aparece como R$ 0,00** |
+| Troca de ciclo | mesmo plano, outro ciclo | idem |
+| Tokens avulsos | compra de pacote | nulo, exibido como **"—"** (os pacotes ainda não têm preço) |
+
+- O valor é o **da época**: mudar o preço no catálogo não altera as linhas antigas. Um plano retirado
+  mantém o nome e o valor gravados.
+- Trocar para o mesmo plano e ciclo não grava nada e não envia email.
+- A criação do agente e a migração para o Max não são compras e não entram.
+
+### Carga inicial
+
+A migração `AddAgentPurchases` copia o passado para o histórico:
+- as trocas de `avabot_agent_plan_changes` com `reason = 2` (troca), com o tipo calculado pela ordem
+  dos planos (`free` 1 … `max` 6) e os nomes do catálogo;
+- os pacotes de `avabot_agent_token_packs`.
+
+Nas linhas copiadas, o valor fica nulo ("—"), porque não foi guardado na época, e a situação é "Sem
+cobrança". Criação (`reason = 1`) e migração (`reason = 3`) ficam de fora.
+
+### Rotas
+
+| Método | Rota | Quem | Descrição |
+|---|---|---|---|
+| GET | `agents/{id}/purchases?page=1&pageSize=20` | membros | compras do agente; quem não é membro recebe 404 "Agente nao encontrado" |
+| GET | `me/purchases?agentId=&page=1&pageSize=20` | autenticado | compras de todos os agentes de que o usuário é membro **hoje**, com `agentName`; `agentId` opcional filtra (agente alheio → lista vazia, não 404) |
+
+Paginação de 20 por padrão (`pageSize` de 1 a 50), mais recentes primeiro. A resposta traz
+`{ items, page, pageSize, total }`; cada item tem `type`, `fromPlan`, `toPlan`, `billingCycle`,
+`tokens`, `amount` (número ou nulo), `currency`, `paymentStatus`, `createdBy` e `createdAt`. Não há
+exigência de plano. Contrato completo em
+[`specs/031-plan-purchase-emails/contracts/api.md`](../specs/031-plan-purchase-emails/contracts/api.md).
+
+Quem deixa de ser membro de um agente deixa de ver as compras dele em `me/purchases`; as compras
+continuam no agente.
+
+### Telas
+
+- **Página de plano** (`/admin/plan`): cartão **"Histórico de compras"**, com o subtítulo "Trocas de
+  plano e tokens avulsos deste agente.", e o link "Ver todas as compras". Membros que não são o dono
+  veem as mesmas linhas, só para leitura.
+- **Página "Compras"** (`/admin/purchases`): item "Compras" no grupo da conta, ao lado de "Minha
+  conta", sem exigir agente selecionado. Junta as compras de todos os agentes do usuário, com a coluna
+  Agente e o filtro "Agente" ("Todos os agentes" ou um agente, guardado na URL em `?agentId=`).
+
+Colunas: Data, Agente (só na página da conta), Tipo (Upgrade, Downgrade, Troca de ciclo, Tokens
+avulsos), Descrição (ex.: "Basic → Business, mensal", "Pro, mensal → anual", "5.000.000 tokens"),
+Valor (`R$ 990,00`, `R$ 0,00` ou "—"), Por e Pagamento ("Sem cobrança"). Abaixo da tabela, a nota "A
+cobrança ainda não está ativa: nenhuma compra foi cobrada.".
+
+### Emails
+
+Cada troca de plano e cada compra de tokens envia um email **só ao dono** do agente: `plan-changed`
+(upgrade, downgrade ou troca de ciclo) e `tokens-purchased`. Os dois dizem "Nenhuma cobrança foi
+feita." e levam a `/admin/plan` e `/admin/purchases`. Uma falha no email não desfaz a ação. Detalhes
+em [EMAILS.md](EMAILS.md#troca-de-plano-e-compra-de-tokens).
+
+```mermaid
+sequenceDiagram
+    actor Dono
+    participant API
+    participant DB as PostgreSQL
+    participant Fila as Fila de email
+    Dono->>API: PUT agents/{id}/plan ou POST agents/{id}/token-packs
+    API->>DB: grava a troca ou o pacote e a linha em avabot_agent_purchases
+    API->>Fila: plan-changed ou tokens-purchased (nunca falha a ação)
+    API-->>Dono: resposta (contrato sem mudança)
+    Fila-->>Dono: email com "Nenhuma cobrança foi feita."
+```
 
 ---
 
 ## Imagem do agente
 
-- Nos planos com nome e imagem próprios (Basic em diante), o dono envia uma imagem no cartão de
-  identidade do agente: **PNG, JPG ou WebP, até 2 MB**. O tipo é conferido pelos bytes do arquivo,
+O agente usa, no máximo, uma imagem: a **padrão**, uma **imagem pronta** (personagem do catálogo da
+AvaBot) ou uma **imagem própria** (arquivo enviado). As duas formas de personalizar exigem
+`customBranding` (Basic em diante), e só o dono troca a imagem.
+
+### Imagens prontas (feature 030)
+
+- No cartão "Imagem do agente", o dono escolhe uma personagem da galeria com um clique. O catálogo
+  começa com **Ava** e **Bia** e é mantido pela equipe da AvaBot; novas personagens entram sem mudar
+  o fluxo.
+- Escolher uma imagem pronta **descarta a imagem própria**, depois de confirmação ("Trocar pela imagem
+  da Bia? A imagem que você enviou será descartada.").
+- Uma personagem retirada do catálogo continua valendo para os agentes que já a usam.
+- Membros que não são o dono veem a prévia, a opção em uso ("Ava", "Bia", "Imagem própria" ou "Imagem
+  padrão") e a nota "Só o dono do agente troca a imagem.".
+- Sem `customBranding`, a galeria aparece esmaecida com o `PlanLock` e o chat usa a imagem padrão.
+
+### Imagem própria
+
+- O dono envia uma imagem: **PNG, JPG ou WebP, até 2 MB**. O tipo é conferido pelos bytes do arquivo,
   não pela extensão.
 - Recusas: "Envie uma imagem PNG, JPG ou WebP." e "A imagem deve ter até 2 MB.".
-- A imagem aparece no chat do site, no widget, no chat do dashboard e nas listas de agentes. Sem
-  imagem, ou no Gratuito, aparece a imagem padrão da Ava (`/images/ava-default.png`).
+- Enviar um arquivo **desmarca a imagem pronta**.
 - A imagem fica no PostgreSQL (`avabot_agent_images`, uma por agente).
+
+### Regras comuns
+
+- **"Remover"** volta à imagem padrão, tanto com imagem pronta quanto com imagem própria.
+- A imagem aparece no chat do site, no widget, no chat do dashboard e nas listas de agentes. Sem
+  imagem, ou sem `customBranding`, aparece a imagem padrão da Ava (`/images/ava-default.png`).
+- **Rebaixamento de plano**: a escolha (pronta ou própria) fica guardada e volta a valer quando o plano
+  recuperar o `customBranding`.
 - `AgentInfo` e `chat-config` trazem `displayName` (o nome exibido: "Ava" no Gratuito) e `imageUrl`
-  (nulo = imagem padrão). O `chat-config` público nunca mostra o plano.
+  (a imagem efetiva; nulo = imagem padrão). O `AgentInfo` traz também `imagePreset` (chave da imagem
+  pronta em uso, ou nulo). O `chat-config` público nunca mostra o plano nem a escolha.
 
 | Método | Rota | Quem | Descrição |
 |---|---|---|---|
-| PUT | `agents/{id}/image` | dono | envia a imagem (`multipart/form-data`, campo `file`) |
-| DELETE | `agents/{id}/image` | dono | remove a imagem e volta à padrão |
-| GET | `agents/{slug}/image` | anônimo | bytes da imagem, com `ETag` e cache de 5 minutos; 404 sem imagem, com agente suspenso ou no Gratuito |
+| GET | `agent-image-presets` | autenticado | personagens ativas, na ordem da galeria (`key`, `name`, `imageUrl`) |
+| GET | `agent-image-presets/{key}/image` | anônimo | bytes da personagem (inclusive retirada), com `ETag` e cache de 5 minutos; 404 com chave desconhecida |
+| PUT | `agents/{id}/image/preset` | dono | escolhe a imagem pronta (`{ "preset": "bia" }`) e apaga a própria; 400 "Imagem não encontrada." com chave vazia, desconhecida ou retirada |
+| PUT | `agents/{id}/image` | dono | envia a imagem própria (`multipart/form-data`, campo `file`) e limpa `imagePreset` |
+| DELETE | `agents/{id}/image` | dono | remove a imagem própria e a escolha de imagem pronta, e volta à padrão |
+| GET | `agents/{slug}/image` | anônimo | bytes da imagem efetiva (pronta ou própria), com `ETag` e cache de 5 minutos; 404 sem imagem, com agente suspenso ou sem `customBranding` |
+
+Contrato completo em
+[`specs/030-agent-preset-images/contracts/api.md`](../specs/030-agent-preset-images/contracts/api.md).
 
 ---
 
@@ -398,6 +542,16 @@ ORDER BY p.created_at DESC
 LIMIT 50;
 ```
 
+Histórico de compras de um agente (`type`: 1 upgrade, 2 downgrade, 3 troca de ciclo, 4 tokens):
+
+```sql
+SELECT created_at, type, from_plan_name, to_plan_name, billing_cycle, tokens, amount,
+       payment_status, user_id
+FROM avabot_agent_purchases
+WHERE agent_id = :id
+ORDER BY created_at DESC, agent_purchase_id DESC;
+```
+
 ---
 
 ## Referências
@@ -406,6 +560,13 @@ LIMIT 50;
 - Decisões técnicas: [`research.md`](../specs/028-agent-plans/research.md)
 - Modelo de dados: [`data-model.md`](../specs/028-agent-plans/data-model.md)
 - Contratos: [API](../specs/028-agent-plans/contracts/api.md) e [UI](../specs/028-agent-plans/contracts/ui.md)
+- Imagens prontas: [`specs/030-agent-preset-images/spec.md`](../specs/030-agent-preset-images/spec.md)
+  (contratos de [API](../specs/030-agent-preset-images/contracts/api.md) e
+  [UI](../specs/030-agent-preset-images/contracts/ui.md))
+- Histórico de compras e emails: [`specs/031-plan-purchase-emails/spec.md`](../specs/031-plan-purchase-emails/spec.md)
+  (contratos de [API](../specs/031-plan-purchase-emails/contracts/api.md) e
+  [UI](../specs/031-plan-purchase-emails/contracts/ui.md))
+- Emails transacionais: [EMAILS.md](EMAILS.md)
 - Modelos de IA e cota: [AI_MODELS.md](AI_MODELS.md)
 - Consumo de tokens: [TOKEN_USAGE.md](TOKEN_USAGE.md)
 - MCP: [MCP_SETUP.md](MCP_SETUP.md)
