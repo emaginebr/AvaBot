@@ -50,7 +50,8 @@ public static class ControllerTestHelpers
     {
         var images = new Mock<IAgentImageRepository<AgentImage>>();
         images.Setup(i => i.GetHashesAsync(It.IsAny<IEnumerable<long>>())).ReturnsAsync(new Dictionary<long, string>());
-        return new(agents ?? new Mock<IAgentRepository<Agent>>().Object, images.Object, PlanPolicy());
+        return new(agents ?? new Mock<IAgentRepository<Agent>>().Object, images.Object, PlanPolicy(),
+            AvaBot.Application.Services.Plans.AgentImagePresetCatalog.Default);
     }
 
     /// <summary>AgentService real sobre o repositorio de agentes dado (feature 028/029).</summary>

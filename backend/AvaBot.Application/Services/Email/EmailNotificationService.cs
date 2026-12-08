@@ -1,6 +1,8 @@
 ﻿using System.Globalization;
 using Microsoft.Extensions.Logging;
 using AvaBot.Domain.Models;
+using AvaBot.DTO;
+using AvaBot.DTO.Settings;
 using AvaBot.Infra.Interfaces.Repository;
 
 namespace AvaBot.Application.Services.Email;
@@ -24,6 +26,14 @@ public interface IEmailNotificationService
     Task NotifyMemberRemovedAsync(Agent agent, long removedUserId, long actorUserId);
     /// <summary>Avisa o dono que um membro saiu. Chamar depois da saida.</summary>
     Task NotifyMemberLeftAsync(Agent agent, long memberUserId);
+    /// <summary>
+    /// Feature 031: avisa o dono da troca de plano (upgrade, downgrade ou ciclo). Chamar depois de gravar
+    /// a troca e a compra. Nunca lanca.
+    /// </summary>
+    void EnqueuePlanChanged(User owner, Agent agent, AgentPurchase purchase, PlanDefinition from, PlanDefinition to,
+        IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost, string actorName);
+    /// <summary>Feature 031: avisa o dono da compra de tokens avulsos. Chamar depois de gravar. Nunca lanca.</summary>
+    void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc);
 }
 
 public class EmailNotificationService : IEmailNotificationService
@@ -174,6 +184,99 @@ public class EmailNotificationService : IEmailNotificationService
         {
             LogNotifyError(EmailTemplate.MemberLeft, agent.AgentId, ex);
         }
+    }
+
+    public const string FeaturesUnchangedSummary = "Os recursos do plano não mudam.";
+    public const string LostFeaturesNote = "As configurações continuam guardadas e voltam se você mudar de plano de novo.";
+
+    public void EnqueuePlanChanged(User owner, Agent agent, AgentPurchase purchase, PlanDefinition from, PlanDefinition to,
+        IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost, string actorName)
+    {
+        try
+        {
+            var cycle = purchase.BillingCycle ?? BillingCycle.Monthly;
+            Enqueue(EmailTemplate.PlanChanged, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["changeLabel"] = ChangeLabel(purchase.Type),
+                ["fromPlan"] = purchase.FromPlanName ?? from.Name,
+                ["toPlan"] = purchase.ToPlanName ?? to.Name,
+                ["cycleLabel"] = CycleLabel(to, cycle),
+                ["amountLabel"] = AmountLabel(purchase.Amount, cycle),
+                ["featuresSummary"] = FeaturesSummary(gained, lost),
+                ["actorName"] = string.IsNullOrWhiteSpace(actorName) ? owner.Name : actorName,
+                ["changedAt"] = EmailFormatting.FormatDateTime(purchase.CreatedAt),
+                ["planUrl"] = _links.Plan(),
+                ["purchasesUrl"] = _links.Purchases()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.PlanChanged, agent.AgentId, ex);
+        }
+    }
+
+    public void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc)
+    {
+        try
+        {
+            Enqueue(EmailTemplate.TokensPurchased, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["tokensLabel"] = $"{EmailFormatting.FormatNumber(tokens)} tokens",
+                ["extraBalanceLabel"] = $"{EmailFormatting.FormatNumber(Math.Max(0, extraBalance))} tokens avulsos",
+                ["actorName"] = string.IsNullOrWhiteSpace(actorName) ? owner.Name : actorName,
+                ["purchasedAt"] = EmailFormatting.FormatDateTime(purchasedAtUtc),
+                ["planUrl"] = _links.Plan(),
+                ["purchasesUrl"] = _links.Purchases()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.TokensPurchased, agent.AgentId, ex);
+        }
+    }
+
+    /// <summary>Upgrade de plano / Downgrade de plano / Troca de ciclo.</summary>
+    public static string ChangeLabel(PurchaseType type) => type switch
+    {
+        PurchaseType.Upgrade => "Upgrade de plano",
+        PurchaseType.Downgrade => "Downgrade de plano",
+        PurchaseType.CycleChange => "Troca de ciclo",
+        _ => "Troca de plano"
+    };
+
+    /// <summary>mensal / anual (20% de desconto); o percentual vem do plano.</summary>
+    public static string CycleLabel(PlanDefinition plan, BillingCycle cycle)
+    {
+        if (cycle != BillingCycle.Annual)
+            return "mensal";
+        return plan.AnnualDiscountPercent > 0
+            ? $"anual ({EmailFormatting.FormatPercent(plan.AnnualDiscountPercent)}% de desconto)"
+            : "anual";
+    }
+
+    /// <summary>R$ 990,00 por mês / R$ 9.504,00 por ano / Gratuito (valor 0) / — (sem valor).</summary>
+    public static string AmountLabel(decimal? amount, BillingCycle cycle)
+    {
+        if (amount is not { } value)
+            return "—";
+        if (value <= 0)
+            return "Gratuito";
+        return $"{EmailFormatting.FormatMoney(value)} {(cycle == BillingCycle.Annual ? "por ano" : "por mês")}";
+    }
+
+    /// <summary>Frase pronta com os recursos liberados e desligados (research R5).</summary>
+    public static string FeaturesSummary(IReadOnlyList<PlanFeature> gained, IReadOnlyList<PlanFeature> lost)
+    {
+        var parts = new List<string>();
+        if (gained.Count > 0)
+            parts.Add($"Recursos liberados: {EmailFormatting.JoinList(gained.Select(f => f.DisplayName()).ToList())}.");
+        if (lost.Count > 0)
+            parts.Add($"Recursos desligados: {EmailFormatting.JoinList(lost.Select(f => f.DisplayName()).ToList())}. {LostFeaturesNote}");
+        return parts.Count == 0 ? FeaturesUnchangedSummary : string.Join(" ", parts);
     }
 
     private void LogNotifyError(EmailTemplate template, long agentId, Exception ex) =>

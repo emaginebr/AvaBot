@@ -37,6 +37,7 @@ public class AvaBotContext : DbContext
     public DbSet<AgentPlanChange> AgentPlanChanges { get; set; }
     public DbSet<AgentTokenPack> AgentTokenPacks { get; set; }
     public DbSet<AgentImage> AgentImages { get; set; }
+    public DbSet<AgentPurchase> AgentPurchases { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -271,6 +272,8 @@ public class AvaBotContext : DbContext
             // O saldo avulso so muda por UPDATE atomico (credito de pacote, debito do excedente): o
             // UpdateAsync do agente nunca regrava um valor lido antes (research R8).
             entity.Property(e => e.ExtraTokenBalance).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+            // Feature 030: chave da imagem pronta (nula = sem imagem pronta).
+            entity.Property(e => e.ImagePreset).HasColumnName("image_preset").HasMaxLength(40);
 
             entity.HasOne(e => e.Owner)
                 .WithMany(u => u.Agents)
@@ -327,6 +330,41 @@ public class AvaBotContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.AddedByUserId)
                 .HasConstraintName("fk_user_agent_token_pack")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentPurchase (feature 031): historico de compras (trocas de plano e tokens avulsos).
+        modelBuilder.Entity<AgentPurchase>(entity =>
+        {
+            entity.ToTable("avabot_agent_purchases");
+            entity.HasKey(e => e.AgentPurchaseId).HasName("avabot_agent_purchases_pkey");
+            entity.Property(e => e.AgentPurchaseId).HasColumnName("agent_purchase_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.Type).HasColumnName("type").IsRequired();
+            entity.Property(e => e.FromPlanKey).HasColumnName("from_plan_key").HasMaxLength(40);
+            entity.Property(e => e.FromPlanName).HasColumnName("from_plan_name").HasMaxLength(80);
+            entity.Property(e => e.ToPlanKey).HasColumnName("to_plan_key").HasMaxLength(40);
+            entity.Property(e => e.ToPlanName).HasColumnName("to_plan_name").HasMaxLength(80);
+            entity.Property(e => e.BillingCycle).HasColumnName("billing_cycle");
+            entity.Property(e => e.Tokens).HasColumnName("tokens");
+            entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)");
+            entity.Property(e => e.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
+            entity.Property(e => e.PaymentStatus).HasColumnName("payment_status").IsRequired();
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => new { e.AgentId, e.CreatedAt })
+                .IsDescending(false, true)
+                .HasDatabaseName("ix_agent_purchases_agent_created");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany()
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("fk_agent_purchase_agent")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .HasConstraintName("fk_agent_purchase_user")
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 

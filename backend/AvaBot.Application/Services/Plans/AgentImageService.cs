@@ -5,26 +5,37 @@ using AvaBot.Infra.Interfaces.Repository;
 
 namespace AvaBot.Application.Services.Plans;
 
+/// <summary>Imagem servida na rota publica do agente: a pronta (feature 030) ou a propria (feature 028).</summary>
+public sealed record AgentImageContent(byte[] Content, string ContentType, string Sha256);
+
 /// <summary>
 /// Imagem do agente (feature 028, research R6): PNG, JPEG ou WebP de ate 2 MB, conferidos pelos bytes
-/// iniciais (nao pela extensao). Sem customBranding no plano, vale a imagem padrao.
+/// iniciais (nao pela extensao). Feature 030: ou uma imagem pronta do catalogo, que vence a propria.
+/// Sem customBranding no plano, vale a imagem padrao (a escolha fica guardada).
 /// </summary>
 public class AgentImageService
 {
     public const string InvalidTypeMessage = "Envie uma imagem PNG, JPG ou WebP.";
     public const string TooLargeMessage = "A imagem deve ter até 2 MB.";
+    public const string PresetNotFoundMessage = "Imagem não encontrada.";
     /// <summary>Tamanho do prefixo do sha256 no ?v= do imageUrl (troca o cache quando a imagem muda).</summary>
     public const int VersionLength = 8;
 
     private readonly IAgentRepository<Agent> _agents;
     private readonly IAgentImageRepository<AgentImage> _images;
     private readonly IAgentPlanPolicy _policy;
+    private readonly AgentImagePresetCatalog _presets;
 
-    public AgentImageService(IAgentRepository<Agent> agents, IAgentImageRepository<AgentImage> images, IAgentPlanPolicy policy)
+    public AgentImageService(
+        IAgentRepository<Agent> agents,
+        IAgentImageRepository<AgentImage> images,
+        IAgentPlanPolicy policy,
+        AgentImagePresetCatalog presets)
     {
         _agents = agents;
         _images = images;
         _policy = policy;
+        _presets = presets;
     }
 
     /// <summary>Tipo da imagem pelos bytes iniciais; nulo se nao for PNG, JPEG nem WebP.</summary>
@@ -69,50 +80,109 @@ public class AgentImageService
             SizeBytes = content.Length,
             Sha256 = sha256
         });
+        // O repositorio limpou a imagem pronta na mesma transacao (feature 030).
+        agent.ImagePreset = null;
 
         return BuildImageUrl(agent.Slug, sha256);
     }
 
-    /// <summary>Remove a imagem (volta a padrao). So o dono; sem imagem, nada acontece.</summary>
+    /// <summary>
+    /// Feature 030: escolhe uma imagem pronta ativa do catalogo e descarta a imagem propria. So o dono e
+    /// so com customBranding no plano. Escolher a mesma de antes nao muda nada.
+    /// </summary>
+    public async Task<AgentImageUploadResultInfo> SelectPresetAsync(long agentId, long userId, string? preset)
+    {
+        var agent = await LoadOwnedAsync(agentId, userId);
+        _policy.Ensure(agent, PlanFeature.CustomBranding);
+
+        var chosen = _presets.Find(preset);
+        if (chosen == null || !chosen.Active)
+            throw new ArgumentException(PresetNotFoundMessage);
+
+        if (!string.Equals(agent.ImagePreset, chosen.Key, StringComparison.Ordinal))
+        {
+            await _images.SelectPresetAsync(agent.AgentId, chosen.Key);
+            agent.ImagePreset = chosen.Key;
+        }
+
+        return new AgentImageUploadResultInfo
+        {
+            ImageUrl = BuildImageUrl(agent.Slug, chosen.Sha256),
+            ImagePreset = chosen.Key
+        };
+    }
+
+    /// <summary>
+    /// Remove a imagem propria e a escolha de imagem pronta (volta a padrao). So o dono; sem imagem, nada
+    /// acontece.
+    /// </summary>
     public async Task DeleteAsync(long agentId, long userId)
     {
         var agent = await LoadOwnedAsync(agentId, userId);
         await _images.DeleteAsync(agent.AgentId);
+        agent.ImagePreset = null;
     }
 
-    /// <summary>Imagem publica do agente; nula se nao existe, se o agente esta suspenso ou sem customBranding.</summary>
-    public async Task<AgentImage?> GetPublicAsync(string slug)
+    /// <summary>
+    /// Imagem publica do agente: a pronta, se escolhida e no catalogo; senao, a propria. Nula se nao existe,
+    /// se o agente esta suspenso ou sem customBranding.
+    /// </summary>
+    public async Task<AgentImageContent?> GetPublicAsync(string slug)
     {
         var agent = await _agents.GetBySlugAsync(slug);
         if (agent == null || agent.Status == 0 || !_policy.Has(agent, PlanFeature.CustomBranding))
             return null;
-        return await _images.GetAsync(agent.AgentId);
+
+        var preset = _presets.Find(agent.ImagePreset);
+        if (preset != null)
+            return new AgentImageContent(preset.Content, preset.ContentType, preset.Sha256);
+
+        var image = await _images.GetAsync(agent.AgentId);
+        return image == null ? null : new AgentImageContent(image.Content, image.ContentType, image.Sha256);
     }
 
-    /// <summary>imageUrl efetivo do agente (nulo = imagem padrao).</summary>
+    /// <summary>imageUrl efetivo do agente (nulo = imagem padrao). A imagem pronta vence a propria.</summary>
     public async Task<string?> GetImageUrlAsync(Agent agent)
     {
         if (!_policy.Has(agent, PlanFeature.CustomBranding))
             return null;
+
+        var preset = _presets.Find(agent.ImagePreset);
+        if (preset != null)
+            return BuildImageUrl(agent.Slug, preset.Sha256);
+
         var hash = await _images.GetHashAsync(agent.AgentId);
         return hash == null ? null : BuildImageUrl(agent.Slug, hash);
     }
 
-    /// <summary>imageUrl efetivo de varios agentes numa consulta so.</summary>
+    /// <summary>imageUrl efetivo de varios agentes numa consulta so (nenhuma para quem usa imagem pronta).</summary>
     public async Task<Dictionary<long, string?>> GetImageUrlsAsync(IReadOnlyCollection<Agent> agents)
     {
         var branded = agents.Where(a => _policy.Has(a, PlanFeature.CustomBranding)).ToList();
-        var hashes = await _images.GetHashesAsync(branded.Select(a => a.AgentId));
+        var presets = branded
+            .Select(a => (a.AgentId, Preset: _presets.Find(a.ImagePreset)))
+            .Where(p => p.Preset != null)
+            .ToDictionary(p => p.AgentId, p => p.Preset!);
+        var hashes = await _images.GetHashesAsync(branded.Where(a => !presets.ContainsKey(a.AgentId)).Select(a => a.AgentId));
+
         return agents.ToDictionary(
             a => a.AgentId,
-            a => hashes.TryGetValue(a.AgentId, out var hash) && branded.Contains(a) ? BuildImageUrl(a.Slug, hash) : null);
+            a =>
+            {
+                if (!branded.Contains(a))
+                    return null;
+                if (presets.TryGetValue(a.AgentId, out var preset))
+                    return BuildImageUrl(a.Slug, preset.Sha256);
+                return hashes.TryGetValue(a.AgentId, out var hash) ? BuildImageUrl(a.Slug, hash) : null;
+            });
     }
 
-    /// <summary>Preenche plano, nome exibido, recursos e imageUrl do AgentInfo.</summary>
+    /// <summary>Preenche plano, nome exibido, recursos, imageUrl e a imagem pronta escolhida do AgentInfo.</summary>
     public async Task ApplyAsync(AgentInfo info, Agent agent)
     {
         _policy.Apply(info, agent);
         info.ImageUrl = await GetImageUrlAsync(agent);
+        info.ImagePreset = agent.ImagePreset;
     }
 
     private async Task<Agent> LoadOwnedAsync(long agentId, long userId)

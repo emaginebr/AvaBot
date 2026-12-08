@@ -17,6 +17,8 @@
     <EmbeddedResource Include="EmailTemplates\**\*.html;EmailTemplates\**\*.txt" LogicalName="EmailTemplates/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- Feature 027: prompt de sistema padrao dos agentes novos. -->
     <EmbeddedResource Include="Prompts\DefaultSystemPrompt.md" LogicalName="Prompts/DefaultSystemPrompt.md" />
+    <!-- Feature 030: imagens prontas do agente (nome logico AgentImagePresets/<arquivo>). -->
+    <EmbeddedResource Include="AgentImagePresets\*.jpg" LogicalName="AgentImagePresets/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <PropertyGroup>

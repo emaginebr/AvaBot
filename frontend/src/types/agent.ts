@@ -31,9 +31,24 @@ export interface AgentInfo {
   displayName: string;
   /** Relativo à API (ex.: /agents/{slug}/image?v=...); nulo = imagem padrão. */
   imageUrl: string | null;
+  /** Feature 030: chave da imagem pronta escolhida ("ava", "bia"); nula = imagem própria ou padrão. */
+  imagePreset: string | null;
   features: PlanFeatures;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Feature 030: imagem pronta do catálogo da AvaBot (`imageUrl` relativo à API, com `?v=`). */
+export interface AgentImagePreset {
+  key: string;
+  name: string;
+  imageUrl: string;
+}
+
+/** Resultado do envio de arquivo e da escolha de imagem pronta (`imagePreset` nulo no envio). */
+export interface AgentImageUploadInfo {
+  imageUrl: string | null;
+  imagePreset: string | null;
 }
 
 export interface AgentInsertInfo {

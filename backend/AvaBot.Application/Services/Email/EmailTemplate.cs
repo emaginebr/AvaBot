@@ -14,7 +14,9 @@ public enum EmailTemplate
     AgentSuspended,
     AgentReactivated,
     MemberRemoved,
-    MemberLeft
+    MemberLeft,
+    PlanChanged,
+    TokensPurchased
 }
 
 public static class EmailTemplateCatalog
@@ -33,7 +35,10 @@ public static class EmailTemplateCatalog
             [EmailTemplate.AgentSuspended] = ("agent-suspended", new[] { "userName", "agentName", "actorName", "changedAt", "settingsUrl" }),
             [EmailTemplate.AgentReactivated] = ("agent-reactivated", new[] { "userName", "agentName", "actorName", "changedAt", "settingsUrl" }),
             [EmailTemplate.MemberRemoved] = ("member-removed", new[] { "userName", "agentName", "actorName" }),
-            [EmailTemplate.MemberLeft] = ("member-left", new[] { "ownerName", "memberName", "memberEmail", "agentName", "membersUrl" })
+            [EmailTemplate.MemberLeft] = ("member-left", new[] { "ownerName", "memberName", "memberEmail", "agentName", "membersUrl" }),
+            // Feature 031: troca de plano e compra de tokens.
+            [EmailTemplate.PlanChanged] = ("plan-changed", new[] { "userName", "agentName", "changeLabel", "fromPlan", "toPlan", "cycleLabel", "amountLabel", "featuresSummary", "actorName", "changedAt", "planUrl", "purchasesUrl" }),
+            [EmailTemplate.TokensPurchased] = ("tokens-purchased", new[] { "userName", "agentName", "tokensLabel", "extraBalanceLabel", "actorName", "purchasedAt", "planUrl", "purchasesUrl" })
         };
 
     public static string Folder(this EmailTemplate template) => Entries[template].Folder;

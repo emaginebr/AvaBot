@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -53,6 +53,9 @@ public static class DependencyInjection
         services.AddScoped<IAgentPlanChangeRepository<AgentPlanChange>, AgentPlanChangeRepository>();
         services.AddScoped<IAgentTokenPackRepository<AgentTokenPack>, AgentTokenPackRepository>();
         services.AddScoped<IAgentImageRepository<AgentImage>, AgentImageRepository>();
+        services.AddScoped<IAgentPurchaseRepository<AgentPurchase>, AgentPurchaseRepository>();
+        // Feature 031 (research R6): transacao compartilhada pelos repositorios do escopo.
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         // Planos dos agentes (feature 028): catalogo validado na subida; regras num servico so.
         services.AddOptions<PlansSettings>()
@@ -62,6 +65,10 @@ public static class DependencyInjection
         services.AddSingleton<IAgentPlanPolicy, AgentPlanPolicy>();
         services.AddScoped<AgentPlanService>();
         services.AddScoped<TokenPackService>();
+        // Feature 031: historico de compras (trocas de plano e tokens avulsos).
+        services.AddScoped<AgentPurchaseService>();
+        // Feature 030: catalogo das imagens prontas; carrega os recursos aqui, na subida.
+        services.AddSingleton(AgentImagePresetCatalog.Default);
         services.AddScoped<AgentImageService>();
 
         // Domain Services

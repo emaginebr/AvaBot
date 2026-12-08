@@ -102,6 +102,11 @@ namespace AvaBot.Infra.Migrations
                         .HasDefaultValue(0L)
                         .HasColumnName("extra_token_balance");
 
+                    b.Property<string>("ImagePreset")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("image_preset");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(260)
@@ -611,6 +616,85 @@ namespace AvaBot.Infra.Migrations
                         .HasDatabaseName("avabot_agent_powerbi_configs_agent_id_key");
 
                     b.ToTable("avabot_agent_powerbi_configs", (string)null);
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentPurchase", b =>
+                {
+                    b.Property<long>("AgentPurchaseId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_purchase_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("AgentPurchaseId"));
+
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<int?>("BillingCycle")
+                        .HasColumnType("integer")
+                        .HasColumnName("billing_cycle");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("FromPlanKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("from_plan_key");
+
+                    b.Property<string>("FromPlanName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("from_plan_name");
+
+                    b.Property<int>("PaymentStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("payment_status");
+
+                    b.Property<string>("ToPlanKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("to_plan_key");
+
+                    b.Property<string>("ToPlanName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("to_plan_name");
+
+                    b.Property<long?>("Tokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("AgentPurchaseId")
+                        .HasName("avabot_agent_purchases_pkey");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("AgentId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_agent_purchases_agent_created");
+
+                    b.ToTable("avabot_agent_purchases", (string)null);
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentTokenBalance", b =>
@@ -1626,6 +1710,24 @@ namespace AvaBot.Infra.Migrations
                         .HasConstraintName("avabot_fk_agents_agent_powerbi_configs");
 
                     b.Navigation("Agent");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentPurchase", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_purchase_agent");
+
+                    b.HasOne("AvaBot.Domain.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .HasConstraintName("fk_agent_purchase_user");
+
+                    b.Navigation("Agent");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentTokenBalance", b =>

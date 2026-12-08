@@ -24,6 +24,7 @@ import McpPage from './pages/admin/McpPage'
 import AccountPage from './pages/admin/AccountPage'
 import AgentMembersPage from './pages/admin/AgentMembersPage'
 import PlanPage from './pages/admin/PlanPage'
+import PurchasesPage from './pages/admin/PurchasesPage'
 import InvitePage from './pages/InvitePage'
 import ChatPage from './pages/chat/ChatPage'
 import AbipescaPage from './pages/AbipescaPage'
@@ -49,6 +50,7 @@ const App = () => {
         <Route element={<AdminLayout />}>
           <Route path="/admin" element={<DashboardPage />} />
           <Route path="/admin/account" element={<AccountPage />} />
+          <Route path="/admin/purchases" element={<PurchasesPage />} />
           <Route path="/admin/agents" element={<AgentListPage />} />
           <Route path="/admin/agents/new" element={<AgentFormPage />} />
           <Route path="/admin/agents/:id/edit" element={<AgentFormPage />} />

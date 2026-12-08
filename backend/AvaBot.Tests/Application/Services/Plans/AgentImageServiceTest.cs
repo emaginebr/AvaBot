@@ -22,7 +22,7 @@ public class AgentImageServiceTest
 
     public AgentImageServiceTest()
     {
-        _sut = new AgentImageService(_agentsMock.Object, _imagesMock.Object, ControllerTestHelpers.PlanPolicy());
+        _sut = new AgentImageService(_agentsMock.Object, _imagesMock.Object, ControllerTestHelpers.PlanPolicy(), AgentImagePresetCatalog.Default);
         _imagesMock.Setup(r => r.UpsertAsync(It.IsAny<AgentImage>())).ReturnsAsync((AgentImage i) => i);
     }
 
@@ -210,7 +210,12 @@ public class AgentImageServiceTest
         var image = new AgentImage { AgentId = AgentId, Content = Png(), ContentType = "image/png", Sha256 = "abc" };
         _imagesMock.Setup(r => r.GetAsync(AgentId)).ReturnsAsync(image);
 
-        Assert.Same(image, await _sut.GetPublicAsync("loja-azul"));
+        var result = await _sut.GetPublicAsync("loja-azul");
+
+        Assert.NotNull(result);
+        Assert.Same(image.Content, result!.Content);
+        Assert.Equal(image.ContentType, result.ContentType);
+        Assert.Equal(image.Sha256, result.Sha256);
     }
 
     [Fact]
@@ -284,5 +289,403 @@ public class AgentImageServiceTest
     public void BuildImageUrl_ShouldEscapeTheSlug()
     {
         Assert.Equal("/agents/a%20b/image?v=abc", AgentImageService.BuildImageUrl("a b", "abc"));
+    }
+
+    // ================= Feature 030: imagens prontas =================
+
+    private static readonly AgentImagePreset Ava = AgentImagePresetCatalog.Default.Find("ava")!;
+    private static readonly AgentImagePreset Bia = AgentImagePresetCatalog.Default.Find("bia")!;
+
+    /// <summary>Catalogo com a Ava ativa e a Bia retirada (Active = false), sobre os recursos reais.</summary>
+    private static AgentImagePresetCatalog CatalogWithRetiredBia() => new(
+    [
+        new AgentImagePresetDefinition("ava", "Ava", AgentImagePresetCatalog.ResourcePrefix + "ava.jpg", Active: true, Order: 1),
+        new AgentImagePresetDefinition("bia", "Bia", AgentImagePresetCatalog.ResourcePrefix + "bia.jpg", Active: false, Order: 2)
+    ], typeof(AgentImagePresetCatalog).Assembly);
+
+    private AgentImageService ServiceWith(AgentImagePresetCatalog catalog) =>
+        new(_agentsMock.Object, _imagesMock.Object, ControllerTestHelpers.PlanPolicy(), catalog);
+
+    // ---------- SelectPresetAsync ----------
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldDiscardTheOwnImage_AndStoreTheKey()
+    {
+        var agent = ArrangeAgent();
+
+        var result = await _sut.SelectPresetAsync(AgentId, OwnerId, "bia");
+
+        Assert.Equal("bia", result.ImagePreset);
+        Assert.Equal($"/agents/loja-azul/image?v={Bia.Sha256[..8]}", result.ImageUrl);
+        Assert.Equal("bia", agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(AgentId, "bia"), Times.Once);
+        _imagesMock.Verify(r => r.DeleteAsync(It.IsAny<long>()), Times.Never);
+        _imagesMock.Verify(r => r.UpsertAsync(It.IsAny<AgentImage>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("BIA")]
+    [InlineData(" Bia ")]
+    public async Task SelectPresetAsync_ShouldStoreTheCanonicalKey_IgnoringCaseAndSpaces(string preset)
+    {
+        var agent = ArrangeAgent();
+
+        var result = await _sut.SelectPresetAsync(AgentId, OwnerId, preset);
+
+        Assert.Equal("bia", result.ImagePreset);
+        Assert.Equal("bia", agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(AgentId, "bia"), Times.Once);
+    }
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldChangeNothing_WhenTheSameKeyIsAlreadyInUse()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "ava";
+
+        var result = await _sut.SelectPresetAsync(AgentId, OwnerId, "ava");
+
+        Assert.Equal("ava", result.ImagePreset);
+        Assert.Equal($"/agents/loja-azul/image?v={Ava.Sha256[..8]}", result.ImageUrl);
+        Assert.Equal("ava", agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+        _imagesMock.Verify(r => r.DeleteAsync(It.IsAny<long>()), Times.Never);
+        _agentsMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldSwitchFromOnePresetToAnother()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "ava";
+
+        await _sut.SelectPresetAsync(AgentId, OwnerId, "bia");
+
+        Assert.Equal("bia", agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(AgentId, "bia"), Times.Once);
+    }
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldRefuse_WhenTheCallerIsNotTheOwner()
+    {
+        var agent = ArrangeAgent();
+
+        var ex = await Assert.ThrowsAsync<AgentOwnerRequiredException>(() => _sut.SelectPresetAsync(AgentId, MemberId, "bia"));
+
+        Assert.Equal(AgentOwnerRequiredException.OwnerOnlyMessage, ex.Message);
+        Assert.Null(agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldThrowNotFound_WhenTheCallerIsNotAMember()
+    {
+        _agentsMock.Setup(r => r.GetByIdAsync(AgentId, 99)).ReturnsAsync((Agent?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.SelectPresetAsync(AgentId, 99, "bia"));
+
+        _imagesMock.Verify(r => r.SelectPresetAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldRefuseWithTheFreeMessage_WhenThePlanIsFree()
+    {
+        var agent = ArrangeAgent(PlanKeys.Free);
+
+        var ex = await Assert.ThrowsAsync<PlanFeatureUnavailableException>(() => _sut.SelectPresetAsync(AgentId, OwnerId, "bia"));
+
+        Assert.Equal(PlanFeature.CustomBranding, ex.Feature);
+        Assert.Equal("O plano Gratuito não permite alterar o nome nem a imagem do agente.", ex.Message);
+        Assert.Null(agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldCheckThePlanBeforeTheKey()
+    {
+        ArrangeAgent(PlanKeys.Free);
+
+        await Assert.ThrowsAsync<PlanFeatureUnavailableException>(() => _sut.SelectPresetAsync(AgentId, OwnerId, "nada"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("nada")]
+    [InlineData("ava.jpg")]
+    public async Task SelectPresetAsync_ShouldRefuse_WhenTheKeyIsEmptyOrUnknown(string? preset)
+    {
+        var agent = ArrangeAgent();
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => _sut.SelectPresetAsync(AgentId, OwnerId, preset));
+
+        Assert.Equal("Imagem não encontrada.", ex.Message);
+        Assert.Null(agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectPresetAsync_ShouldRefuse_WhenThePresetIsRetired()
+    {
+        var agent = ArrangeAgent();
+        var sut = ServiceWith(CatalogWithRetiredBia());
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => sut.SelectPresetAsync(AgentId, OwnerId, "bia"));
+
+        Assert.Equal(AgentImageService.PresetNotFoundMessage, ex.Message);
+        Assert.Null(agent.ImagePreset);
+        _imagesMock.Verify(r => r.SelectPresetAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+    }
+
+    // ---------- Envio e remocao limpam a escolha ----------
+
+    [Fact]
+    public async Task UploadAsync_ShouldClearThePresetChoice()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "ava";
+        var content = Png();
+        var sha = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
+
+        var url = await _sut.UploadAsync(AgentId, OwnerId, content);
+
+        Assert.Null(agent.ImagePreset);
+        Assert.Equal($"/agents/loja-azul/image?v={sha[..8]}", url);
+        // A limpeza de image_preset acontece no repositorio, na mesma transacao do upsert.
+        _imagesMock.Verify(r => r.UpsertAsync(It.Is<AgentImage>(i => i.AgentId == AgentId && i.Sha256 == sha)), Times.Once);
+        _imagesMock.Verify(r => r.SelectPresetAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ShouldClearTheOwnImageAndThePresetChoice()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "bia";
+
+        await _sut.DeleteAsync(AgentId, OwnerId);
+
+        Assert.Null(agent.ImagePreset);
+        _imagesMock.Verify(r => r.DeleteAsync(AgentId), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ShouldClearThePresetChoice_EvenOnTheFreePlan()
+    {
+        var agent = ArrangeAgent(PlanKeys.Free);
+        agent.ImagePreset = "bia";
+
+        await _sut.DeleteAsync(AgentId, OwnerId);
+
+        Assert.Null(agent.ImagePreset);
+        _imagesMock.Verify(r => r.DeleteAsync(AgentId), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ShouldRefuseANonOwner_WithAPresetChosen()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "bia";
+
+        await Assert.ThrowsAsync<AgentOwnerRequiredException>(() => _sut.DeleteAsync(AgentId, MemberId));
+
+        Assert.Equal("bia", agent.ImagePreset);
+        _imagesMock.Verify(r => r.DeleteAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    // ---------- imageUrl com imagem pronta ----------
+
+    [Fact]
+    public async Task GetImageUrlAsync_ShouldUseThePreset_WithoutQueryingTheOwnImage()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "bia";
+        _imagesMock.Setup(r => r.GetHashAsync(AgentId)).ReturnsAsync("0123456789abcdef");
+
+        var url = await _sut.GetImageUrlAsync(agent);
+
+        Assert.Equal($"/agents/loja-azul/image?v={Bia.Sha256[..8]}", url);
+        _imagesMock.Verify(r => r.GetHashAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetImageUrlAsync_ShouldBeNull_WithAPresetOnTheFreePlan()
+    {
+        var agent = ArrangeAgent(PlanKeys.Free);
+        agent.ImagePreset = "bia";
+
+        Assert.Null(await _sut.GetImageUrlAsync(agent));
+        Assert.Equal("bia", agent.ImagePreset);
+    }
+
+    [Fact]
+    public async Task GetImageUrlAsync_ShouldFallBackToTheOwnImage_WhenThePresetKeyIsOrphan()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "removida";
+        _imagesMock.Setup(r => r.GetHashAsync(AgentId)).ReturnsAsync("0123456789abcdef");
+
+        Assert.Equal("/agents/loja-azul/image?v=01234567", await _sut.GetImageUrlAsync(agent));
+    }
+
+    [Fact]
+    public async Task GetImageUrlAsync_ShouldBeNull_WhenThePresetKeyIsOrphanAndThereIsNoOwnImage()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "removida";
+        _imagesMock.Setup(r => r.GetHashAsync(AgentId)).ReturnsAsync((string?)null);
+
+        Assert.Null(await _sut.GetImageUrlAsync(agent));
+    }
+
+    [Fact]
+    public async Task GetImageUrlAsync_ShouldStillServeARetiredPreset_ToWhoAlreadyChoseIt()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "bia";
+        var sut = ServiceWith(CatalogWithRetiredBia());
+
+        Assert.Equal($"/agents/loja-azul/image?v={Bia.Sha256[..8]}", await sut.GetImageUrlAsync(agent));
+    }
+
+    [Fact]
+    public async Task GetImageUrlsAsync_ShouldUsePresets_AndOnlyQueryHashesForTheOthers()
+    {
+        var withPreset = new Agent { AgentId = 1, Slug = "a", PlanKey = PlanKeys.Basic, ImagePreset = "ava" };
+        var withOwn = new Agent { AgentId = 2, Slug = "b", PlanKey = PlanKeys.Pro };
+        var freeWithPreset = new Agent { AgentId = 3, Slug = "c", PlanKey = PlanKeys.Free, ImagePreset = "bia" };
+        var orphan = new Agent { AgentId = 4, Slug = "d", PlanKey = PlanKeys.Max, ImagePreset = "removida" };
+        var orphanWithoutImage = new Agent { AgentId = 5, Slug = "e", PlanKey = PlanKeys.Max, ImagePreset = "removida" };
+        IEnumerable<long>? queried = null;
+        _imagesMock.Setup(r => r.GetHashesAsync(It.IsAny<IEnumerable<long>>()))
+            .Callback<IEnumerable<long>>(ids => queried = ids.ToList())
+            .ReturnsAsync(new Dictionary<long, string> { [2] = "bbbbbbbbbbbb", [4] = "dddddddddddd" });
+
+        var urls = await _sut.GetImageUrlsAsync([withPreset, withOwn, freeWithPreset, orphan, orphanWithoutImage]);
+
+        Assert.Equal($"/agents/a/image?v={Ava.Sha256[..8]}", urls[1]);
+        Assert.Equal("/agents/b/image?v=bbbbbbbb", urls[2]);
+        Assert.Null(urls[3]);
+        Assert.Equal("/agents/d/image?v=dddddddd", urls[4]);
+        Assert.Null(urls[5]);
+        Assert.NotNull(queried);
+        Assert.Equal(new long[] { 2, 4, 5 }, queried!.OrderBy(id => id));
+    }
+
+    // ---------- Leitura publica com imagem pronta ----------
+
+    [Fact]
+    public async Task GetPublicAsync_ShouldReturnThePresetImage_WithoutReadingTheOwnImage()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "bia";
+
+        var result = await _sut.GetPublicAsync("loja-azul");
+
+        Assert.NotNull(result);
+        Assert.Same(Bia.Content, result!.Content);
+        Assert.Equal("image/jpeg", result.ContentType);
+        Assert.Equal(Bia.Sha256, result.Sha256);
+        _imagesMock.Verify(r => r.GetAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetPublicAsync_ShouldPreferThePreset_OverAStrayOwnImage()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "ava";
+        _imagesMock.Setup(r => r.GetAsync(AgentId))
+            .ReturnsAsync(new AgentImage { AgentId = AgentId, Content = Png(), ContentType = "image/png", Sha256 = "abc" });
+
+        var result = await _sut.GetPublicAsync("loja-azul");
+
+        Assert.Equal(Ava.Sha256, result!.Sha256);
+    }
+
+    [Fact]
+    public async Task GetPublicAsync_ShouldReturnNull_WithAPresetOnTheFreePlan()
+    {
+        var agent = ArrangeAgent(PlanKeys.Free);
+        agent.ImagePreset = "bia";
+
+        Assert.Null(await _sut.GetPublicAsync("loja-azul"));
+    }
+
+    [Fact]
+    public async Task GetPublicAsync_ShouldReturnNull_WithAPresetOnASuspendedAgent()
+    {
+        var agent = ArrangeAgent(status: 0);
+        agent.ImagePreset = "bia";
+
+        Assert.Null(await _sut.GetPublicAsync("loja-azul"));
+    }
+
+    [Fact]
+    public async Task GetPublicAsync_ShouldFallBackToTheOwnImage_WhenThePresetKeyIsOrphan()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "removida";
+        var image = new AgentImage { AgentId = AgentId, Content = Png(), ContentType = "image/png", Sha256 = "abc" };
+        _imagesMock.Setup(r => r.GetAsync(AgentId)).ReturnsAsync(image);
+
+        var result = await _sut.GetPublicAsync("loja-azul");
+
+        Assert.Equal("abc", result!.Sha256);
+    }
+
+    [Fact]
+    public async Task GetPublicAsync_ShouldServeARetiredPreset()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "bia";
+
+        var result = await ServiceWith(CatalogWithRetiredBia()).GetPublicAsync("loja-azul");
+
+        Assert.Equal(Bia.Sha256, result!.Sha256);
+    }
+
+    // ---------- Rebaixamento ----------
+
+    [Fact]
+    public async Task Downgrade_ShouldKeepTheStoredKey_AndTheImageComesBackOnUpgrade()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "bia";
+
+        agent.PlanKey = PlanKeys.Free;
+        Assert.Null(await _sut.GetImageUrlAsync(agent));
+        Assert.Null(await _sut.GetPublicAsync("loja-azul"));
+        Assert.Equal("bia", agent.ImagePreset);
+
+        agent.PlanKey = PlanKeys.Basic;
+        Assert.Equal($"/agents/loja-azul/image?v={Bia.Sha256[..8]}", await _sut.GetImageUrlAsync(agent));
+    }
+
+    // ---------- ApplyAsync ----------
+
+    [Fact]
+    public async Task ApplyAsync_ShouldFillTheImagePresetAndTheEffectiveImageUrl()
+    {
+        var agent = ArrangeAgent();
+        agent.ImagePreset = "ava";
+        var info = new AgentInfo();
+
+        await _sut.ApplyAsync(info, agent);
+
+        Assert.Equal("ava", info.ImagePreset);
+        Assert.Equal($"/agents/loja-azul/image?v={Ava.Sha256[..8]}", info.ImageUrl);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_ShouldKeepTheImagePreset_ButNullTheUrl_OnTheFreePlan()
+    {
+        var agent = ArrangeAgent(PlanKeys.Free);
+        agent.ImagePreset = "ava";
+        var info = new AgentInfo();
+
+        await _sut.ApplyAsync(info, agent);
+
+        Assert.Equal("ava", info.ImagePreset);
+        Assert.Null(info.ImageUrl);
     }
 }

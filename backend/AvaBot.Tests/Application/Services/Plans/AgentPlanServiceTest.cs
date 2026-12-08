@@ -1,6 +1,7 @@
 using Xunit;
 using Moq;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Email;
 using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
@@ -25,18 +26,28 @@ public class AgentPlanServiceTest
     private readonly Mock<IAgentPlanChangeRepository<AgentPlanChange>> _changesMock = new();
     private readonly Mock<IAgentTokenBalanceRepository<AgentTokenBalance>> _balancesMock = new();
     private readonly Mock<IAgentImageRepository<AgentImage>> _imagesMock = new();
+    private readonly Mock<IAgentPurchaseRepository<AgentPurchase>> _purchasesMock = new();
+    private readonly Mock<IUserRepository<User>> _usersMock = new();
+    private readonly Mock<IEmailNotificationService> _emailsMock = new();
     private readonly PlansSettings _catalog = PlansSettings.CreateDefault();
     private readonly AgentPlanService _sut;
 
     public AgentPlanServiceTest()
     {
-        var policy = new AgentPlanPolicy(Options.Create(_catalog), NullLogger<AgentPlanPolicy>.Instance);
-        _sut = new AgentPlanService(_agentsMock.Object, _changesMock.Object, _balancesMock.Object, _imagesMock.Object, policy,
-            NullLogger<AgentPlanService>.Instance, () => Now);
+        _sut = CreateSut(null);
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).ReturnsAsync((AgentPurchase p) => p);
 
         _agentsMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
         _changesMock.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>())).ReturnsAsync((AgentPlanChange c) => c);
         _changesMock.Setup(r => r.ListByAgentAsync(AgentId, It.IsAny<int>())).ReturnsAsync(new List<AgentPlanChange>());
+    }
+
+    private AgentPlanService CreateSut(IUnitOfWork? unitOfWork)
+    {
+        var policy = new AgentPlanPolicy(Options.Create(_catalog), NullLogger<AgentPlanPolicy>.Instance);
+        var purchases = new AgentPurchaseService(_purchasesMock.Object, _agentsMock.Object);
+        return new AgentPlanService(_agentsMock.Object, _changesMock.Object, _balancesMock.Object, _imagesMock.Object, policy,
+            purchases, _usersMock.Object, _emailsMock.Object, NullLogger<AgentPlanService>.Instance, () => Now, unitOfWork);
     }
 
     /// <summary>Agente Max com Telegram, WhatsApp, Power BI e nome proprio em uso.</summary>
@@ -183,6 +194,47 @@ public class AgentPlanServiceTest
         var preview = await _sut.PreviewAsync(AgentId, OwnerId, PlanKeys.Free, "monthly");
 
         Assert.Equal(new[] { "customBranding" }, preview.LostFeatures);
+    }
+
+    [Fact]
+    public async Task PreviewAsync_ShouldListCustomBranding_WhenOnlyAPresetImageIsChosen()
+    {
+        // Feature 030: a imagem pronta conta como uso de customBranding, sem imagem propria.
+        var agent = ArrangeAgent(PlanKeys.Basic, inUse: false, name: "Ava");
+        agent.ImagePreset = "bia";
+        _imagesMock.Setup(r => r.GetHashAsync(AgentId)).ReturnsAsync((string?)null);
+
+        var preview = await _sut.PreviewAsync(AgentId, OwnerId, PlanKeys.Free, "monthly");
+
+        Assert.Equal(new[] { "customBranding" }, preview.LostFeatures);
+    }
+
+    [Fact]
+    public async Task LostFeaturesAsync_ShouldCountThePresetImage_AsCustomBrandingInUse()
+    {
+        var agent = new Agent { AgentId = AgentId, Name = PlanKeys.DefaultAgentName, PlanKey = PlanKeys.Basic, ImagePreset = "ava" };
+
+        var lost = await _sut.LostFeaturesAsync(agent, _catalog.Find(PlanKeys.Basic)!, _catalog.Find(PlanKeys.Free)!);
+
+        Assert.Equal(new[] { PlanFeature.CustomBranding }, lost);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldKeepTheStoredPreset_WhenGoingDownToFree()
+    {
+        var agent = ArrangeAgent(PlanKeys.Basic, inUse: false, name: "Ava");
+        agent.ImagePreset = "bia";
+
+        var ex = await Assert.ThrowsAsync<PlanChangeConfirmationRequiredException>(() =>
+            _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Free)));
+        Assert.Equal(new[] { PlanFeature.CustomBranding }, ex.LostFeatures);
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Free, confirm: true));
+
+        Assert.Equal(PlanKeys.Free, agent.PlanKey);
+        Assert.Equal("bia", agent.ImagePreset);
+        _agentsMock.Verify(r => r.UpdateAsync(It.Is<Agent>(a => a.ImagePreset == "bia")), Times.Once);
+        _imagesMock.Verify(r => r.DeleteAsync(It.IsAny<long>()), Times.Never);
     }
 
     [Fact]
@@ -437,5 +489,361 @@ public class AgentPlanServiceTest
         _imagesMock.Verify(r => r.DeleteAsync(It.IsAny<long>()), Times.Never);
         _balancesMock.Verify(r => r.SetQuotaAsync(AgentId, December, 0), Times.Once);
         _balancesMock.Verify(r => r.SetQuotaAsync(AgentId, December, 10_000_000), Times.Once);
+    }
+
+    // ---------- Compra e email (feature 031) ----------
+
+    private static readonly User OwnerUser = new() { UserId = OwnerId, Name = "Rodrigo", Email = "rodrigo@x.com", Status = 1 };
+
+    private void ArrangeOwnerUser() => _usersMock.Setup(r => r.GetByIdAsync(OwnerId)).ReturnsAsync(OwnerUser);
+
+    [Fact]
+    public async Task ChangeAsync_ShouldRecordAnUpgrade_AndEnqueueTheEmailForTheOwner()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false);
+        ArrangeOwnerUser();
+        AgentPurchase? saved = null;
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback<AgentPurchase>(p => saved = p)
+            .ReturnsAsync((AgentPurchase p) => p);
+        IReadOnlyList<PlanFeature>? gained = null;
+        IReadOnlyList<PlanFeature>? lost = null;
+        _emailsMock.Setup(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(),
+                It.IsAny<PlanDefinition>(), It.IsAny<PlanDefinition>(), It.IsAny<IReadOnlyList<PlanFeature>>(),
+                It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>()))
+            .Callback<User, Agent, AgentPurchase, PlanDefinition, PlanDefinition, IReadOnlyList<PlanFeature>, IReadOnlyList<PlanFeature>, string>(
+                (_, _, _, _, _, g, l, _) => { gained = g; lost = l; });
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Business));
+
+        Assert.NotNull(saved);
+        Assert.Equal(PurchaseType.Upgrade, saved!.Type);
+        Assert.Equal("Basic", saved.FromPlanName);
+        Assert.Equal("Business", saved.ToPlanName);
+        Assert.Equal(BillingCycle.Monthly, saved.BillingCycle);
+        Assert.Equal(990m, saved.Amount);
+        Assert.Equal(OwnerId, saved.UserId);
+        Assert.Equal(Now, saved.CreatedAt);
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Once);
+        _emailsMock.Verify(e => e.EnqueuePlanChanged(OwnerUser, It.Is<Agent>(a => a.AgentId == AgentId), saved,
+            It.Is<PlanDefinition>(p => p.Key == PlanKeys.Basic), It.Is<PlanDefinition>(p => p.Key == PlanKeys.Business),
+            It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<IReadOnlyList<PlanFeature>>(), "Rodrigo"), Times.Once);
+        Assert.Equal(new[] { PlanFeature.Telegram, PlanFeature.Whatsapp, PlanFeature.Mcp }, gained);
+        Assert.Empty(lost!);
+        Assert.Equal("Upgrade de plano", EmailNotificationService.ChangeLabel(saved.Type));
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldRecordADowngrade_WithTheRemovedFeatures()
+    {
+        ArrangeAgent();
+        ArrangeOwnerUser();
+        AgentPurchase? saved = null;
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback<AgentPurchase>(p => saved = p)
+            .ReturnsAsync((AgentPurchase p) => p);
+        IReadOnlyList<PlanFeature>? lost = null;
+        _emailsMock.Setup(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(),
+                It.IsAny<PlanDefinition>(), It.IsAny<PlanDefinition>(), It.IsAny<IReadOnlyList<PlanFeature>>(),
+                It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>()))
+            .Callback<User, Agent, AgentPurchase, PlanDefinition, PlanDefinition, IReadOnlyList<PlanFeature>, IReadOnlyList<PlanFeature>, string>(
+                (_, _, _, _, _, _, l, _) => lost = l);
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Basic, confirm: true));
+
+        Assert.Equal(PurchaseType.Downgrade, saved!.Type);
+        Assert.Equal("Max", saved.FromPlanName);
+        Assert.Equal("Basic", saved.ToPlanName);
+        Assert.Equal(120m, saved.Amount);
+        Assert.Equal(new[] { PlanFeature.Telegram, PlanFeature.Whatsapp, PlanFeature.PowerBI, PlanFeature.Mcp }, lost);
+        Assert.Equal("Downgrade de plano", EmailNotificationService.ChangeLabel(saved.Type));
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldRecordACycleChange_WithTheAnnualTotal()
+    {
+        ArrangeAgent(PlanKeys.Business, inUse: false);
+        ArrangeOwnerUser();
+        AgentPurchase? saved = null;
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback<AgentPurchase>(p => saved = p)
+            .ReturnsAsync((AgentPurchase p) => p);
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Business, "annual"));
+
+        Assert.Equal(PurchaseType.CycleChange, saved!.Type);
+        Assert.Equal(BillingCycle.Annual, saved.BillingCycle);
+        Assert.Equal(9504m, saved.Amount);
+        Assert.Equal("Troca de ciclo", EmailNotificationService.ChangeLabel(saved.Type));
+        _emailsMock.Verify(e => e.EnqueuePlanChanged(OwnerUser, It.IsAny<Agent>(), saved, It.IsAny<PlanDefinition>(),
+            It.IsAny<PlanDefinition>(), It.Is<IReadOnlyList<PlanFeature>>(g => g.Count == 0),
+            It.Is<IReadOnlyList<PlanFeature>>(l => l.Count == 0), It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldRecordZero_WhenGoingDownToFree()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false, name: "Ava");
+        ArrangeOwnerUser();
+        AgentPurchase? saved = null;
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback<AgentPurchase>(p => saved = p)
+            .ReturnsAsync((AgentPurchase p) => p);
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Free));
+
+        Assert.Equal(PurchaseType.Downgrade, saved!.Type);
+        Assert.Equal(0m, saved.Amount);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldUseTheLoadedOwner_WithoutQueryingTheUsers()
+    {
+        var agent = ArrangeAgent(PlanKeys.Basic, inUse: false);
+        agent.Owner = OwnerUser;
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro));
+
+        _usersMock.Verify(r => r.GetByIdAsync(It.IsAny<long>()), Times.Never);
+        _emailsMock.Verify(e => e.EnqueuePlanChanged(OwnerUser, agent, It.IsAny<AgentPurchase>(), It.IsAny<PlanDefinition>(),
+            It.IsAny<PlanDefinition>(), It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<IReadOnlyList<PlanFeature>>(), "Rodrigo"), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldEnqueueTheEmailOnlyAfterSavingEverything()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false);
+        ArrangeOwnerUser();
+        var calls = new List<string>();
+        _agentsMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).Callback(() => calls.Add("agent")).ReturnsAsync((Agent a) => a);
+        _changesMock.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>())).Callback(() => calls.Add("change"))
+            .ReturnsAsync((AgentPlanChange c) => c);
+        _balancesMock.Setup(r => r.SetQuotaAsync(It.IsAny<long>(), It.IsAny<DateOnly>(), It.IsAny<long>())).Callback(() => calls.Add("quota"));
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback(() => calls.Add("purchase"))
+            .ReturnsAsync((AgentPurchase p) => p);
+        _emailsMock.Setup(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(),
+                It.IsAny<PlanDefinition>(), It.IsAny<PlanDefinition>(), It.IsAny<IReadOnlyList<PlanFeature>>(),
+                It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>()))
+            .Callback(() => calls.Add("email"));
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro));
+
+        Assert.Equal(new[] { "agent", "change", "quota", "purchase", "email" }, calls);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldNotRecordNorEmail_WhenThePlanAndTheCycleAreTheSame()
+    {
+        ArrangeAgent(PlanKeys.Business, inUse: false);
+        ArrangeOwnerUser();
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Business));
+
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Never);
+        _emailsMock.VerifyNoOtherCalls();
+        _agentsMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldNotRecordNorEmail_WhenConfirmationIsRequired()
+    {
+        ArrangeAgent();
+        ArrangeOwnerUser();
+
+        await Assert.ThrowsAsync<PlanChangeConfirmationRequiredException>(() => _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Basic)));
+
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Never);
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldNotRecordNorEmail_WhenTheCallerIsNotTheOwner()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false);
+
+        await Assert.ThrowsAsync<AgentOwnerRequiredException>(() => _sut.ChangeAsync(AgentId, MemberId, Change(PlanKeys.Max)));
+
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Never);
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldFailWithoutEmail_WhenThePurchaseCannotBeSaved()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false);
+        ArrangeOwnerUser();
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).ThrowsAsync(new InvalidOperationException("banco fora"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro)));
+
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldStillChange_WhenTheEmailFails()
+    {
+        var agent = ArrangeAgent(PlanKeys.Basic, inUse: false);
+        ArrangeOwnerUser();
+        _emailsMock.Setup(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(),
+                It.IsAny<PlanDefinition>(), It.IsAny<PlanDefinition>(), It.IsAny<IReadOnlyList<PlanFeature>>(),
+                It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>()))
+            .Throws(new InvalidOperationException("fila cheia"));
+
+        var info = await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro));
+
+        Assert.Equal("pro", info.PlanKey);
+        Assert.Equal(PlanKeys.Pro, agent.PlanKey);
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldStillChange_WhenLoadingTheOwnerFails()
+    {
+        var agent = ArrangeAgent(PlanKeys.Basic, inUse: false);
+        _usersMock.Setup(r => r.GetByIdAsync(OwnerId)).ThrowsAsync(new InvalidOperationException("banco fora"));
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro));
+
+        Assert.Equal(PlanKeys.Pro, agent.PlanKey);
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Once);
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldSkipTheEmail_WhenTheOwnerDoesNotExist()
+    {
+        var agent = ArrangeAgent(PlanKeys.Basic, inUse: false);
+        _usersMock.Setup(r => r.GetByIdAsync(OwnerId)).ReturnsAsync((User?)null);
+
+        await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro));
+
+        Assert.Equal(PlanKeys.Pro, agent.PlanKey);
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Once);
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    // ---------- Transacao (feature 031, research R6) ----------
+
+    /// <summary>IUnitOfWork que executa o delegate e marca o inicio e o fim da transacao em <paramref name="calls"/>.</summary>
+    private static Mock<IUnitOfWork> TransactionMock(List<string> calls)
+    {
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()))
+            .Returns(async (Func<Task> work) =>
+            {
+                calls.Add("begin");
+                await work();
+                calls.Add("commit");
+            });
+        return uow;
+    }
+
+    private void TrackWrites(List<string> calls)
+    {
+        _agentsMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).Callback(() => calls.Add("agent")).ReturnsAsync((Agent a) => a);
+        _changesMock.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>())).Callback(() => calls.Add("change"))
+            .ReturnsAsync((AgentPlanChange c) => c);
+        _balancesMock.Setup(r => r.SetQuotaAsync(It.IsAny<long>(), It.IsAny<DateOnly>(), It.IsAny<long>())).Callback(() => calls.Add("quota"));
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback(() => calls.Add("purchase"))
+            .ReturnsAsync((AgentPurchase p) => p);
+        _emailsMock.Setup(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(),
+                It.IsAny<PlanDefinition>(), It.IsAny<PlanDefinition>(), It.IsAny<IReadOnlyList<PlanFeature>>(),
+                It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>()))
+            .Callback(() => calls.Add("email"));
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldSaveEverythingInsideOneTransaction_AndEnqueueTheEmailAfterTheCommit()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false);
+        ArrangeOwnerUser();
+        var calls = new List<string>();
+        TrackWrites(calls);
+        var uow = TransactionMock(calls);
+        var sut = CreateSut(uow.Object);
+
+        var info = await sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro));
+
+        Assert.Equal("pro", info.PlanKey);
+        Assert.Equal(new[] { "begin", "agent", "change", "quota", "purchase", "commit", "email" }, calls);
+        uow.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldKeepTheCycleChangeInsideTheTransaction_WithoutTouchingTheQuota()
+    {
+        ArrangeAgent(PlanKeys.Business, inUse: false);
+        ArrangeOwnerUser();
+        var calls = new List<string>();
+        TrackWrites(calls);
+        var uow = TransactionMock(calls);
+
+        await CreateSut(uow.Object).ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Business, "annual"));
+
+        Assert.Equal(new[] { "begin", "agent", "change", "purchase", "commit", "email" }, calls);
+        uow.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldPropagateThePurchaseErrorThroughTheTransaction_WithoutEmail()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false);
+        ArrangeOwnerUser();
+        var calls = new List<string>();
+        TrackWrites(calls);
+        var failure = new InvalidOperationException("banco fora");
+        _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback(() => calls.Add("purchase")).ThrowsAsync(failure);
+        var uow = TransactionMock(calls);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CreateSut(uow.Object).ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro)));
+
+        Assert.Same(failure, ex);
+        // Sem "commit": a transacao e desfeita pelo UnitOfWork.
+        Assert.Equal(new[] { "begin", "agent", "change", "quota", "purchase" }, calls);
+        uow.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Once);
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldNotEnqueueTheEmail_WhenTheCommitFails()
+    {
+        ArrangeAgent(PlanKeys.Basic, inUse: false);
+        ArrangeOwnerUser();
+        var calls = new List<string>();
+        TrackWrites(calls);
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()))
+            .Returns(async (Func<Task> work) =>
+            {
+                await work();
+                throw new InvalidOperationException("commit falhou");
+            });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateSut(uow.Object).ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Pro)));
+
+        Assert.DoesNotContain("email", calls);
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldNotOpenATransaction_WhenThePlanAndTheCycleAreTheSame()
+    {
+        ArrangeAgent(PlanKeys.Business, inUse: false);
+        var uow = new Mock<IUnitOfWork>();
+
+        await CreateSut(uow.Object).ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Business));
+
+        uow.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Never);
+        _purchasesMock.Verify(r => r.AddAsync(It.IsAny<AgentPurchase>()), Times.Never);
+        _emailsMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ChangeAsync_ShouldNotOpenATransaction_WhenConfirmationIsRequired()
+    {
+        ArrangeAgent();
+        var uow = new Mock<IUnitOfWork>();
+
+        await Assert.ThrowsAsync<PlanChangeConfirmationRequiredException>(() =>
+            CreateSut(uow.Object).ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Basic)));
+
+        uow.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Never);
     }
 }

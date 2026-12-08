@@ -23,7 +23,7 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 
 - 🤖 **Multi-Agent Support** - Create unlimited agents with custom system prompts and knowledge bases
 - 👥 **Shared Agents** - Invite other users to an agent by e-mail or with a copyable link; every member has full access, only the owner suspends the agent (agents are never deleted)
-- ✉️ **Transactional E-mails** - Password recovery, invites, welcome and access notices sent through MailerSend, from editable templates (see [docs/EMAILS.md](docs/EMAILS.md))
+- ✉️ **Transactional E-mails** - Password recovery, invites, welcome, access notices and plan change / token purchase receipts sent through MailerSend, from editable templates (see [docs/EMAILS.md](docs/EMAILS.md))
 - 📚 **RAG Pipeline** - Upload `.md` documents, auto-chunked and indexed with PostgreSQL full-text search for retrieval
 - 🔍 **Text Search** - PostgreSQL full-text search (Portuguese stemming, accent-insensitive), with no embedding call at query time
 - 💬 **Real-Time Chat** - WebSocket streaming with token-by-token response delivery
@@ -33,7 +33,7 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - 📊 **Chat History** - Paginated sessions and messages with user context in AI prompts
 - 🔢 **Token Usage** - Every AI call (chat, search rewrite, agent test) records its token count; the dashboard shows the total per period with a daily chart and a breakdown by agent and usage type (see [docs/TOKEN_USAGE.md](docs/TOKEN_USAGE.md))
 - 🧠 **AI Models & Token Quota** - Each agent answers through the AvaBot models (Qwen by default, provider set per environment) or its own OpenAI, Qwen or Claude key, configured in the "Modelos de IA" page; AvaBot models use the monthly token quota of the agent's plan plus extra token packs, and the dashboard has a chat with the selected agent (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
-- 💳 **Agent Plans** - Every agent has a plan (Gratuito, Basic, Pro, Business, Business + BI or Max, monthly or annual with 20% off) that sets custom name and image, monthly AvaBot tokens and the Telegram, WhatsApp, Power BI and MCP integrations; extra token packs never expire. No billing yet: choosing or changing a plan takes effect immediately (see [docs/PLANS.md](docs/PLANS.md))
+- 💳 **Agent Plans** - Every agent has a plan (Gratuito, Basic, Pro, Business, Business + BI or Max, monthly or annual with 20% off) that sets custom name and image (a ready-made character, Ava or Bia, or an uploaded file), monthly AvaBot tokens and the Telegram, WhatsApp, Power BI and MCP integrations; extra token packs never expire. No billing yet: choosing or changing a plan takes effect immediately (see [docs/PLANS.md](docs/PLANS.md))
 - 🐳 **Docker Ready** - Development and production compose files with health checks
 
 ---
