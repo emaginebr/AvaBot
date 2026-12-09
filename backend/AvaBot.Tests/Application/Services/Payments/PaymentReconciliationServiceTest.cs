@@ -30,6 +30,8 @@ public class PaymentReconciliationServiceTest
         services.AddSingleton<IAgentSubscriptionRepository<AgentSubscription>>(_ctx.Subscriptions);
         services.AddSingleton(_ctx.Apply);
         services.AddSingleton(_ctx.SubscriptionService);
+        // Feature 035: renovacoes pagas aguardando o vencimento.
+        services.AddSingleton<IScheduledRenewalApplier>(_ctx.SubscriptionService);
         services.AddSingleton(Options.Create(_ctx.Payments));
         var provider = services.BuildServiceProvider();
         return new PaymentReconciliationService(provider.GetRequiredService<IServiceScopeFactory>(), _ctx.Time,
@@ -259,5 +261,128 @@ public class PaymentReconciliationServiceTest
         await sut.RunOnceAsync(default);
 
         Assert.Contains(_ctx.Logs.Entries, e => e.Text.Contains("InvalidOperationException"));
+    }
+
+    // ---------- Feature 035 (T026, research R3/R5) ----------
+
+    private static DateTime Midnight(int year, int month, int day) => new(year, month, day, 3, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Business ate 28/12 (cobertura ate 29/12 00:00) com o downgrade para o Pro ja pago, aguardando.</summary>
+    private AgentPurchase AwaitingDowngrade(AgentSubscriptionStatus status = AgentSubscriptionStatus.Active)
+    {
+        _ctx.Agent.PlanKey = PlanKeys.Business;
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 29);
+        var subscription = _ctx.SeedSubscription(status: status);
+        subscription.ScheduledPlanKey = PlanKeys.Pro;
+        return _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId, Type = PurchaseType.Renewal, FromPlanKey = PlanKeys.Business, ToPlanKey = PlanKeys.Pro,
+            BillingCycle = BillingCycle.Monthly, Amount = 490m, PaymentStatus = PurchasePaymentStatus.Paid,
+            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_ren", AgentSubscriptionId = subscription.AgentSubscriptionId,
+            UserId = OwnerId, CreatedAt = Now.AddDays(-1), PaidAt = Now, ApplyAt = Midnight(2026, 12, 29), Agent = _ctx.Agent
+        });
+    }
+
+    [Fact]
+    public async Task ApplyScheduledRenewals_ShouldApplyTheDueRenewals_Only()
+    {
+        var renewal = AwaitingDowngrade();
+        var sut = CreateSut();
+
+        Assert.Equal(0, await sut.ApplyScheduledRenewalsAsync(default));
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+
+        _ctx.Time.Now = new DateTimeOffset(Midnight(2026, 12, 29).AddMinutes(5));
+        Assert.Equal(1, await sut.ApplyScheduledRenewalsAsync(default));
+
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+        Assert.Equal(Midnight(2027, 1, 28), _ctx.Agent.PlanRenewsAt);
+        Assert.NotNull(renewal.AppliedAt);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId && l.StartsAt == Midnight(2026, 12, 29));
+
+        // Idempotente: a rodada seguinte nao aplica de novo.
+        Assert.Equal(0, await sut.ApplyScheduledRenewalsAsync(default));
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId);
+    }
+
+    [Fact]
+    public async Task RunOnce_ShouldApplyTheDueRenewals_EvenBeforeTheDailyRoutine()
+    {
+        var renewal = AwaitingDowngrade();
+        // 29/12 05:00 UTC: depois do vencimento (03:00 UTC) e antes da rotina diaria (06:00 UTC).
+        _ctx.Time.Now = new DateTimeOffset(2026, 12, 29, 5, 0, 0, TimeSpan.Zero);
+
+        await CreateSut().RunOnceAsync(default);
+
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+        Assert.False(renewal.IsAwaitingApply);
+        _ctx.AsaasMock.Verify(a => a.ListSubscriptionPaymentsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ApplyScheduledRenewals_ShouldCloseWithoutApplying_WhenTheSubscriptionWasCanceled()
+    {
+        var renewal = AwaitingDowngrade(AgentSubscriptionStatus.Canceled);
+        _ctx.Time.Now = new DateTimeOffset(Midnight(2026, 12, 29).AddMinutes(5));
+
+        Assert.Equal(0, await CreateSut().ApplyScheduledRenewalsAsync(default));
+
+        Assert.NotNull(renewal.AppliedAt);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId);
+    }
+
+    [Fact]
+    public async Task RunDaily_ShouldReapplyTheFullValue_WhenTheConfirmationUpdateFailed()
+    {
+        // Upgrade confirmado com credito (663,34 de 990); a atualizacao do valor no Asaas falhou na confirmacao.
+        _ctx.Agent.PlanKey = PlanKeys.Business;
+        _ctx.Agent.PlanRenewsAt = Midnight(2027, 1, 8);
+        var subscription = _ctx.SeedSubscription(asaasId: "sub_new");
+        subscription.NextDueDate = new DateOnly(2027, 1, 7);
+        _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId, Type = PurchaseType.Upgrade, FromPlanKey = PlanKeys.Pro, ToPlanKey = PlanKeys.Business,
+            BillingCycle = BillingCycle.Monthly, Amount = 663.34m, ListAmount = 990m, ProrationCredit = 326.66m,
+            PaymentStatus = PurchasePaymentStatus.Paid, PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_first",
+            AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId, CreatedAt = Now, PaidAt = Now, AppliedAt = Now,
+            Agent = _ctx.Agent
+        });
+        var first = Payment("pay_first", AsaasPaymentStatus.CONFIRMED, 663.34m, AsaasBillingType.CREDIT_CARD, "sub_new", "2026-12-08");
+        _ctx.AsaasMock.Setup(a => a.ListSubscriptionPaymentsAsync("sub_new", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasListResponse<AsaasPaymentInfo> { Data = { first } });
+        _ctx.AsaasMock.Setup(a => a.GetSubscriptionAsync("sub_new", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_new", Value = 663.34m, NextDueDate = "2027-01-07", Status = "ACTIVE" });
+
+        await CreateSut().RunDailyAsync(default);
+
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync("sub_new",
+            It.Is<AsaasSubscriptionUpdateRequest>(r => r.Value == 990m && r.UpdatePendingPayments == true),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Contains(_ctx.Logs.Entries, e => e.Text.Contains("reaplicado"));
+    }
+
+    [Fact]
+    public async Task RunDaily_ShouldNotTouchTheValue_WhenTheAsaasAlreadyHasTheFullOne()
+    {
+        _ctx.Agent.PlanKey = PlanKeys.Business;
+        _ctx.Agent.PlanRenewsAt = Midnight(2027, 1, 8);
+        var subscription = _ctx.SeedSubscription(asaasId: "sub_new");
+        subscription.NextDueDate = new DateOnly(2027, 1, 7);
+        _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId, Type = PurchaseType.Upgrade, ToPlanKey = PlanKeys.Business, Amount = 663.34m, ListAmount = 990m,
+            ProrationCredit = 326.66m, PaymentStatus = PurchasePaymentStatus.Paid, AsaasPaymentId = "pay_first",
+            AgentSubscriptionId = subscription.AgentSubscriptionId, CreatedAt = Now, AppliedAt = Now
+        });
+        _ctx.AsaasMock.Setup(a => a.ListSubscriptionPaymentsAsync("sub_new", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasListResponse<AsaasPaymentInfo>());
+        _ctx.AsaasMock.Setup(a => a.GetSubscriptionAsync("sub_new", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_new", Value = 990m, NextDueDate = "2027-01-07", Status = "ACTIVE" });
+
+        await CreateSut().RunDailyAsync(default);
+
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionUpdateRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }

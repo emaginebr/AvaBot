@@ -388,6 +388,14 @@ public class AgentSubscriptionInfo
     /// </summary>
     [JsonPropertyName("frozen")]
     public bool Frozen { get; set; }
+
+    /// <summary>Feature 035: renovacao paga aguardando o fim do periodo: quando passa a valer (nulo sem ela).</summary>
+    [JsonPropertyName("pendingApplyAt")]
+    public DateTime? PendingApplyAt { get; set; }
+
+    /// <summary>Feature 035: nome do plano da renovacao paga aguardando.</summary>
+    [JsonPropertyName("pendingPlanName")]
+    public string? PendingPlanName { get; set; }
 }
 
 /// <summary>Dados do 409 de POST agents/{id}/subscription: assinatura pendente ou recursos que seriam desligados.</summary>

@@ -38,6 +38,8 @@ public class AgentPlanService
     // e calculado so com a assinatura atual.
     private readonly ITokenLotService? _tokenLots;
     private readonly IAgentFreezeService? _freeze;
+    // Feature 035: cotacao da troca (tipo, credito e efeito). Sem ela (testes antigos), a previa so classifica, sem credito.
+    private readonly IPlanChangeQuoteService? _quotes;
 
     public AgentPlanService(
         IAgentRepository<Agent> agents,
@@ -52,9 +54,10 @@ public class AgentPlanService
         IUnitOfWork? unitOfWork = null,
         IPlanSubscriptions? subscriptions = null,
         ITokenLotService? tokenLots = null,
-        IAgentFreezeService? freeze = null)
+        IAgentFreezeService? freeze = null,
+        IPlanChangeQuoteService? quotes = null)
         : this(agents, planChanges, balances, images, policy, purchases, users, emails, logger, () => DateTime.UtcNow, unitOfWork, subscriptions,
-            tokenLots, freeze) { }
+            tokenLots, freeze, quotes) { }
 
     public AgentPlanService(
         IAgentRepository<Agent> agents,
@@ -70,7 +73,8 @@ public class AgentPlanService
         IUnitOfWork? unitOfWork = null,
         IPlanSubscriptions? subscriptions = null,
         ITokenLotService? tokenLots = null,
-        IAgentFreezeService? freeze = null)
+        IAgentFreezeService? freeze = null,
+        IPlanChangeQuoteService? quotes = null)
     {
         _agents = agents;
         _planChanges = planChanges;
@@ -86,6 +90,7 @@ public class AgentPlanService
         _subscriptions = subscriptions;
         _tokenLots = tokenLots;
         _freeze = freeze;
+        _quotes = quotes;
     }
 
     public PlanCatalogInfo GetCatalog() => new()
@@ -119,13 +124,20 @@ public class AgentPlanService
         return await ToInfoAsync(agent, userId, subscription);
     }
 
-    /// <summary>O que a troca faria, sem trocar. So o dono.</summary>
+    /// <summary>
+    /// O que a troca faria, sem trocar. So o dono. Feature 035 (research R6): o tipo da troca, se ha cobranca agora, o
+    /// credito proporcional, o total, o efeito e a proxima cobranca (contracts/api.md). Sem billingCycle, o ciclo atual.
+    /// </summary>
     public async Task<PlanPreviewInfo> PreviewAsync(long agentId, long userId, string? planKey, string? billingCycle)
     {
         var agent = await LoadOwnedAsync(agentId, userId);
         var target = RequireActivePlan(planKey);
-        if (!string.IsNullOrWhiteSpace(billingCycle))
-            RequireCycle(billingCycle);
+        var cycle = string.IsNullOrWhiteSpace(billingCycle) ? agent.BillingCycle : RequireCycle(billingCycle);
+
+        var subscription = _subscriptions == null ? null : await _subscriptions.GetCurrentAsync(agent.AgentId);
+        var quote = _quotes != null
+            ? await _quotes.QuoteAsync(agent, target, cycle, subscription)
+            : FallbackQuote(agent, target, cycle, subscription);
 
         var current = _policy.Get(agent);
         var lost = await LostFeaturesAsync(agent, current, target);
@@ -133,11 +145,33 @@ public class AgentPlanService
 
         return new PlanPreviewInfo
         {
+            ChangeKind = quote.ChangeKind,
+            ChargeNow = quote.ChargeNow,
+            ListAmount = quote.ListAmount,
+            ProrationCredit = quote.ProrationCredit,
+            ProrationDays = quote.ProrationDays,
+            ProrationPeriodDays = quote.ProrationPeriodDays,
+            PaidAmount = quote.PaidAmount,
+            TotalAmount = quote.ChargeNow ? quote.TotalAmount : 0m,
+            MinimumApplied = quote.ChargeNow && quote.MinimumApplied,
+            EffectiveAt = quote.EffectiveAt,
+            NextChargeAmount = quote.NextChargeAmount,
+            NextChargeDate = quote.NextChargeDate,
             LostFeatures = lost.Select(f => f.ToKey()).ToList(),
             NewMonthlyTokens = target.MonthlyTokens,
             MonthlyRemainingAfter = Math.Max(0, target.MonthlyTokens - used),
             IsDowngrade = target.Order < current.Order
         };
+    }
+
+    // Sem o servico de cotacao: classifica e monta sem credito, com os prazos padrao.
+    private PlanChangeQuote FallbackQuote(Agent agent, PlanDefinition target, BillingCycle cycle, AgentSubscription? subscription)
+    {
+        var now = _utcNow();
+        var kind = PlanChangeQuoteService.Classify(agent, _policy.Get(agent), target, cycle);
+        var frozen = _policy.IsFrozen(agent, subscription, now);
+        return PlanChangeQuoteService.Build(agent, target, cycle, kind, subscription, frozen, null,
+            _tokenLots?.Settings ?? new PaymentsSettings(), now);
     }
 
     /// <summary>
@@ -383,6 +417,8 @@ public class AgentPlanService
         var pendingPurchaseId = frozen && _subscriptions != null
             ? await _subscriptions.GetPendingPurchaseIdAsync(agent.AgentId)
             : null;
+        // Feature 035 (research R5): renovacao com downgrade paga, aguardando o fim do periodo.
+        var awaiting = paid ? await _purchases.GetAwaitingApplyAsync(agent.AgentId) : null;
 
         return new AgentPlanInfo
         {
@@ -406,7 +442,11 @@ public class AgentPlanService
                 ChangedBy = h.ChangedBy?.Name,
                 CreatedAt = h.CreatedAt
             }).ToList(),
-            Scheduled = ToScheduled(agent, subscription)
+            Scheduled = ToScheduled(agent, subscription),
+            PendingApplyAt = awaiting?.ApplyAt,
+            PendingPlanName = awaiting == null
+                ? null
+                : awaiting.ToPlanName ?? _policy.Catalog.Find(awaiting.ToPlanKey)?.Name ?? awaiting.ToPlanKey
         };
     }
 

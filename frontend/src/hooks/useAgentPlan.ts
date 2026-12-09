@@ -46,7 +46,7 @@ export const useAgentPlan = (agentId: number | null) => {
   }, [key])
 
   const preview = useCallback(
-    async (planKey: string, billingCycle: BillingCycle): Promise<Result<PlanPreviewInfo>> => {
+    async (planKey: string, billingCycle?: BillingCycle | null): Promise<Result<PlanPreviewInfo>> => {
       if (agentId == null) return { sucesso: false, mensagem: 'Selecione um agente.', erros: [], dados: null as unknown as PlanPreviewInfo }
       try {
         return await PlanService.previewChange(agentId, planKey, billingCycle)

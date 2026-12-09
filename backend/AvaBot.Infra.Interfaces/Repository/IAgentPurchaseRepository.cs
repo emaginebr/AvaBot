@@ -43,4 +43,24 @@ public interface IAgentPurchaseRepository<T> where T : class
     /// false se outra requisicao ja trocou (ex.: dois avisos de estorno ao mesmo tempo).
     /// </summary>
     Task<bool> TryUpdateStatusAsync(long agentPurchaseId, PurchasePaymentStatus from, PurchasePaymentStatus to, DateTime checkedAt);
+
+    // ---------- Feature 035: renovacao paga aguardando o fim do periodo ----------
+
+    /// <summary>
+    /// Adia a aplicacao de uma compra ja reivindicada por TryMarkAppliedAsync (UPDATE atomico): applied_at volta a
+    /// nulo e apply_at recebe o instante em que ela deve ser aplicada. Dentro da transacao do chamador.
+    /// </summary>
+    Task DeferApplyAsync(long agentPurchaseId, DateTime applyAt);
+
+    /// <summary>Compras pagas, nao aplicadas, com apply_at &lt;= nowUtc (rastreadas, com o agente), mais antigas primeiro.</summary>
+    Task<List<T>> ListDueScheduledAsync(DateTime nowUtc, int limit);
+
+    /// <summary>Compras pagas aguardando apply_at do agente (rastreadas, com o agente), apply_at mais proximo primeiro.</summary>
+    Task<List<T>> ListAwaitingApplyByAgentAsync(long agentId);
+
+    /// <summary>
+    /// A ultima compra de plano paga e aplicada do agente (upgrade, troca de ciclo, downgrade pago ou renovacao), com
+    /// valor maior que zero, pela data de aplicacao. Nula sem nenhuma.
+    /// </summary>
+    Task<T?> GetLastAppliedPlanPurchaseAsync(long agentId);
 }

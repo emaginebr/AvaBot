@@ -23,9 +23,14 @@ namespace AvaBot.Application.Services.Payments;
 /// IPlanSubscriptions (AgentPlanService). Nao depende do AgentPlanService nem do PaymentApplyService (sem ciclo no
 /// DI): a criacao da assinatura fica no SubscriptionCheckoutService.
 /// Do cartao, so a bandeira e o final; os logs registram so ids, situacao e valor.
+/// Feature 035 (research R3/R5): o valor da assinatura volta ao cheio depois da primeira cobranca com o credito do
+/// upgrade; a renovacao com downgrade paga antes do vencimento fica aguardando apply_at (IScheduledRenewalApplier).
 /// </summary>
-public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
+public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions, IScheduledRenewalApplier
 {
+    /// <summary>Renovacoes aguardando aplicadas por rodada da conciliacao.</summary>
+    public const int ScheduledRenewalBatchSize = 200;
+
     public const string SubscriptionReferencePrefix = "agent-subscription:";
     public const string NoSubscriptionMessage = "O agente não tem assinatura para cancelar.";
     public const string NoCardSubscriptionMessage = "A assinatura do agente não é no cartão de crédito.";
@@ -134,6 +139,14 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
             pendingPurchase = (await _purchases.ListBySubscriptionAsync(current.AgentSubscriptionId))
                 .FirstOrDefault(p => p.PaymentStatus == PurchasePaymentStatus.Pending && p.Type == PurchaseType.Renewal);
         info.PendingPurchaseId = pendingPurchase?.AgentPurchaseId;
+
+        // Feature 035 (research R5): renovacao com downgrade paga, aguardando o fim do periodo.
+        var awaiting = (await _purchases.ListAwaitingApplyByAgentAsync(agent.AgentId))?.FirstOrDefault();
+        if (awaiting != null)
+        {
+            info.PendingApplyAt = awaiting.ApplyAt;
+            info.PendingPlanName = awaiting.ToPlanName ?? _policy.Catalog.Find(awaiting.ToPlanKey)?.Name ?? awaiting.ToPlanKey;
+        }
         return info;
     }
 
@@ -425,6 +438,9 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
             await CancelPendingPurchasesAsync(previous.AgentSubscriptionId, now);
         }
 
+        // Feature 035: a renovacao ja paga que aguardava apply_at foi abatida (integral) no credito deste upgrade.
+        await CloseDeferredRenewalsForUpgradeAsync(purchase, agent, now);
+
         // Uma assinatura cancelada ainda no periodo pago deixa de levar o agente ao Gratuito.
         foreach (var ending in (await _subscriptions.ListByAgentAsync(agent.AgentId))
                      .Where(s => s.Status == AgentSubscriptionStatus.Canceled && s.EndsAt != null))
@@ -452,23 +468,87 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
             subscription.AgentSubscriptionId, agent.AgentId, subscription.PlanKey, subscription.BillingCycle.ToKey(), previous?.AgentSubscriptionId);
     }
 
-    public async Task OnRenewalPaidAsync(AgentPurchase purchase, Agent agent, AsaasPaymentInfo payment, DateTime now)
+    public async Task<bool> OnRenewalPaidAsync(AgentPurchase purchase, Agent agent, AsaasPaymentInfo payment, DateTime now)
     {
         var subscription = (purchase.AgentSubscriptionId is { } id ? await _subscriptions.GetByIdAsync(id) : null)
             ?? throw new InvalidOperationException("Assinatura da renovacao nao encontrada.");
 
         var target = _policy.Catalog.Find(purchase.ToPlanKey) ?? _policy.Catalog.Find(subscription.PlanKey) ?? _policy.Get(agent);
         var cycle = purchase.BillingCycle ?? subscription.BillingCycle;
+        var current = _policy.Get(agent);
+
+        // Feature 035 (research R5): downgrade (ou anual para mensal) pago antes do vencimento nao tira os beneficios do
+        // periodo ja pago. A compra fica paga, sem applied_at, e e aplicada em plan_renews_at (conciliacao ou freeze).
+        if (IsDowngradeRenewal(agent, current, target, cycle) && now < agent.PlanRenewsAt)
+        {
+            var applyAt = agent.PlanRenewsAt;
+            await _purchases.DeferApplyAsync(purchase.AgentPurchaseId, applyAt);
+            purchase.ApplyAt = applyAt;
+            purchase.AppliedAt = null;
+            UpdateCardFromPayment(subscription, payment);
+            await _subscriptions.UpdateAsync(subscription);
+
+            _logger.LogInformation("Renovacao {PurchaseId} da assinatura {SubscriptionId} (agente {AgentId}) paga antes do vencimento: {Plan} ({Cycle}) vale em {ApplyAt:o}.",
+                purchase.AgentPurchaseId, subscription.AgentSubscriptionId, agent.AgentId, target.Key, cycle.ToKey(), applyAt);
+            return false;
+        }
 
         // Feature 033 (research R2): periodo de 30 dias (anual: 12) a partir da confirmacao, ou colado no atual se o
         // pagamento veio antes do vencimento. A troca agendada (downgrade, anual para mensal) nao substitui o periodo.
-        var current = _policy.Get(agent);
         var isReplacement = target.Order > current.Order || (cycle == BillingCycle.Annual && agent.BillingCycle != BillingCycle.Annual);
         var period = _tokenLots.ComputePeriod(agent, cycle, isReplacement, now);
 
+        await ApplyRenewalCoreAsync(purchase, agent, subscription, target, cycle, period, isReplacement, now);
+        UpdateCardFromPayment(subscription, payment);
+        await _subscriptions.UpdateAsync(subscription);
+
+        _logger.LogInformation("Renovacao {PurchaseId} da assinatura {SubscriptionId} aplicada ao agente {AgentId}: {Plan} ({Cycle}) ate {RenewsAt:o}.",
+            purchase.AgentPurchaseId, subscription.AgentSubscriptionId, agent.AgentId, target.Key, cycle.ToKey(), agent.PlanRenewsAt);
+        return true;
+    }
+
+    /// <summary>
+    /// Feature 035 (research R2): na confirmacao de um upgrade, fecha sem aplicar (applied_at = agora, sem lotes e sem
+    /// trocar o plano) as renovacoes pagas que aguardavam apply_at: o valor integral delas entrou no credito do upgrade.
+    /// Uma renovacao paga depois da criacao da compra do upgrade nao entrou na cotacao e e registrada como nao abatida.
+    /// Dentro da transacao do chamador.
+    /// </summary>
+    private async Task CloseDeferredRenewalsForUpgradeAsync(AgentPurchase upgrade, Agent agent, DateTime now)
+    {
+        var awaiting = await _purchases.ListAwaitingApplyByAgentAsync(agent.AgentId) ?? new List<AgentPurchase>();
+        foreach (var deferred in awaiting.Where(p => p.AgentPurchaseId != upgrade.AgentPurchaseId))
+        {
+            if (!await _purchases.TryMarkAppliedAsync(deferred.AgentPurchaseId, now))
+                continue;
+            deferred.AppliedAt = now;
+            await _purchases.UpdateAsync(deferred);
+
+            if (deferred.PaidAt is { } paidAt && paidAt > upgrade.CreatedAt)
+                _logger.LogWarning("Renovacao aguardando {PurchaseId} ({Amount}) do agente {AgentId} fechada no upgrade da compra {UpgradeId} sem ter sido abatida (paga depois da cotacao).",
+                    deferred.AgentPurchaseId, deferred.Amount, agent.AgentId, upgrade.AgentPurchaseId);
+            else
+                _logger.LogInformation("Renovacao aguardando {PurchaseId} ({Amount}) do agente {AgentId} fechada sem aplicar: abatida no upgrade da compra {UpgradeId}.",
+                    deferred.AgentPurchaseId, deferred.Amount, agent.AgentId, upgrade.AgentPurchaseId);
+        }
+    }
+
+    /// <summary>
+    /// Feature 035 (research R5): a renovacao troca para um plano de ordem menor ou do anual para o mensal (o downgrade
+    /// agendado). So vale para um agente num plano pago.
+    /// </summary>
+    public static bool IsDowngradeRenewal(Agent agent, PlanDefinition current, PlanDefinition target, BillingCycle cycle) =>
+        AgentPlanPolicy.IsPaidPlan(agent.PlanKey)
+        && (target.Order < current.Order
+            || (target.Order == current.Order && cycle == BillingCycle.Monthly && agent.BillingCycle == BillingCycle.Annual));
+
+    // Plano, datas, lotes e assinatura de uma renovacao aplicada (na confirmacao ou em apply_at). Dentro da transacao
+    // do chamador; a assinatura e gravada por ele.
+    private async Task ApplyRenewalCoreAsync(AgentPurchase purchase, Agent agent, AgentSubscription subscription, PlanDefinition target,
+        BillingCycle cycle, PlanPeriodResult period, bool replaceLots, DateTime now)
+    {
         await PlanChangeApplier.ApplyAsync(_agents, _planChanges, agent, target, cycle, period.StartUtc, purchase.UserId, now,
             alwaysRecordHistory: false, renewsAt: period.EndUtc);
-        if (isReplacement)
+        if (replaceLots)
             await _tokenLots.ReplacePlanLotsAsync(agent.AgentId, now);
         await _tokenLots.CreatePlanLotsAsync(agent, purchase, target, period, now);
 
@@ -486,29 +566,151 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         subscription.OverdueNotices = 0;
         // Research R3: proxima cobranca no ultimo dia do periodo; o Asaas e ajustado depois do commit.
         subscription.NextDueDate = period.DueDate;
-        if (payment.CreditCard != null)
+    }
+
+    private static void UpdateCardFromPayment(AgentSubscription subscription, AsaasPaymentInfo payment)
+    {
+        if (payment.CreditCard == null)
+            return;
+        var last4 = PaymentApplyService.Last4(payment.CreditCard.CreditCardNumber);
+        if (last4 == null)
+            return;
+        subscription.CardBrand = PaymentApplyService.Truncate(payment.CreditCard.CreditCardBrand, 20);
+        subscription.CardLast4 = last4;
+    }
+
+    // ---------- Feature 035: renovacao paga aguardando o fim do periodo (research R5) ----------
+
+    public async Task<int> ApplyDueScheduledRenewalsAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        var due = await _purchases.ListDueScheduledAsync(nowUtc, ScheduledRenewalBatchSize);
+        var applied = 0;
+        foreach (var purchase in due)
         {
-            var last4 = PaymentApplyService.Last4(payment.CreditCard.CreditCardNumber);
-            if (last4 != null)
+            if (cancellationToken.IsCancellationRequested)
+                break;
+            try
             {
-                subscription.CardBrand = PaymentApplyService.Truncate(payment.CreditCard.CreditCardBrand, 20);
-                subscription.CardLast4 = last4;
+                if (await ApplyScheduledRenewalAsync(purchase, purchase.Agent, nowUtc))
+                    applied++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // O escopo pode ter ficado com alteracoes da transacao desfeita: a proxima rodada continua.
+                _logger.LogWarning("Renovacao aguardando {PurchaseId} (agente {AgentId}) nao aplicada: {Error}.",
+                    purchase.AgentPurchaseId, purchase.AgentId, ex.GetType().Name);
+                break;
             }
         }
-        await _subscriptions.UpdateAsync(subscription);
 
-        _logger.LogInformation("Renovacao {PurchaseId} da assinatura {SubscriptionId} aplicada ao agente {AgentId}: {Plan} ({Cycle}) ate {RenewsAt:o}.",
-            purchase.AgentPurchaseId, subscription.AgentSubscriptionId, agent.AgentId, target.Key, cycle.ToKey(), agent.PlanRenewsAt);
+        if (applied > 0)
+            _logger.LogInformation("{Applied} de {Total} renovacoes aguardando o vencimento aplicadas.", applied, due.Count);
+        return applied;
+    }
+
+    public async Task<bool> ApplyDueForAgentAsync(Agent agent, DateTime nowUtc)
+    {
+        try
+        {
+            var due = (await _purchases.ListAwaitingApplyByAgentAsync(agent.AgentId))
+                .Where(p => p.ApplyAt <= nowUtc)
+                .ToList();
+            var any = false;
+            foreach (var purchase in due)
+            {
+                var target = purchase.Agent ?? agent;
+                if (!await ApplyScheduledRenewalAsync(purchase, target, nowUtc))
+                    continue;
+                any = true;
+                if (!ReferenceEquals(target, agent))
+                {
+                    agent.PlanKey = target.PlanKey;
+                    agent.BillingCycle = target.BillingCycle;
+                    agent.PlanStartedAt = target.PlanStartedAt;
+                    agent.PlanRenewsAt = target.PlanRenewsAt;
+                }
+            }
+            return any;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Nunca derruba o canal: a conciliacao tenta de novo.
+            _logger.LogWarning("Renovacao aguardando do agente {AgentId} nao aplicada: {Error}.", agent.AgentId, ex.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Aplica uma renovacao paga aguardando apply_at (research R5): plano e recursos (PlanChangeApplier), encerra o lote
+    /// do plano anterior, cria os lotes do periodo novo a partir de apply_at e volta a assinatura ao normal. A compra e
+    /// reivindicada pelo UPDATE atomico de applied_at (idempotente com outra rodada ou requisicao). Se a assinatura
+    /// foi cancelada depois do pagamento, so fecha a compra (o upgrade antes do vencimento ja a fecha na confirmacao,
+    /// com o valor abatido no credito).
+    /// </summary>
+    private async Task<bool> ApplyScheduledRenewalAsync(AgentPurchase purchase, Agent? agent, DateTime now)
+    {
+        if (!purchase.IsAwaitingApply || purchase.ApplyAt is not { } applyAt || applyAt > now)
+            return false;
+        agent ??= await _agents.GetByIdAsync(purchase.AgentId);
+        if (agent == null)
+            return false;
+        var subscription = purchase.AgentSubscriptionId is { } id ? await _subscriptions.GetByIdAsync(id) : null;
+
+        var claimed = false;
+        var applied = false;
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            claimed = await _purchases.TryMarkAppliedAsync(purchase.AgentPurchaseId, now);
+            if (!claimed)
+                return;
+            purchase.AppliedAt = now;
+
+            if (subscription is not { Status: AgentSubscriptionStatus.Active or AgentSubscriptionStatus.Overdue }
+                || agent.PlanRenewsAt > applyAt)
+            {
+                await _purchases.UpdateAsync(purchase);
+                return;
+            }
+
+            var target = _policy.Catalog.Find(purchase.ToPlanKey) ?? _policy.Catalog.Find(subscription.PlanKey) ?? _policy.Get(agent);
+            var cycle = purchase.BillingCycle ?? subscription.BillingCycle;
+            // Periodo colado no anterior: comeca em apply_at (o mesmo de uma renovacao em dia).
+            var period = PlanPeriod.Compute(applyAt.AddTicks(-1), applyAt, cycle, isReplacement: false, _settings);
+            await ApplyRenewalCoreAsync(purchase, agent, subscription, target, cycle, period, replaceLots: true, now);
+            await _subscriptions.UpdateAsync(subscription);
+            await _purchases.UpdateAsync(purchase);
+            applied = true;
+        });
+
+        if (!claimed)
+            return false;
+        if (!applied)
+        {
+            _logger.LogWarning("Renovacao aguardando {PurchaseId} do agente {AgentId} fechada sem aplicar: assinatura {SubscriptionId} nao esta mais em vigor.",
+                purchase.AgentPurchaseId, purchase.AgentId, purchase.AgentSubscriptionId);
+            return false;
+        }
+
+        _logger.LogInformation("Renovacao aguardando {PurchaseId} aplicada ao agente {AgentId} em {ApplyAt:o}: {Plan} ({Cycle}) ate {RenewsAt:o}.",
+            purchase.AgentPurchaseId, agent.AgentId, applyAt, agent.PlanKey, agent.BillingCycle.ToKey(), agent.PlanRenewsAt);
+        await AfterSubscriptionPurchasePaidAsync(purchase, agent, now);
+        return true;
     }
 
     public async Task AfterSubscriptionPurchasePaidAsync(AgentPurchase purchase, Agent agent, DateTime now)
     {
+        // Feature 035 (research R5): renovacao paga aguardando o vencimento; o Asaas e o email ficam para a aplicacao.
+        if (purchase.IsAwaitingApply)
+            return;
+
         // Feature 033 (research R3): depois do commit, a proxima cobranca vai para o ultimo dia do periodo.
+        // Feature 035 (research R3): a primeira cobranca com o credito do upgrade foi menor; as proximas voltam ao
+        // valor cheio (subscription.Value) na mesma atualizacao.
         if (purchase.AgentSubscriptionId is { } subscriptionId)
         {
             var subscription = await _subscriptions.GetByIdAsync(subscriptionId);
             if (subscription is { Status: AgentSubscriptionStatus.Active })
-                await TryRepositionNextDueDateAsync(subscription);
+                await TryRepositionNextDueDateAsync(subscription, FullValueAfter(purchase, subscription));
         }
 
         // A primeira cobranca ja levou o email de troca de plano (PaymentApplyService); a renovacao manda o dela.
@@ -909,6 +1111,9 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
             var purchase = await _purchases.GetByAsaasPaymentIdAsync(paid.Id);
             if (purchase is not { PaymentStatus: PurchasePaymentStatus.Paid or PurchasePaymentStatus.Refunded })
                 return false;
+            // Feature 035: renovacao paga aguardando o vencimento; o periodo novo ainda nao foi aberto.
+            if (purchase.IsAwaitingApply)
+                return false;
         }
 
         DateOnly? actual;
@@ -933,15 +1138,18 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
 
         _logger.LogInformation("Assinatura {SubscriptionId}: proxima cobranca em {Actual} no Asaas, esperada em {Expected}; reposicionando.",
             subscription.AgentSubscriptionId, actual, expected);
-        return await TryRepositionNextDueDateAsync(subscription, cancellationToken);
+        return await TryRepositionNextDueDateAsync(subscription, cancellationToken: cancellationToken);
     }
 
     /// <summary>
     /// Feature 033 (research R3): leva a proxima cobranca da assinatura no Asaas para subscription.NextDueDate (ultimo
-    /// dia do periodo), com updatePendingPayments, para a cobranca ja gerada tambem mudar. Uma falha so e logada (a
+    /// dia do periodo), com updatePendingPayments, para a cobranca ja gerada tambem mudar. Feature 035: com
+    /// <paramref name="fullValue"/>, a mesma atualizacao volta o valor da assinatura ao cheio (a primeira cobranca, ja
+    /// paga, teve o credito do upgrade; so as cobrancas pendentes e as proximas mudam). Uma falha so e logada (a
     /// conciliacao refaz). Devolve true se o Asaas aceitou.
     /// </summary>
-    public async Task<bool> TryRepositionNextDueDateAsync(AgentSubscription subscription, CancellationToken cancellationToken = default)
+    public async Task<bool> TryRepositionNextDueDateAsync(AgentSubscription subscription, decimal? fullValue = null,
+        CancellationToken cancellationToken = default)
     {
         if (subscription.NextDueDate is not { } nextDueDate || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId)
             || !_asaas.IsConfigured)
@@ -952,10 +1160,11 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
             await _asaas.UpdateSubscriptionAsync(subscription.AsaasSubscriptionId, new AsaasSubscriptionUpdateRequest
             {
                 NextDueDate = nextDueDate.ToString("yyyy-MM-dd"),
+                Value = fullValue,
                 UpdatePendingPayments = true
             }, cancellationToken);
-            _logger.LogInformation("Proxima cobranca da assinatura {SubscriptionId} (agente {AgentId}) em {NextDueDate}.",
-                subscription.AgentSubscriptionId, subscription.AgentId, nextDueDate);
+            _logger.LogInformation("Proxima cobranca da assinatura {SubscriptionId} (agente {AgentId}) em {NextDueDate}{Value}.",
+                subscription.AgentSubscriptionId, subscription.AgentId, nextDueDate, fullValue is { } v ? $", valor {v}" : string.Empty);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -965,6 +1174,45 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
                 subscription.AgentSubscriptionId, ex.GetType().Name, status);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Feature 035 (research R3): valor cheio a reaplicar no Asaas depois da primeira cobranca de um upgrade com credito
+    /// (compra com ProrationCredit &gt; 0). Nulo quando nao ha o que corrigir.
+    /// </summary>
+    public static decimal? FullValueAfter(AgentPurchase purchase, AgentSubscription subscription) =>
+        purchase.Type != PurchaseType.Renewal && purchase.ProrationCredit is > 0 && subscription.Value > 0
+            ? subscription.Value
+            : null;
+
+    /// <summary>
+    /// Conciliacao do valor (feature 035, research R3): numa assinatura Active cuja primeira cobranca paga teve o credito
+    /// do upgrade e que ainda nao renovou, confere o valor no Asaas e reaplica o cheio (subscription.Value) se ele ainda
+    /// for o com desconto. Devolve true se reaplicou.
+    /// </summary>
+    public async Task<bool> ReconcileValueAsync(AgentSubscription subscription, CancellationToken cancellationToken = default)
+    {
+        if (subscription is not { Status: AgentSubscriptionStatus.Active } || subscription.Value <= 0
+            || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId) || !_asaas.IsConfigured)
+            return false;
+
+        var purchases = await _purchases.ListBySubscriptionAsync(subscription.AgentSubscriptionId);
+        if (purchases.Any(p => p.Type == PurchaseType.Renewal)
+            || !purchases.Any(p => p.Type != PurchaseType.Renewal && p.PaymentStatus == PurchasePaymentStatus.Paid && p.ProrationCredit is > 0))
+            return false;
+
+        var remote = await _asaas.GetSubscriptionAsync(subscription.AsaasSubscriptionId, cancellationToken);
+        if (remote == null || remote.Deleted || remote.Value == subscription.Value)
+            return false;
+
+        await _asaas.UpdateSubscriptionAsync(subscription.AsaasSubscriptionId, new AsaasSubscriptionUpdateRequest
+        {
+            Value = subscription.Value,
+            UpdatePendingPayments = true
+        }, cancellationToken);
+        _logger.LogInformation("Assinatura {SubscriptionId}: valor {Remote} no Asaas, esperado {Expected}; reaplicado.",
+            subscription.AgentSubscriptionId, remote.Value, subscription.Value);
+        return true;
     }
 
     // Cliente do Asaas da assinatura (research R10): a AgentSubscription nao guarda o id; vem do GET subscriptions/{id}.

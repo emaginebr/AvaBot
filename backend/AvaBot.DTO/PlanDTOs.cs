@@ -140,6 +140,17 @@ public class AgentPlanInfo
     /// </summary>
     [JsonPropertyName("scheduled")]
     public AgentPlanScheduledInfo? Scheduled { get; set; }
+
+    /// <summary>
+    /// Feature 035 (research R5): renovacao com downgrade (ou anual para mensal) ja paga, aguardando o fim do periodo:
+    /// quando ela passa a valer. Nulo sem renovacao aguardando.
+    /// </summary>
+    [JsonPropertyName("pendingApplyAt")]
+    public DateTime? PendingApplyAt { get; set; }
+
+    /// <summary>Feature 035: nome do plano da renovacao paga aguardando (com pendingApplyAt).</summary>
+    [JsonPropertyName("pendingPlanName")]
+    public string? PendingPlanName { get; set; }
 }
 
 /// <summary>Feature 032: troca de plano agendada; vale em effectiveAt (a renovacao).</summary>
@@ -212,8 +223,73 @@ public class AgentPlanChangeInfo
     public bool Confirm { get; set; }
 }
 
+/// <summary>Feature 035 (research R6): tipo da troca de plano devolvido pela previa (PlanPreviewInfo.changeKind).</summary>
+public static class PlanChangeKinds
+{
+    /// <summary>Plano de ordem maior: cobrado agora, com o credito do periodo em vigor; vale na confirmacao.</summary>
+    public const string Upgrade = "upgrade";
+    /// <summary>Plano pago de ordem menor: agendado para o fim do periodo pago, sem cobranca agora.</summary>
+    public const string Downgrade = "downgrade";
+    /// <summary>Mensal para anual (mesmo plano ou de ordem menor): cobrado agora, com o credito.</summary>
+    public const string ToAnnual = "to_annual";
+    /// <summary>Mesmo plano, anual para mensal: agendado para o fim do periodo pago.</summary>
+    public const string ToMonthly = "to_monthly";
+    /// <summary>Gratuito: o plano pago vai ate o fim do periodo (ou sai agora, sem assinatura ou congelado).</summary>
+    public const string Cancel = "cancel";
+    /// <summary>Mesmo plano e ciclo.</summary>
+    public const string Current = "current";
+}
+
 public class PlanPreviewInfo
 {
+    /// <summary>Feature 035: upgrade | downgrade | to_annual | to_monthly | cancel | current (PlanChangeKinds).</summary>
+    [JsonPropertyName("changeKind")]
+    public string ChangeKind { get; set; } = PlanChangeKinds.Current;
+
+    /// <summary>Feature 035: a troca gera cobranca agora (upgrade e troca para anual, ou plano pago sem assinatura).</summary>
+    [JsonPropertyName("chargeNow")]
+    public bool ChargeNow { get; set; }
+
+    /// <summary>Feature 035: preco cheio do plano escolhido no ciclo escolhido (0 no Gratuito).</summary>
+    [JsonPropertyName("listAmount")]
+    public decimal ListAmount { get; set; }
+
+    /// <summary>Feature 035 (research R2): credito dos dias restantes do periodo pago; 0 sem periodo pago em vigor.</summary>
+    [JsonPropertyName("prorationCredit")]
+    public decimal ProrationCredit { get; set; }
+
+    /// <summary>Feature 035: dias restantes considerados no credito (o dia da troca conta como usado).</summary>
+    [JsonPropertyName("prorationDays")]
+    public int ProrationDays { get; set; }
+
+    /// <summary>Feature 035: dias do periodo pago em vigor (30 no mensal, 360 no anual); 0 sem credito.</summary>
+    [JsonPropertyName("prorationPeriodDays")]
+    public int ProrationPeriodDays { get; set; }
+
+    /// <summary>Feature 035: valor efetivamente pago pelo periodo em vigor; 0 sem credito.</summary>
+    [JsonPropertyName("paidAmount")]
+    public decimal PaidAmount { get; set; }
+
+    /// <summary>Feature 035: total cobrado agora, max(listAmount - prorationCredit, minimo); 0 sem cobranca agora.</summary>
+    [JsonPropertyName("totalAmount")]
+    public decimal TotalAmount { get; set; }
+
+    /// <summary>Feature 035: o total ficou no minimo de cobranca (R$ 5,00).</summary>
+    [JsonPropertyName("minimumApplied")]
+    public bool MinimumApplied { get; set; }
+
+    /// <summary>Feature 035: quando a troca passa a valer (fim do periodo pago); nulo quando vale na confirmacao.</summary>
+    [JsonPropertyName("effectiveAt")]
+    public DateTime? EffectiveAt { get; set; }
+
+    /// <summary>Feature 035: valor da proxima cobranca da assinatura (preco cheio); nulo sem proxima cobranca.</summary>
+    [JsonPropertyName("nextChargeAmount")]
+    public decimal? NextChargeAmount { get; set; }
+
+    /// <summary>Feature 035: vencimento da proxima cobranca (data de Brasilia); nulo sem proxima cobranca.</summary>
+    [JsonPropertyName("nextChargeDate")]
+    public DateOnly? NextChargeDate { get; set; }
+
     [JsonPropertyName("lostFeatures")]
     public List<string> LostFeatures { get; set; } = new();
 

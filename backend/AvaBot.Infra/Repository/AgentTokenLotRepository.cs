@@ -145,6 +145,29 @@ public class AgentTokenLotRepository : IAgentTokenLotRepository<AgentTokenLot>
                 .SetProperty(l => l.RevokedAt, nowUtc)
                 .SetProperty(l => l.RevokeReason, reason));
 
+    // ---------- Feature 035: credito proporcional do upgrade ----------
+
+    public Task<AgentTokenLot?> GetCurrentPlanLotAsync(long agentId, DateTime nowUtc) =>
+        _context.AgentTokenLots.AsNoTracking()
+            .Where(l => l.AgentId == agentId && l.Source == TokenLotSource.Plan && l.RevokedAt == null
+                && l.AgentPurchaseId != null && l.StartsAt <= nowUtc && l.ExpiresAt > nowUtc)
+            .OrderByDescending(l => l.StartsAt)
+            .ThenByDescending(l => l.LotId)
+            .FirstOrDefaultAsync();
+
+    public Task<List<AgentTokenLot>> ListPlanLotsByPurchaseAsync(long agentPurchaseId) =>
+        _context.AgentTokenLots.AsNoTracking()
+            .Where(l => l.AgentPurchaseId == agentPurchaseId && l.Source == TokenLotSource.Plan)
+            .OrderBy(l => l.StartsAt)
+            .ToListAsync();
+
+    public Task<List<AgentTokenLot>> ListScheduledPlanLotsAsync(long agentId, DateTime nowUtc) =>
+        _context.AgentTokenLots.AsNoTracking()
+            .Where(l => l.AgentId == agentId && l.Source == TokenLotSource.Plan && l.RevokedAt == null
+                && l.AgentPurchaseId != null && l.StartsAt > nowUtc)
+            .OrderBy(l => l.StartsAt)
+            .ToListAsync();
+
     private IQueryable<AgentTokenLot> ValidLots(long agentId, DateTime nowUtc) =>
         _context.AgentTokenLots.AsNoTracking()
             .Where(l => l.AgentId == agentId && l.RevokedAt == null && l.StartsAt <= nowUtc && l.ExpiresAt > nowUtc

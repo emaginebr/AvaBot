@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Troca de plano com crédito proporcional · mockups (035)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!--
+  Mesmo @theme de frontend/src/index.css (só o que estas telas usam). As classes valem direto no
+  código React. Nenhuma cor, fonte ou sombra nova. Especificação: spec.md (mesma pasta).
+-->
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef; --color-warn: #9a5b00; --color-warn-bg: #fff4de;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --shadow-ava-lg: 0 10px 15px -3px rgb(31 69 241 / 0.25), 0 4px 6px -4px rgb(31 69 241 / 0.25);
+  --animate-blink: blink 1.4s ease-in-out infinite;
+  @keyframes blink { 50% { opacity: 0.25; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+</style>
+<style>
+  /* Moldura do protótipo (não faz parte da tela). */
+  .proto-bar{position:sticky;top:0;z-index:50;background:#0f1430;color:#fff;font:500 12.5px/1.4 Geist,system-ui,sans-serif}
+  .proto-bar a{color:#bdd4ff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14)}
+  .proto-bar a:hover{background:rgba(255,255,255,.08)}
+  .proto-bar a:focus-visible{outline:2px solid #90b8ff;outline-offset:2px}
+  .frame{background:#fff;border-radius:14px;box-shadow:0 30px 60px -30px rgba(20,27,86,.35);padding:24px}
+  .phone{width:390px;border:10px solid #0f1430;border-radius:34px;overflow:hidden;background:#fff;flex:none;padding:14px}
+  svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .note{font:400 12.5px/1.5 Geist,system-ui,sans-serif;color:#475069}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+
+<!-- Ícones (mesmos nomes do AdminIcon) -->
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 7l10 10M17 9v8H9"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+</svg>
+
+<nav class="proto-bar" aria-label="Telas do protótipo">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
+    <b class="mr-2 text-[10.5px] tracking-[.08em] text-[#bdd4ff] uppercase">Troca de plano · 035</b>
+    <a href="#s-selos">1 · Os seis casos</a>
+    <a href="#s-upgrade">2 · Upgrade com crédito</a>
+    <a href="#s-variantes">3 · Anual, mínimo, sem crédito</a>
+    <a href="#s-downgrade">4 · Confirmar downgrade</a>
+    <a href="#s-cancelar">5 · Cancelar plano</a>
+    <a href="#s-atual">6 · Plano atual</a>
+    <a href="#s-plano">7 · Página "Plano"</a>
+    <a href="#s-historico">8 · Histórico</a>
+    <a href="#s-celular">9 · Celular</a>
+  </div>
+</nav>
+
+<main class="mx-auto flex max-w-[1440px] flex-col gap-14 px-4 py-8">
+
+<!-- =========================================================== 1. SELOS -->
+<section id="s-selos" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">1 · Os seis casos: selo, texto e botão final</h2>
+    <p class="note mt-1 max-w-[900px]">Bloco "O que acontece" do passo 1 (spec §2 e §3.2). O selo usa o mesmo tom e ícone do histórico de compras. Borda sempre <code>gray-200</code>; quem carrega a cor é o selo.</p>
+  </header>
+  <div class="frame grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+
+    <!-- Upgrade -->
+    <article class="flex flex-col gap-3">
+      <section aria-labelledby="k1" class="rounded-xl border border-gray-200 bg-white p-3.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="k1" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span>
+        </div>
+        <p class="m-0 mt-1.5 text-[13px] text-ink-2">Cobrança agora, com desconto do que resta do plano atual. O Business começa assim que o pagamento for confirmado.</p>
+        <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+          <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 266,34</dd></div>
+          <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-medium text-ink">Confirmação do pagamento</dd></div>
+        </dl>
+      </section>
+      <p class="note">Botão final: fluxo de pagamento atual (4 passos).</p>
+    </article>
+
+    <!-- Troca para anual -->
+    <article class="flex flex-col gap-3">
+      <section aria-labelledby="k2" class="rounded-xl border border-gray-200 bg-white p-3.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="k2" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-refresh"/></svg>Troca para anual</span>
+        </div>
+        <p class="m-0 mt-1.5 text-[13px] text-ink-2">Cobrança agora, com desconto do que resta do plano atual. O Pro anual começa assim que o pagamento for confirmado.</p>
+        <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+          <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 1.777,74</dd></div>
+          <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-medium text-ink">Confirmação do pagamento</dd></div>
+        </dl>
+      </section>
+      <p class="note">Botão final: fluxo de pagamento atual.</p>
+    </article>
+
+    <!-- Downgrade -->
+    <article class="flex flex-col gap-3">
+      <section aria-labelledby="k3" class="rounded-xl border border-gray-200 bg-white p-3.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="k3" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-warn"><svg class="i h-3 w-3"><use href="#i-down"/></svg>Downgrade</span>
+        </div>
+        <p class="m-0 mt-1.5 text-[13px] text-ink-2">Sem cobrança agora. Seu plano continua Business até 29/12/2026. Depois, a cobrança do Pro (R$ 199,00) é gerada e ele passa a valer quando for pago.</p>
+        <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+          <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 0,00</dd></div>
+          <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">29/12/2026</dd></div>
+          <div class="flex gap-1.5"><dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 199,00</dd></div>
+        </dl>
+      </section>
+      <p class="note">Botão final: <b>"Agendar troca para 29/12/2026"</b> (primary). Sem pagamento.</p>
+    </article>
+
+    <!-- Troca para mensal -->
+    <article class="flex flex-col gap-3">
+      <section aria-labelledby="k4" class="rounded-xl border border-gray-200 bg-white p-3.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="k4" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-warn"><svg class="i h-3 w-3"><use href="#i-refresh"/></svg>Troca para mensal</span>
+        </div>
+        <p class="m-0 mt-1.5 text-[13px] text-ink-2">Sem cobrança agora. Seu plano continua Business anual até 15/03/2027. Depois, a cobrança do Business mensal (R$ 399,00) é gerada e ele passa a valer quando for pago.</p>
+        <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+          <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 0,00</dd></div>
+          <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">15/03/2027</dd></div>
+          <div class="flex gap-1.5"><dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 399,00</dd></div>
+        </dl>
+      </section>
+      <p class="note">Botão final: <b>"Agendar troca para 15/03/2027"</b> (primary).</p>
+    </article>
+
+    <!-- Cancelar plano pago -->
+    <article class="flex flex-col gap-3">
+      <section aria-labelledby="k5" class="rounded-xl border border-gray-200 bg-white p-3.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="k5" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-err-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-err"><svg class="i h-3 w-3"><use href="#i-x"/></svg>Cancelar plano pago</span>
+        </div>
+        <p class="m-0 mt-1.5 text-[13px] text-ink-2">Seu plano continua Business até 29/12/2026. Depois, o agente passa ao Gratuito.</p>
+        <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+          <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 0,00</dd></div>
+          <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">29/12/2026</dd></div>
+        </dl>
+      </section>
+      <p class="note">Botão final: <b>"Cancelar plano"</b> (danger).</p>
+    </article>
+
+    <!-- Plano atual -->
+    <article class="flex flex-col gap-3">
+      <section aria-labelledby="k6" class="rounded-xl border border-gray-200 bg-white p-3.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="k6" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-ava-50 px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ava-700"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Plano atual</span>
+        </div>
+        <p class="m-0 mt-1.5 text-[13px] text-ink-2">Este já é o plano e o ciclo do agente. Escolha outro plano ou outro ciclo para continuar.</p>
+      </section>
+      <p class="note">"Continuar" desabilitado; motivo visível no texto (spec §3.2).</p>
+    </article>
+  </div>
+</section>
+
+<!-- =========================================================== 2. UPGRADE -->
+<section id="s-upgrade" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">2 · Passo 1 do upgrade (Pro → Business) com o resumo e o crédito</h2>
+    <p class="note mt-1 max-w-[900px]">Pro pago em 29/11/2026, hoje 09/12/2026: 20 de 30 dias não usados. Crédito = 199,00 × 20/30 = R$ 132,66 (truncado). Grade do resumo em <code>minmax(0,1fr)_auto</code> para o rótulo do crédito quebrar linha (D6).</p>
+  </header>
+  <div class="frame">
+    <!-- Stepper (desktop) -->
+    <div class="mb-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-card md:px-6">
+      <nav aria-label="Etapas do pagamento">
+        <ol class="m-0 flex list-none items-center gap-3 p-0 text-[13px]">
+          <li class="flex items-center gap-2" aria-current="step"><span class="grid h-7 w-7 place-items-center rounded-full bg-ava-600 text-xs font-semibold text-white">1</span><span class="font-semibold text-ink">Plano</span></li>
+          <li aria-hidden="true" class="h-px flex-1 bg-gray-200"></li>
+          <li class="flex items-center gap-2"><span class="grid h-7 w-7 place-items-center rounded-full border border-gray-200 text-xs font-semibold text-ink-3">2</span><span class="text-ink-2">Pagador</span></li>
+          <li aria-hidden="true" class="h-px flex-1 bg-gray-200"></li>
+          <li class="flex items-center gap-2"><span class="grid h-7 w-7 place-items-center rounded-full border border-gray-200 text-xs font-semibold text-ink-3">3</span><span class="text-ink-2">Forma de pagamento</span></li>
+          <li aria-hidden="true" class="h-px flex-1 bg-gray-200"></li>
+          <li class="flex items-center gap-2"><span class="grid h-7 w-7 place-items-center rounded-full border border-gray-200 text-xs font-semibold text-ink-3">4</span><span class="text-ink-2">Pagamento</span></li>
+        </ol>
+      </nav>
+    </div>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <!-- Passo 1 -->
+      <section aria-labelledby="up-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex flex-wrap items-start gap-3">
+          <span aria-hidden="true" class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+          <div class="min-w-0 flex-1">
+            <h2 id="up-titulo" class="m-0 font-brand text-[17px] font-semibold text-ink">Plano e ciclo</h2>
+            <p class="m-0 text-[13px] text-ink-2">Confira o que muda no agente antes de pagar.</p>
+          </div>
+          <div class="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-0.5 text-[13px]" role="group" aria-label="Ciclo">
+            <button class="min-h-[34px] rounded-[10px] bg-white px-3 font-medium text-ink shadow-card" aria-pressed="true">Mensal</button>
+            <button class="min-h-[34px] rounded-[10px] px-3 font-medium text-ink-2" aria-pressed="false">Anual <span class="text-ok">−20%</span></button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+            <div class="min-w-0">
+              <p class="m-0 text-[12px] font-medium text-ava-700">Plano escolhido</p>
+              <h3 class="m-0 font-brand text-base leading-tight font-semibold tracking-[-0.01em] text-ink">Business</h3>
+              <p class="m-0 mt-1 flex flex-wrap items-baseline gap-x-1.5"><strong class="font-brand text-[22px] leading-[1.1] font-semibold tracking-[-0.02em] tabular-nums text-ink">R$ 399,00</strong><span class="text-[12.5px] text-ink-3">/mês</span></p>
+              <p class="m-0 mt-1.5 w-fit rounded-[9px] bg-white px-2.5 py-1 text-[12.5px] font-medium text-ava-800">3.000.000 tokens a cada 30 dias</p>
+            </div>
+            <a href="#" class="inline-flex min-h-[34px] items-center rounded-[10px] px-3 text-[13px] font-medium text-ava-700 hover:bg-ava-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Escolher outro plano</a>
+          </div>
+
+          <!-- O que acontece -->
+          <section aria-labelledby="up-tipo" aria-live="polite" class="rounded-xl border border-gray-200 bg-white p-3.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 id="up-tipo" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span>
+            </div>
+            <p class="m-0 mt-1.5 text-[13px] text-ink-2">Cobrança agora, com desconto do que resta do plano atual. O Business começa assim que o pagamento for confirmado.</p>
+            <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+              <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 266,34</dd></div>
+              <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-medium text-ink">Confirmação do pagamento</dd></div>
+            </dl>
+          </section>
+
+          <!-- O que muda (PlanChangeSummary atual) -->
+          <div>
+            <h3 class="m-0 text-sm font-semibold text-ink">O que muda</h3>
+            <div class="mt-1.5 text-[13px]">
+              <span class="text-ink-2">A troca vale quando o pagamento for confirmado. Até lá, o plano atual continua.</span>
+              <div class="mt-3 flex flex-col gap-3">
+                <div class="rounded-xl border border-[#b6e3cf] bg-ok-bg px-3.5 py-3 text-[#075a3f]">
+                  <b class="mb-1.5 block text-[13px] font-semibold">Passa a incluir</b>
+                  <ul class="m-0 flex list-none flex-col gap-[5px] p-0">
+                    <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-check"/></svg>WhatsApp</li>
+                    <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-check"/></svg>MCP</li>
+                  </ul>
+                </div>
+                <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1.5 rounded-xl border border-gray-200 px-3.5 py-2.5">
+                  <dt class="text-[12.5px] text-ink-3">Tokens a cada 30 dias</dt><dd class="m-0 text-[13px] font-medium text-ink">1.000.000 <span aria-hidden="true">→</span><span class="sr-only"> para </span> 3.000.000</dd>
+                  <dt class="text-[12.5px] text-ink-3">Valor de referência</dt><dd class="m-0 text-[13px] font-medium text-ink">R$ 399/mês</dd>
+                </dl>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-100 pt-4">
+          <a href="#" class="mr-auto inline-flex min-h-10 items-center rounded-xl px-4 text-[13.5px] font-medium text-ava-700 hover:bg-ava-50">Cancelar</a>
+          <button class="inline-flex min-h-11 items-center rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Continuar</button>
+        </div>
+      </section>
+
+      <!-- OrderSummary (full) com crédito -->
+      <aside aria-labelledby="up-resumo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card lg:sticky lg:top-16">
+        <div class="mb-3.5 flex items-start justify-between gap-2">
+          <h2 id="up-resumo" class="m-0 font-brand text-[15px] font-semibold text-ink">Resumo do pedido</h2>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span>
+        </div>
+        <dl class="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Business (mensal)</dt>
+          <dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">R$ 399,00</dd>
+          <dt class="text-ink-3">Crédito do plano atual (20 de 30 dias não usados)</dt>
+          <dd class="m-0 text-right font-ui-mono font-medium whitespace-nowrap tabular-nums text-ok"><span aria-hidden="true">−&nbsp;</span><span class="sr-only">menos </span>R$ 132,66</dd>
+          <dt class="text-ink-3">Vale a partir de</dt>
+          <dd class="m-0 text-right font-medium text-ink">Confirmação do pagamento</dd>
+        </dl>
+        <div class="mt-4 border-t border-gray-100 pt-4">
+          <p class="m-0 text-[13px] text-ink-2">Total a pagar</p>
+          <p class="m-0"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums text-ink">R$ 266,34</span></p>
+          <p class="m-0 text-[12px] text-ink-3">As próximas cobranças serão de R$ 399,00.</p>
+        </div>
+        <p class="m-0 mt-4 flex gap-2 rounded-xl bg-gray-50 px-3.5 py-3 text-[12px] text-ink-2">
+          <svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>
+          <span>Pagamentos processados pelo Asaas. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.</span>
+        </p>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================== 3. VARIANTES DO RESUMO -->
+<section id="s-variantes" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">3 · Variantes do resumo com cobrança</h2>
+    <p class="note mt-1 max-w-[900px]">Troca para anual, mínimo de R$ 5,00 (<code>minimumApplied</code>) e upgrade sem crédito (vindo do Gratuito ou conta congelada, D10).</p>
+  </header>
+  <div class="frame grid grid-cols-1 gap-5 md:grid-cols-3">
+
+    <!-- Anual -->
+    <aside aria-labelledby="v1" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-3.5 flex items-start justify-between gap-2">
+        <h2 id="v1" class="m-0 font-brand text-[15px] font-semibold text-ink">Resumo do pedido</h2>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-refresh"/></svg>Troca para anual</span>
+      </div>
+      <dl class="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-[13px]">
+        <dt class="text-ink-3">Pro (anual)</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">R$ 1.910,40</dd>
+        <dt class="text-ink-3">Crédito do plano atual (20 de 30 dias não usados)</dt><dd class="m-0 text-right font-ui-mono font-medium whitespace-nowrap tabular-nums text-ok"><span aria-hidden="true">−&nbsp;</span><span class="sr-only">menos </span>R$ 132,66</dd>
+        <dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 text-right font-medium text-ink">Confirmação do pagamento</dd>
+      </dl>
+      <div class="mt-4 border-t border-gray-100 pt-4">
+        <p class="m-0 text-[13px] text-ink-2">Total a pagar</p>
+        <p class="m-0"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums text-ink">R$ 1.777,74</span></p>
+        <p class="m-0 text-[12px] text-ink-3">As próximas cobranças serão de R$ 1.910,40 por ano.</p>
+      </div>
+    </aside>
+
+    <!-- Mínimo -->
+    <aside aria-labelledby="v2" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-3.5 flex items-start justify-between gap-2">
+        <h2 id="v2" class="m-0 font-brand text-[15px] font-semibold text-ink">Resumo do pedido</h2>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span>
+      </div>
+      <dl class="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-[13px]">
+        <dt class="text-ink-3">Business (mensal)</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">R$ 399,00</dd>
+        <dt class="text-ink-3">Crédito do plano atual (340 de 360 dias não usados)</dt><dd class="m-0 text-right font-ui-mono font-medium whitespace-nowrap tabular-nums text-ok"><span aria-hidden="true">−&nbsp;</span><span class="sr-only">menos </span>R$ 1.804,26</dd>
+        <dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 text-right font-medium text-ink">Confirmação do pagamento</dd>
+      </dl>
+      <div class="mt-4 border-t border-gray-100 pt-4">
+        <p class="m-0 text-[13px] text-ink-2">Total a pagar</p>
+        <p class="m-0"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums text-ink">R$ 5,00</span></p>
+        <p class="m-0 text-[12px] text-ink-3">As próximas cobranças serão de R$ 399,00.</p>
+        <div class="mt-2.5 flex items-start gap-2.5 rounded-xl border border-ava-200 bg-ava-50 px-3 py-2 text-[12px] text-ava-900">
+          <svg class="i mt-px h-4 w-4"><use href="#i-info"/></svg>
+          <div class="min-w-0 flex-1">O valor mínimo de cobrança é R$ 5,00.</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Sem crédito -->
+    <aside aria-labelledby="v3" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-3.5 flex items-start justify-between gap-2">
+        <h2 id="v3" class="m-0 font-brand text-[15px] font-semibold text-ink">Resumo do pedido</h2>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span>
+      </div>
+      <dl class="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-[13px]">
+        <dt class="text-ink-3">Business (mensal)</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">R$ 399,00</dd>
+        <dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 text-right font-medium text-ink">Confirmação do pagamento</dd>
+      </dl>
+      <div class="mt-4 border-t border-gray-100 pt-4">
+        <p class="m-0 text-[13px] text-ink-2">Total a pagar</p>
+        <p class="m-0"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums text-ink">R$ 399,00</span></p>
+        <p class="m-0 text-[12px] text-ink-3">As próximas cobranças serão de R$ 399,00.</p>
+      </div>
+      <p class="note mt-3 border-t border-dashed border-gray-200 pt-3">Texto do caso: "Cobrança agora. O Business começa assim que o pagamento for confirmado."</p>
+    </aside>
+  </div>
+</section>
+
+<!-- =========================================================== 4. DOWNGRADE -->
+<section id="s-downgrade" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">4 · Passo 2 de 2 do downgrade: confirmar troca (Business → Pro)</h2>
+    <p class="note mt-1 max-w-[900px]">Sem Pagador, Forma e Pagamento (D4). As perdas já foram confirmadas no checkbox do passo 1. Resumo "Resumo da troca" com "Cobrança agora R$ 0,00" e sem o aviso do Asaas.</p>
+  </header>
+  <div class="frame">
+    <div class="mb-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-card md:px-6">
+      <nav aria-label="Etapas da troca">
+        <ol class="m-0 flex list-none items-center gap-3 p-0 text-[13px]">
+          <li class="flex items-center gap-2"><span class="grid h-7 w-7 place-items-center rounded-full bg-ok-bg text-ok"><svg class="i h-3.5 w-3.5"><use href="#i-check"/></svg></span><button class="rounded-md text-ava-700 underline-offset-2 hover:underline">Plano</button><span class="sr-only">(concluído)</span></li>
+          <li aria-hidden="true" class="h-px flex-1 bg-gray-200"></li>
+          <li class="flex items-center gap-2" aria-current="step"><span class="grid h-7 w-7 place-items-center rounded-full bg-ava-600 text-xs font-semibold text-white">2</span><span class="font-semibold text-ink">Confirmar</span></li>
+        </ol>
+      </nav>
+    </div>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <section aria-labelledby="dg-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex items-start gap-3">
+          <span aria-hidden="true" class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-clock"/></svg></span>
+          <div class="min-w-0 flex-1">
+            <h2 id="dg-titulo" tabindex="-1" class="m-0 font-brand text-[17px] font-semibold text-ink">Confirmar troca</h2>
+            <p class="m-0 text-[13px] text-ink-2">Nada é cobrado agora. Confira antes de agendar.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-3.5">
+          <section aria-labelledby="dg-tipo" aria-live="polite" class="rounded-xl border border-gray-200 bg-white p-3.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 id="dg-tipo" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-warn"><svg class="i h-3 w-3"><use href="#i-down"/></svg>Downgrade</span>
+            </div>
+            <p class="m-0 mt-1.5 text-[13px] text-ink-2">Sem cobrança agora. Seu plano continua Business até 29/12/2026. Depois, a cobrança do Pro (R$ 199,00) é gerada e ele passa a valer quando for pago.</p>
+            <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+              <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 0,00</dd></div>
+              <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">29/12/2026</dd></div>
+              <div class="flex gap-1.5"><dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 199,00</dd></div>
+            </dl>
+          </section>
+
+          <!-- Você vai perder -->
+          <div id="dg-perdas" class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+            <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-alert"/></svg>
+            <p class="m-0 min-w-0 flex-1"><b class="font-semibold">Você vai perder:</b> WhatsApp e MCP. Os tokens restantes do plano atual expiram na troca.</p>
+          </div>
+
+          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1.5 rounded-xl border border-gray-200 px-3.5 py-2.5">
+            <dt class="text-[12.5px] text-ink-3">Tokens a cada 30 dias</dt><dd class="m-0 text-[13px] font-medium text-ink">3.000.000 <span aria-hidden="true">→</span><span class="sr-only"> para </span> 1.000.000</dd>
+            <dt class="text-[12.5px] text-ink-3">Tokens comprados</dt><dd class="m-0 text-[13px] font-medium text-ink">Continuam até a própria validade.</dd>
+          </dl>
+
+          <p class="m-0 flex gap-2 text-[12.5px] text-ink-2">
+            <svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg>
+            <span>As configurações ficam guardadas e voltam se você mudar de plano de novo. Tokens comprados não mudam.</span>
+          </p>
+        </div>
+
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-100 pt-4 max-md:flex-col-reverse max-md:[&>*]:w-full">
+          <button class="mr-auto inline-flex min-h-10 items-center justify-center rounded-xl px-4 text-[13.5px] font-medium text-ava-700 hover:bg-ava-50 max-md:mr-0">Voltar</button>
+          <button class="inline-flex min-h-11 items-center justify-center rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Agendar troca para 29/12/2026</button>
+        </div>
+      </section>
+
+      <aside aria-labelledby="dg-resumo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-3.5 flex items-start justify-between gap-2">
+          <h2 id="dg-resumo" class="m-0 font-brand text-[15px] font-semibold text-ink">Resumo da troca</h2>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-warn"><svg class="i h-3 w-3"><use href="#i-down"/></svg>Downgrade</span>
+        </div>
+        <dl class="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Plano atual</dt><dd class="m-0 text-right font-medium text-ink">Business (mensal)</dd>
+          <dt class="text-ink-3">Novo plano</dt><dd class="m-0 text-right font-medium text-ink">Pro (mensal)</dd>
+          <dt class="text-ink-3">Muda em</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">29/12/2026</dd>
+          <dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">R$ 199,00 em 29/12/2026</dd>
+        </dl>
+        <div class="mt-4 border-t border-gray-100 pt-4">
+          <p class="m-0 text-[13px] text-ink-2">Cobrança agora</p>
+          <p class="m-0"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums text-ink">R$ 0,00</span></p>
+          <p class="m-0 text-[12px] text-ink-3">A cobrança do Pro é gerada em 29/12/2026.</p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Estados do botão -->
+    <div class="mt-6 grid grid-cols-1 gap-4 border-t border-dashed border-gray-200 pt-5 md:grid-cols-3">
+      <div>
+        <p class="note mb-2"><b>Troca para mensal sem recursos perdidos</b>: só a frase dos tokens, tom warn.</p>
+        <div class="flex items-start gap-2.5 rounded-xl border border-[#f3d79b] bg-warn-bg px-3.5 py-3 text-[13px] text-[#6b3f00]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-alert"/></svg>
+          <div class="min-w-0 flex-1">Os tokens restantes do plano atual expiram na troca.</div>
+        </div>
+      </div>
+      <div>
+        <p class="note mb-2"><b>Enviando</b>: spinner no botão, "Voltar" desabilitado.</p>
+        <div class="flex flex-wrap justify-end gap-2.5">
+          <button disabled class="inline-flex min-h-10 cursor-not-allowed items-center rounded-xl px-4 text-[13.5px] font-medium text-ava-700 opacity-50">Voltar</button>
+          <button aria-busy="true" class="inline-flex min-h-11 items-center gap-[7px] rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava">
+            <span aria-hidden="true" class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none"></span>Agendar troca para 29/12/2026
+          </button>
+        </div>
+      </div>
+      <div>
+        <p class="note mb-2"><b>Erro da API</b>: Alert live acima do rodapé.</p>
+        <div role="alert" class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-x"/></svg>
+          <div class="min-w-0 flex-1">Não foi possível agendar a troca.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================== 5. CANCELAR -->
+<section id="s-cancelar" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">5 · Passo 2 de 2: cancelar plano pago (Business → Gratuito)</h2>
+    <p class="note mt-1 max-w-[900px]">Mesmo layout do downgrade, com o tom danger no botão final e o bloco "Serão desligados" do <code>PlanChangeSummary</code> (<code>toFree</code>).</p>
+  </header>
+  <div class="frame">
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <section aria-labelledby="cc-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex items-start gap-3">
+          <span aria-hidden="true" class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-err-bg text-err"><svg class="i h-[18px] w-[18px]"><use href="#i-alert"/></svg></span>
+          <div class="min-w-0 flex-1">
+            <h2 id="cc-titulo" class="m-0 font-brand text-[17px] font-semibold text-ink">Cancelar plano</h2>
+            <p class="m-0 text-[13px] text-ink-2">Nada é cobrado agora. Confira o que será desligado.</p>
+          </div>
+        </div>
+        <div class="flex flex-col gap-3.5">
+          <section aria-labelledby="cc-tipo" class="rounded-xl border border-gray-200 bg-white p-3.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 id="cc-tipo" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-err-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-err"><svg class="i h-3 w-3"><use href="#i-x"/></svg>Cancelar plano pago</span>
+            </div>
+            <p class="m-0 mt-1.5 text-[13px] text-ink-2">Seu plano continua Business até 29/12/2026. Depois, o agente passa ao Gratuito.</p>
+            <dl class="m-0 mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
+              <div class="flex gap-1.5"><dt class="text-ink-3">Cobrança agora</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">R$ 0,00</dd></div>
+              <div class="flex gap-1.5"><dt class="text-ink-3">Vale a partir de</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">29/12/2026</dd></div>
+            </dl>
+          </section>
+          <div class="rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px]">
+            <b class="mb-1.5 block font-semibold text-[#8a1a12]">Serão desligados</b>
+            <ul class="m-0 flex list-none flex-col gap-[5px] p-0 text-[#8a1a12]">
+              <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>Nome e imagem</li>
+              <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>Telegram</li>
+              <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>WhatsApp</li>
+              <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5"><use href="#i-x"/></svg>MCP</li>
+            </ul>
+          </div>
+          <p class="m-0 flex gap-2 text-[12.5px] text-[#8a1a12]"><svg class="i mt-0.5 h-4 w-4"><use href="#i-alert"/></svg><span>O agente passará a se chamar Ava, com a imagem padrão.</span></p>
+        </div>
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-100 pt-4">
+          <button class="mr-auto inline-flex min-h-10 items-center rounded-xl px-4 text-[13.5px] font-medium text-ava-700 hover:bg-ava-50">Voltar</button>
+          <button class="inline-flex min-h-11 items-center rounded-xl border border-err bg-err px-5 text-[13.5px] font-semibold text-white hover:bg-[#912018] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Cancelar plano</button>
+        </div>
+      </section>
+      <aside aria-labelledby="cc-resumo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-3.5 flex items-start justify-between gap-2">
+          <h2 id="cc-resumo" class="m-0 font-brand text-[15px] font-semibold text-ink">Resumo da troca</h2>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-err-bg px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-err"><svg class="i h-3 w-3"><use href="#i-x"/></svg>Cancelar plano pago</span>
+        </div>
+        <dl class="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-[13px]">
+          <dt class="text-ink-3">Plano atual</dt><dd class="m-0 text-right font-medium text-ink">Business (mensal)</dd>
+          <dt class="text-ink-3">Novo plano</dt><dd class="m-0 text-right font-medium text-ink">Gratuito</dd>
+          <dt class="text-ink-3">Muda em</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">29/12/2026</dd>
+        </dl>
+        <div class="mt-4 border-t border-gray-100 pt-4">
+          <p class="m-0 text-[13px] text-ink-2">Cobrança agora</p>
+          <p class="m-0"><span class="font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums text-ink">R$ 0,00</span></p>
+          <p class="m-0 text-[12px] text-ink-3">Não há novas cobranças.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================== 6. PLANO ATUAL -->
+<section id="s-atual" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">6 · Passo 1 com o plano atual (desabilitado)</h2>
+    <p class="note mt-1 max-w-[900px]">Link do wizard com o mesmo plano e ciclo do agente. Sem "O que muda". "Escolher outro plano" vira <code>secondary</code>; "Continuar" fica desabilitado.</p>
+  </header>
+  <div class="frame max-w-[820px]">
+    <section aria-labelledby="ca-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <h2 id="ca-titulo" class="m-0 mb-4 font-brand text-[17px] font-semibold text-ink">Plano e ciclo</h2>
+      <div class="flex flex-col gap-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+          <div class="min-w-0">
+            <p class="m-0 text-[12px] font-medium text-ava-700">Plano escolhido</p>
+            <h3 class="m-0 font-brand text-base font-semibold text-ink">Business</h3>
+            <p class="m-0 mt-1"><strong class="font-brand text-[22px] font-semibold tabular-nums text-ink">R$ 399,00</strong> <span class="text-[12.5px] text-ink-3">/mês</span></p>
+          </div>
+          <a href="#" class="inline-flex min-h-[34px] items-center rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Escolher outro plano</a>
+        </div>
+        <section aria-labelledby="ca-tipo" aria-live="polite" class="rounded-xl border border-gray-200 bg-white p-3.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="ca-tipo" class="m-0 text-sm font-semibold text-ink">O que acontece</h3>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-ava-50 px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap text-ava-700"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Plano atual</span>
+          </div>
+          <p id="ca-motivo" class="m-0 mt-1.5 text-[13px] text-ink-2">Este já é o plano e o ciclo do agente. Escolha outro plano ou outro ciclo para continuar.</p>
+        </section>
+      </div>
+      <div class="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-100 pt-4">
+        <a href="#" class="mr-auto inline-flex min-h-10 items-center rounded-xl px-4 text-[13.5px] font-medium text-ava-700 hover:bg-ava-50">Cancelar</a>
+        <button disabled aria-describedby="ca-motivo" class="inline-flex min-h-11 cursor-not-allowed items-center rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white opacity-50">Continuar</button>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- =========================================================== 7. PÁGINA PLANO -->
+<section id="s-plano" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">7 · Página "Plano": cartão da assinatura</h2>
+    <p class="note mt-1 max-w-[900px]">O <code>Alert</code> de agendamento do <code>SubscriptionCard</code> ganha o texto do contrato e a ação "Desfazer" (D8). Quando a cobrança do plano menor é paga antes do vencimento, o aviso passa a ser o de pagamento confirmado.</p>
+  </header>
+  <div class="frame grid grid-cols-1 gap-5 lg:grid-cols-2">
+
+    <section aria-labelledby="sc1" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-4 flex flex-wrap items-start gap-3">
+        <span aria-hidden="true" class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-refresh"/></svg></span>
+        <h2 id="sc1" tabindex="-1" class="m-0 flex-1 font-brand text-[17px] font-semibold text-ink">Assinatura</h2>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs font-medium text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Ativa</span>
+      </div>
+      <div class="flex items-start gap-2.5 rounded-xl border border-ava-200 bg-ava-50 px-3.5 py-3 text-[13px] text-ava-900">
+        <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-clock"/></svg>
+        <div id="sc1-aviso" class="min-w-0 flex-1">
+          <b class="font-semibold">Muda para Pro em 29/12/2026.</b>
+          Seu plano continua Business até 29/12/2026. Depois, a cobrança do Pro (R$ 199,00) é gerada e ele passa a valer quando for pago.
+        </div>
+        <div class="flex-none">
+          <button aria-describedby="sc1-aviso" class="inline-flex min-h-[34px] items-center rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600">Desfazer</button>
+        </div>
+      </div>
+      <dl class="m-0 mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+        <dt class="text-ink-3">Plano</dt><dd class="m-0 font-medium text-ink">Business, mensal</dd>
+        <dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">29/12/2026</dd>
+      </dl>
+      <p class="note mt-3 border-t border-dashed border-gray-200 pt-3">Desfazer: sem confirmação; <code>loading</code> no botão; sucesso → toast "Troca desfeita. O agente continua no Business." e foco no título "Assinatura".</p>
+    </section>
+
+    <section aria-labelledby="sc2" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-4 flex flex-wrap items-start gap-3">
+        <span aria-hidden="true" class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-refresh"/></svg></span>
+        <h2 id="sc2" class="m-0 flex-1 font-brand text-[17px] font-semibold text-ink">Assinatura</h2>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs font-medium text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Ativa</span>
+      </div>
+      <div class="flex items-start gap-2.5 rounded-xl border border-[#b6e3cf] bg-ok-bg px-3.5 py-3 text-[13px] text-[#075a3f]">
+        <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-check"/></svg>
+        <div class="min-w-0 flex-1">Pagamento confirmado. O Pro passa a valer em 29/12/2026.</div>
+      </div>
+      <dl class="m-0 mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-[13px]">
+        <dt class="text-ink-3">Plano</dt><dd class="m-0 font-medium text-ink">Business, mensal</dd>
+        <dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono font-medium tabular-nums text-ink">28/01/2027</dd>
+      </dl>
+      <p class="note mt-3 border-t border-dashed border-gray-200 pt-3">Sem ação: o pagamento já foi feito (<code>pendingApplyAt</code>).</p>
+    </section>
+  </div>
+</section>
+
+<!-- =========================================================== 8. HISTÓRICO -->
+<section id="s-historico" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">8 · Histórico de compras: crédito na coluna "Valor"</h2>
+    <p class="note mt-1 max-w-[900px]">Segunda linha só com <code>prorationCredit &gt; 0</code>. A renovação paga aguardando usa o selo "Paga, vale a partir de {data}".</p>
+  </header>
+  <div class="frame overflow-x-auto">
+    <table class="w-full min-w-[860px] border-collapse text-[13px]">
+      <caption class="sr-only">Histórico de compras</caption>
+      <thead>
+        <tr class="border-b border-gray-200 text-left text-xs font-semibold tracking-[0.04em] text-ink-3 uppercase">
+          <th scope="col" class="px-3 py-2.5">Data</th>
+          <th scope="col" class="px-3 py-2.5">Tipo</th>
+          <th scope="col" class="px-3 py-2.5">Descrição</th>
+          <th scope="col" class="px-3 py-2.5 text-right">Valor</th>
+          <th scope="col" class="px-3 py-2.5">Por</th>
+          <th scope="col" class="px-3 py-2.5">Pagamento</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="border-b border-gray-100 align-top">
+          <td class="px-3 py-3"><span class="font-ui-mono text-[12.5px] whitespace-nowrap tabular-nums text-ink-2">09/12/2026 14:32</span></td>
+          <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span></td>
+          <td class="px-3 py-3">Pagamento do plano Business</td>
+          <td class="px-3 py-3 text-right whitespace-nowrap">
+            <span class="tabular-nums">R$ 266,34</span>
+            <span class="block text-[12px] text-ink-3 tabular-nums">crédito de R$ 132,66</span>
+          </td>
+          <td class="px-3 py-3">Rodrigo</td>
+          <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Paga</span></td>
+        </tr>
+        <tr class="border-b border-gray-100 align-top">
+          <td class="px-3 py-3"><span class="font-ui-mono text-[12.5px] whitespace-nowrap tabular-nums text-ink-2">26/12/2026 08:00</span></td>
+          <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-[3px] text-xs font-medium whitespace-nowrap text-warn"><svg class="i h-3 w-3"><use href="#i-down"/></svg>Downgrade</span></td>
+          <td class="px-3 py-3">Pagamento do plano Pro</td>
+          <td class="px-3 py-3 text-right whitespace-nowrap"><span class="tabular-nums">R$ 199,00</span></td>
+          <td class="px-3 py-3"><span class="text-ink-3">—</span></td>
+          <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Paga, vale a partir de 29/12/2026</span></td>
+        </tr>
+        <tr class="align-top">
+          <td class="px-3 py-3"><span class="font-ui-mono text-[12.5px] whitespace-nowrap tabular-nums text-ink-2">29/11/2026 10:05</span></td>
+          <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ava-50 px-2.5 py-[3px] text-xs font-medium whitespace-nowrap text-ava-700"><svg class="i h-3 w-3"><use href="#i-spark"/></svg>Tokens avulsos</span></td>
+          <td class="px-3 py-3">Pagamento de 2.000.000 tokens</td>
+          <td class="px-3 py-3 text-right whitespace-nowrap"><span class="tabular-nums">R$ 9,90</span></td>
+          <td class="px-3 py-3">Rodrigo</td>
+          <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs font-medium whitespace-nowrap text-ok"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Paga</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- =========================================================== 9. CELULAR -->
+<section id="s-celular" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">9 · Celular: resumo compacto</h2>
+    <p class="note mt-1 max-w-[900px]">O tipo vai em texto na linha recolhida ("Upgrade · Business · mensal"); aberto, o selo vem antes das linhas. Stepper em "Passo X de N".</p>
+  </header>
+  <div class="flex flex-wrap items-start gap-6">
+    <div class="phone flex flex-col gap-3">
+      <p class="m-0 text-[13px] font-medium text-ink-2">Passo 1 de 4: Plano e ciclo</p>
+      <details open class="group rounded-2xl border border-gray-200 bg-white shadow-card">
+        <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 [&::-webkit-details-marker]:hidden">
+          <span class="text-[13px] font-medium text-ink-2">Resumo</span>
+          <span class="min-w-0 flex-1 truncate text-[13px] text-ink-3">Upgrade · Business · mensal</span>
+          <span class="font-ui-mono text-[13.5px] font-semibold tabular-nums text-ink">R$ 266,34</span>
+          <svg class="i h-4 w-4 text-ink-3 transition-transform group-open:rotate-180 motion-reduce:transition-none"><use href="#i-chevron"/></svg>
+        </summary>
+        <div class="border-t border-gray-100 px-4 pt-3 pb-4">
+          <span class="mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-[3px] text-xs font-medium text-ok"><svg class="i h-3 w-3"><use href="#i-up"/></svg>Upgrade</span>
+          <dl class="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-[13px]">
+            <dt class="text-ink-3">Business (mensal)</dt><dd class="m-0 text-right font-ui-mono font-medium tabular-nums text-ink">R$ 399,00</dd>
+            <dt class="text-ink-3">Crédito do plano atual (20 de 30 dias não usados)</dt><dd class="m-0 text-right font-ui-mono font-medium whitespace-nowrap tabular-nums text-ok"><span aria-hidden="true">−&nbsp;</span><span class="sr-only">menos </span>R$ 132,66</dd>
+          </dl>
+          <div class="mt-4 border-t border-gray-100 pt-4">
+            <p class="m-0 text-[13px] text-ink-2">Total a pagar</p>
+            <p class="m-0"><span class="font-brand text-[26px] font-semibold tabular-nums text-ink">R$ 266,34</span></p>
+            <p class="m-0 text-[12px] text-ink-3">As próximas cobranças serão de R$ 399,00.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="phone flex flex-col gap-3">
+      <p class="m-0 text-[13px] font-medium text-ink-2">Passo 2 de 2: Confirmar troca</p>
+      <details class="group rounded-2xl border border-gray-200 bg-white shadow-card">
+        <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 [&::-webkit-details-marker]:hidden">
+          <span class="text-[13px] font-medium text-ink-2">Resumo</span>
+          <span class="min-w-0 flex-1 truncate text-[13px] text-ink-3">Downgrade · Pro · mensal</span>
+          <span class="font-ui-mono text-[13.5px] font-semibold tabular-nums text-ink">R$ 0,00</span>
+          <svg class="i h-4 w-4 text-ink-3 transition-transform group-open:rotate-180 motion-reduce:transition-none"><use href="#i-chevron"/></svg>
+        </summary>
+      </details>
+      <section class="rounded-2xl border border-gray-200 bg-white p-4 shadow-card">
+        <h2 class="m-0 font-brand text-[17px] font-semibold text-ink">Confirmar troca</h2>
+        <p class="m-0 mb-3 text-[13px] text-ink-2">Nada é cobrado agora. Confira antes de agendar.</p>
+        <div class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-alert"/></svg>
+          <p class="m-0 min-w-0 flex-1"><b class="font-semibold">Você vai perder:</b> WhatsApp e MCP. Os tokens restantes do plano atual expiram na troca.</p>
+        </div>
+        <div class="mt-4 flex flex-col-reverse gap-2.5">
+          <button class="inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 text-[13.5px] font-medium text-ava-700">Voltar</button>
+          <button class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-ava-600 bg-ava-600 px-5 text-[13.5px] font-semibold text-white shadow-ava">Agendar troca para 29/12/2026</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

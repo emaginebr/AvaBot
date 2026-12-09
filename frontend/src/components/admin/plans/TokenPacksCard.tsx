@@ -14,8 +14,6 @@ import { ErrorState, LoadingState } from '../ui/States'
 import { cx } from '../ui/cx'
 import { formatTokenAmount } from './planFormat'
 
-/** Pacotes da configuração (Plans:TokenPacks) enquanto o catálogo não chega. */
-const FALLBACK_PACKS = [1_000_000, 5_000_000, 10_000_000]
 const RECENT_LIMIT = 8
 const PAYMENT_UNAVAILABLE = 'Pagamento indisponível no momento.'
 const TITLE_ID = 'tokens-comprar-titulo'
@@ -43,6 +41,7 @@ const TokenPacksCard = ({ agentId, origin = 'ia', showRecent = true }: TokenPack
   const { plan } = useAgentPlan(agentId)
   const catalog = usePlanStore((state) => state.catalog)
   const loadCatalog = usePlanStore((state) => state.loadCatalog)
+  const catalogError = usePlanStore((state) => state.error)
 
   useEffect(() => {
     loadCatalog()
@@ -50,13 +49,23 @@ const TokenPacksCard = ({ agentId, origin = 'ia', showRecent = true }: TokenPack
 
   const isOwner = Boolean(plan?.canChange)
   const paymentsEnabled = Boolean(catalog?.payments?.enabled)
-  const sizes = catalog?.tokenPacks?.length ? catalog.tokenPacks : FALLBACK_PACKS
+  // Feature 035: os pacotes vêm só do catálogo (`GET /plans`, hoje 2, 5 e 10 milhões), sem lista fixa.
+  const sizes = catalog?.tokenPacks ?? []
   const priceOf = (tokens: number): TokenPackPriceInfo | undefined => catalog?.tokenPackPrices?.find((p) => p.tokens === tokens)
 
   return (
     <Card as="section" aria-labelledby={TITLE_ID} className="min-w-0">
       <CardHeader titleId={TITLE_ID} icon="card" title="Comprar tokens" subtitle={TOKEN_VALIDITY_NOTE} />
 
+      {!catalog ? (
+        catalogError ? (
+          <ErrorState title="Não foi possível carregar os pacotes." description={catalogError} onRetry={() => loadCatalog(true)} />
+        ) : (
+          <LoadingState label="Carregando pacotes…" rows={1} rowClassName="h-28" />
+        )
+      ) : sizes.length === 0 ? (
+        <p className="m-0 text-[12.5px] text-ink-3">Nenhum pacote disponível no momento.</p>
+      ) : (
       <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-3" aria-label="Pacotes de tokens">
         {sizes.map((tokens) => {
           const price = priceOf(tokens)
@@ -115,6 +124,7 @@ const TokenPacksCard = ({ agentId, origin = 'ia', showRecent = true }: TokenPack
           )
         })}
       </ul>
+      )}
 
       {isOwner && catalog && !paymentsEnabled && (
         <p className="m-0 mt-2.5 text-[12.5px] text-ink-3">{PAYMENT_UNAVAILABLE}</p>

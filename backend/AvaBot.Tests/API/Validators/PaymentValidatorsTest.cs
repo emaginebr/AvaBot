@@ -196,7 +196,7 @@ public class PaymentValidatorsTest
         Assert.True(sut.Validate(new TokenPackPurchaseInfo { Tokens = 5_000_000, Payment = new PaymentInfo { Method = "pix" } }).IsValid);
         Assert.Equal(TokenPackService.InvalidPackMessage, Assert.Single(sut.Validate(new TokenPackPurchaseInfo
         {
-            Tokens = 2_000_000, Payment = new PaymentInfo { Method = "pix" }
+            Tokens = 1_000_000, Payment = new PaymentInfo { Method = "pix" }
         }).Errors).ErrorMessage);
         Assert.Equal(TokenPackPurchaseValidator.PaymentRequiredMessage,
             Assert.Single(sut.Validate(new TokenPackPurchaseInfo { Tokens = 5_000_000 }).Errors).ErrorMessage);

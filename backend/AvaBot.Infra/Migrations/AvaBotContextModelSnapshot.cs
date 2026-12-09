@@ -637,6 +637,10 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("applied_at");
 
+                    b.Property<DateTime?>("ApplyAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("apply_at");
+
                     b.Property<string>("AsaasPaymentId")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -680,6 +684,10 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("from_plan_name");
 
+                    b.Property<decimal?>("ListAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("list_amount");
+
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("paid_at");
@@ -695,6 +703,10 @@ namespace AvaBot.Infra.Migrations
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("integer")
                         .HasColumnName("payment_status");
+
+                    b.Property<decimal?>("ProrationCredit")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("proration_credit");
 
                     b.Property<bool>("SavedCardOnPurchase")
                         .HasColumnType("boolean")
@@ -731,6 +743,10 @@ namespace AvaBot.Infra.Migrations
 
                     b.HasIndex("AgentSubscriptionId")
                         .HasDatabaseName("ix_agent_purchases_subscription");
+
+                    b.HasIndex("ApplyAt")
+                        .HasDatabaseName("ix_agent_purchases_apply_at")
+                        .HasFilter("applied_at IS NULL AND apply_at IS NOT NULL");
 
                     b.HasIndex("AsaasPaymentId")
                         .IsUnique()

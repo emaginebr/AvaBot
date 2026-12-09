@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { toast } from 'sonner'
 import type { SubscriptionState } from '../../../hooks/useSubscription'
+import { usePlanStore } from '../../../stores/usePlanStore'
 import type { AgentSubscriptionInfo } from '../../../types/payment'
 import { PAYMENT_METHOD_LABELS } from '../../../types/payment'
 import type { AgentPlanInfo } from '../../../types/plan'
@@ -8,7 +8,6 @@ import { FREE_PLAN_KEY } from '../../../types/plan'
 import Alert from '../ui/Alert'
 import Button, { ButtonLink } from '../ui/Button'
 import { Card, CardFooter, CardHeader } from '../ui/Card'
-import InlineConfirm from '../ui/InlineConfirm'
 import KeyValueList from '../ui/KeyValueList'
 import type { KeyValueItem } from '../ui/KeyValueList'
 import { ErrorState, LoadingState } from '../ui/States'
@@ -18,16 +17,16 @@ import { CYCLE_LABELS, SUBSCRIPTION_TITLE_ID, formatDate } from '../plans/planFo
 import { changeCardUrl, checkoutUrl } from './checkout/checkoutParams'
 import { formatBrl, formatCardSummary, formatDateOnly } from './paymentFormat'
 
-const CANCEL_ID = 'plano-assinatura-cancelar'
-const CANCEL_OPENER_ID = 'plano-assinatura-cancelar-botao'
+/** Texto do aviso da troca agendada (dá contexto ao "Desfazer"). */
+const SCHEDULED_TEXT_ID = 'plano-assinatura-agendada-texto'
 
 interface SubscriptionCardProps {
   state: SubscriptionState
   plan: AgentPlanInfo
   /** Agente do cartão (monta os links do checkout e da troca de cartão). */
   agentId: number
-  /** Assinatura cancelada (o histórico ganha a mudança). */
-  onCanceled?: () => void
+  /** Feature 035: "Desfazer" a troca agendada (só o dono). True no sucesso. */
+  onUndoSchedule?: () => Promise<boolean>
 }
 
 const statusBadge = (subscription: AgentSubscriptionInfo): { tone: StatusTone; label: string } => {
@@ -51,13 +50,15 @@ const statusBadge = (subscription: AgentSubscriptionInfo): { tone: StatusTone; l
 
 /**
  * Cartão "Assinatura" da página de plano (feature 032, contracts/ui.md): situação, forma de
- * pagamento, próxima cobrança, troca agendada, atraso e as ações do dono. Pagar e trocar o cartão
- * levam ao checkout em página; cancelar abre a confirmação no próprio cartão (design/plan-wizard
- * §8.2). Membros veem tudo sem as ações.
+ * pagamento, próxima cobrança, troca agendada, atraso e as ações do dono. Pagar, trocar o cartão e,
+ * desde a feature 035 (design D7), cancelar levam ao checkout em página. A troca agendada tem
+ * "Desfazer", e a renovação paga que aguarda o fim do período aparece no lugar dela (design §6).
+ * Membros veem tudo sem as ações.
  */
-const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCardProps) => {
-  const { subscription, loading, error, canceling, reload, cancel } = state
-  const [confirmingCancel, setConfirmingCancel] = useState(false)
+const SubscriptionCard = ({ state, plan, agentId, onUndoSchedule }: SubscriptionCardProps) => {
+  const { subscription, loading, error, reload } = state
+  const [undoing, setUndoing] = useState(false)
+  const catalog = usePlanStore((s) => s.catalog)
   const isOwner = plan.canChange
 
   const header = (badge?: { tone: StatusTone; label: string }) => (
@@ -130,14 +131,41 @@ const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCard
 
   const until = formatDateOnly(periodEnd)
 
-  const handleCancel = async () => {
-    const result = await cancel()
-    if (result.sucesso) {
-      toast.success(`Assinatura cancelada. O plano vale até ${until}.`)
-      setConfirmingCancel(false)
-      onCanceled?.()
-    } else {
-      toast.error(result.mensagem || 'Não foi possível cancelar a assinatura.')
+  /** Feature 035 (D7): cancelar abre o wizard ("Cancelar plano pago", sem cobrança). */
+  const cancelUrl = checkoutUrl({
+    tipo: 'assinatura',
+    agente: agentId,
+    plano: FREE_PLAN_KEY,
+    ciclo: subscription.billingCycle ?? plan.billingCycle,
+    origem: 'plano',
+  })
+
+  // Feature 035 (design §6.2): renovação paga que só vale no fim do período.
+  const pendingApplyAt = subscription.pendingApplyAt ?? plan.pendingApplyAt ?? null
+  const pendingPlanName = subscription.pendingPlanName ?? plan.pendingPlanName ?? subscription.scheduledPlanName ?? 'novo plano'
+
+  // Feature 035 (design §6.1): troca agendada, com o valor da cobrança do plano novo.
+  const scheduledName = subscription.scheduledPlanName ?? subscription.scheduledPlanKey
+  const scheduledCycle = subscription.scheduledBillingCycle ?? subscription.billingCycle ?? plan.billingCycle
+  const cycleChanges = subscription.scheduledBillingCycle != null && subscription.scheduledBillingCycle !== subscription.billingCycle
+  const scheduledLabel = `${scheduledName}${cycleChanges ? ` (${CYCLE_LABELS[scheduledCycle].toLowerCase()})` : ''}`
+  const currentLabel = `${subscription.planName ?? plan.planName}${
+    cycleChanges && subscription.billingCycle ? ` (${CYCLE_LABELS[subscription.billingCycle].toLowerCase()})` : ''
+  }`
+  const scheduledPlan = catalog?.plans.find((p) => p.key === subscription.scheduledPlanKey)
+  const scheduledPrice = scheduledPlan
+    ? scheduledCycle === 'annual'
+      ? scheduledPlan.annualTotalPrice
+      : scheduledPlan.monthlyPrice
+    : null
+
+  const handleUndo = async () => {
+    if (!onUndoSchedule || undoing) return
+    setUndoing(true)
+    try {
+      await onUndoSchedule()
+    } finally {
+      setUndoing(false)
     }
   }
 
@@ -152,14 +180,39 @@ const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCard
 
       <div className="flex flex-col gap-3.5">
         {/* Feature 033: o atraso não tem mais tolerância; a conta congelada é avisada no banner do topo. */}
-        {subscription.scheduledPlanKey && (
-          <Alert tone="info" icon="clock">
-            Muda para {subscription.scheduledPlanName ?? subscription.scheduledPlanKey}
-            {subscription.scheduledBillingCycle && subscription.scheduledBillingCycle !== subscription.billingCycle
-              ? ` (${CYCLE_LABELS[subscription.scheduledBillingCycle].toLowerCase()})`
-              : ''}{' '}
-            na renovação de {formatDateOnly(periodEnd)}.
+        {pendingApplyAt ? (
+          <Alert tone="ok" icon="check">
+            Pagamento confirmado. O {pendingPlanName} passa a valer em {formatDateOnly(pendingApplyAt)}.
           </Alert>
+        ) : (
+          subscription.scheduledPlanKey && (
+            <Alert
+              tone="info"
+              icon="clock"
+              action={
+                isOwner && onUndoSchedule ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={undoing}
+                    onClick={() => void handleUndo()}
+                    aria-describedby={SCHEDULED_TEXT_ID}
+                  >
+                    Desfazer
+                  </Button>
+                ) : undefined
+              }
+            >
+              <span id={SCHEDULED_TEXT_ID}>
+                <b className="font-semibold">
+                  Muda para {scheduledLabel} em {until}.
+                </b>{' '}
+                Seu plano continua {currentLabel} até {until}. Depois, a cobrança do {scheduledLabel}
+                {scheduledPrice != null ? ` (${formatBrl(scheduledPrice)})` : ''} é gerada e ele passa a valer quando for
+                pago.
+              </span>
+            </Alert>
+          )
         )}
 
         {status === 'canceled' && subscription.endsAt && (
@@ -208,49 +261,25 @@ const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCard
         )}
       </div>
 
-      {hasActions &&
-        (confirmingCancel && running ? (
-          <InlineConfirm
-            id={CANCEL_ID}
-            className="mt-5"
-            title="Cancelar a assinatura?"
-            icon="alert"
-            tone="danger"
-            confirmLabel="Cancelar assinatura"
-            cancelLabel="Manter assinatura"
-            loading={canceling}
-            onConfirm={() => void handleCancel()}
-            onCancel={() => setConfirmingCancel(false)}
-            returnFocusId={CANCEL_OPENER_ID}
-          >
-            O plano {subscription.planName ?? plan.planName} continua valendo até {until}, o fim do período já pago. Depois
-            disso, o agente passa para o Gratuito e as configurações ficam guardadas. Nenhuma nova cobrança será feita.
-          </InlineConfirm>
-        ) : (
-          <CardFooter>
-            {showViewPayment && pendingUrl && (
-              <ButtonLink to={pendingUrl} icon="eye">
-                Ver pagamento
-              </ButtonLink>
-            )}
-            {showChangeCard && (
-              <ButtonLink to={changeCardUrl(agentId)} icon="card">
-                Trocar cartão
-              </ButtonLink>
-            )}
-            {running && (
-              <Button
-                id={CANCEL_OPENER_ID}
-                variant="dangerGhost"
-                onClick={() => setConfirmingCancel(true)}
-                aria-expanded={false}
-                aria-controls={CANCEL_ID}
-              >
-                Cancelar assinatura
-              </Button>
-            )}
-          </CardFooter>
-        ))}
+      {hasActions && (
+        <CardFooter>
+          {showViewPayment && pendingUrl && (
+            <ButtonLink to={pendingUrl} icon="eye">
+              Ver pagamento
+            </ButtonLink>
+          )}
+          {showChangeCard && (
+            <ButtonLink to={changeCardUrl(agentId)} icon="card">
+              Trocar cartão
+            </ButtonLink>
+          )}
+          {running && (
+            <ButtonLink to={cancelUrl} variant="dangerGhost">
+              Cancelar assinatura
+            </ButtonLink>
+          )}
+        </CardFooter>
+      )}
     </Card>
   )
 }

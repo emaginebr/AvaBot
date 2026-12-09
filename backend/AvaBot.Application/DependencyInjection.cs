@@ -76,6 +76,8 @@ public static class DependencyInjection
         // Feature 033: lotes de tokens (periodo do plano e pacotes) e conta congelada.
         services.AddScoped<ITokenLotService, TokenLotService>();
         services.AddScoped<IAgentFreezeService, AgentFreezeService>();
+        // Feature 035: cotacao da troca de plano (tipo, credito proporcional e efeito) da previa e do checkout.
+        services.AddScoped<IPlanChangeQuoteService, PlanChangeQuoteService>();
         // Feature 031: historico de compras (trocas de plano e tokens avulsos).
         services.AddScoped<AgentPurchaseService>();
         // Pagamentos pelo Asaas (feature 032, skill dotnet-asaas). Sem Asaas:ApiKey o pagamento fica desligado e a
@@ -104,6 +106,9 @@ public static class DependencyInjection
         services.AddScoped<SubscriptionService>();
         services.AddScoped<ISubscriptionPaymentHook>(sp => sp.GetRequiredService<SubscriptionService>());
         services.AddScoped<IPlanSubscriptions>(sp => sp.GetRequiredService<SubscriptionService>());
+        // Feature 035 (research R5): renovacao com downgrade paga antes do vencimento, aplicada em apply_at pela
+        // conciliacao e, de forma preguicosa, pelo AgentFreezeService.
+        services.AddScoped<IScheduledRenewalApplier>(sp => sp.GetRequiredService<SubscriptionService>());
         services.AddScoped<SubscriptionCheckoutService>();
         services.AddScoped<PaymentCustomerService>();
         services.AddScoped<SavedCardService>();

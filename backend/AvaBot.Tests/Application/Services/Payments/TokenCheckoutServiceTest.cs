@@ -633,9 +633,10 @@ public class TokenCheckoutServiceTest
     }
 
     [Theory]
-    [InlineData(2_000_000, TokenPackService.InvalidPackMessage)]
+    // Feature 035: o pacote de 1 milhao (abaixo do minimo) saiu do catalogo e e recusado como fora da lista.
+    [InlineData(1_000_000, TokenPackService.InvalidPackMessage)]
+    [InlineData(3_000_000, TokenPackService.InvalidPackMessage)]
     [InlineData(0, TokenPackService.InvalidPackMessage)]
-    [InlineData(1_000_000, "Valor abaixo do mínimo de R$ 5,00 para pagamento.")]
     public async Task Start_ShouldRefuseInvalidOrBelowMinimumPacks(long tokens, string message)
     {
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => Sut.StartAsync(AgentId, OwnerId, tokens, Pix(), null));
@@ -805,7 +806,8 @@ public class TokenCheckoutServiceTest
         var decorated = Sut.DecorateCatalog(catalog);
 
         Assert.Equal(3, decorated.TokenPackPrices.Count);
-        Assert.False(decorated.TokenPackPrices[0].Available);
+        // Feature 035: o menor pacote (2 milhoes, R$ 9,90) ja passa do minimo.
+        Assert.True(decorated.TokenPackPrices[0].Available);
         Assert.True(decorated.Payments!.Enabled);
         Assert.Equal(new[] { "pix", "boleto", "credit_card" }, decorated.Payments.Methods);
         Assert.Equal(5.00m, decorated.Payments.MinimumChargeBrl);
@@ -820,5 +822,30 @@ public class TokenCheckoutServiceTest
 
         Assert.False(availability.Enabled);
         Assert.Empty(availability.Methods);
+    }
+
+    // ---------- Feature 035 (T027): pacotes de 2, 5 e 10 milhoes ----------
+
+    [Fact]
+    public async Task Start_ShouldRefuseTheOneMillionPack_WithTheUnavailablePackMessage()
+    {
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => Sut.StartAsync(AgentId, OwnerId, 1_000_000, Pix(), null));
+
+        Assert.Equal("Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.", ex.Message);
+        Assert.Empty(_ctx.Purchases.Items);
+        _ctx.AsaasMock.Verify(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void DecorateCatalog_ShouldOffer2_5And10Millions_AllAtLeastTheMinimum()
+    {
+        var decorated = Sut.DecorateCatalog(_ctx.PlanService.GetCatalog());
+
+        Assert.Equal(new long[] { 2_000_000, 5_000_000, 10_000_000 }, decorated.TokenPackPrices.Select(p => p.Tokens));
+        Assert.All(decorated.TokenPackPrices, p =>
+        {
+            Assert.True(p.Available);
+            Assert.True(p.PriceBrl >= 5.00m);
+        });
     }
 }

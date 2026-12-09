@@ -210,6 +210,72 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal(PurchaseType.Upgrade, _ctx.Purchases.Items.Single().Type);
     }
 
+    // ---------- Feature 035: credito de uma renovacao do mesmo plano paga antes do vencimento ----------
+
+    [Fact]
+    public async Task Start_Upgrade_ShouldCreditTheEarlyPaidRenewalInFull_AndRevokeItsScheduledLot_OnConfirmation()
+    {
+        // Business (R$ 990) vence em 09/12 (plan_renews_at = 10/12 00:00 de Brasilia); a renovacao do mesmo plano foi
+        // paga em 08/12, antes do vencimento: o lote dela comeca so em 10/12. O upgrade e feito em 08/12 (Now).
+        var currentEnd = new DateTime(2026, 12, 10, 3, 0, 0, DateTimeKind.Utc);
+        var renewalEnd = new DateTime(2027, 1, 9, 3, 0, 0, DateTimeKind.Utc);
+        _ctx.Agent.PlanKey = PlanKeys.Business;
+        _ctx.Agent.PlanStartedAt = currentEnd;
+        _ctx.Agent.PlanRenewsAt = renewalEnd;
+        var current = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_old");
+
+        var paidPeriod = _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId, Type = PurchaseType.Upgrade, ToPlanKey = PlanKeys.Business, BillingCycle = BillingCycle.Monthly,
+            Amount = 990m, PaymentStatus = PurchasePaymentStatus.Paid, AgentSubscriptionId = current.AgentSubscriptionId,
+            PaidAt = Now.AddDays(-29), AppliedAt = Now.AddDays(-29), CreatedAt = Now.AddDays(-29), UserId = OwnerId, Agent = _ctx.Agent
+        });
+        var earlyRenewal = _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId, Type = PurchaseType.Renewal, ToPlanKey = PlanKeys.Business, BillingCycle = BillingCycle.Monthly,
+            Amount = 990m, PaymentStatus = PurchasePaymentStatus.Paid, AgentSubscriptionId = current.AgentSubscriptionId,
+            AsaasPaymentId = "pay_renewal", PaidAt = Now.AddHours(-2), AppliedAt = Now.AddHours(-2), CreatedAt = Now.AddHours(-3),
+            UserId = OwnerId, Agent = _ctx.Agent
+        });
+        await _ctx.TokenLotRepo.AddRangeAsync(new[]
+        {
+            PlanLot(paidPeriod.AgentPurchaseId, new DateTime(2026, 11, 9, 15, 0, 0, DateTimeKind.Utc), currentEnd),
+            PlanLot(earlyRenewal.AgentPurchaseId, currentEnd, renewalEnd)
+        });
+        var scheduledLot = _ctx.TokenLotRepo.Items.Single(l => l.AgentPurchaseId == earlyRenewal.AgentPurchaseId);
+
+        // Credito = 990 x 1 dia restante / 30 (33,00) + renovacao ainda nao comecada (990,00) = 1.023,00.
+        var quote = await _ctx.Quotes.QuoteAsync(_ctx.Agent, _ctx.Plans.Find(PlanKeys.BusinessBI)!, BillingCycle.Monthly, current);
+        Assert.Equal(PlanChangeKinds.Upgrade, quote.ChangeKind);
+        Assert.Equal(1023.00m, quote.ProrationCredit);
+        Assert.Equal(990m, quote.FutureCredit);
+        Assert.Equal(new[] { earlyRenewal.AgentPurchaseId }, quote.FuturePurchaseIds);
+        Assert.Equal(1980m, quote.PaidAmount);
+        Assert.Equal(1, quote.ProrationDays);
+        Assert.Equal(967.00m, quote.TotalAmount);
+
+        FirstChargeIs(AsaasPaymentStatus.CONFIRMED, 967m, AsaasBillingType.CREDIT_CARD);
+
+        await Start(plan: PlanKeys.BusinessBI);
+
+        Assert.Equal(967m, _sent!.Value);
+        var upgrade = _ctx.Purchases.Items.Single(p => p.ToPlanKey == PlanKeys.BusinessBI);
+        Assert.Equal(967m, upgrade.Amount);
+        Assert.Equal(1990m, upgrade.ListAmount);
+        Assert.Equal(1023m, upgrade.ProrationCredit);
+        Assert.Equal(1990m, _ctx.Subscriptions.Items.Single(x => x.AsaasSubscriptionId == "sub_new").Value);
+        Assert.Equal(PlanKeys.BusinessBI, _ctx.Agent.PlanKey);
+        // A confirmacao revoga (Replaced) o lote agendado da renovacao abatida, pelo ReplacePlanLotsAsync.
+        Assert.Equal(TokenLotRevokeReason.Replaced, scheduledLot.RevokeReason);
+        Assert.Contains(_ctx.TokenLotRepo.Items, l => l.PlanKey == PlanKeys.BusinessBI && l.RevokedAt == null);
+    }
+
+    private static AgentTokenLot PlanLot(long purchaseId, DateTime startsAt, DateTime expiresAt) => new()
+    {
+        AgentId = AgentId, Source = TokenLotSource.Plan, AgentPurchaseId = purchaseId, PlanKey = PlanKeys.Business,
+        PlanName = "Business", TokensGranted = 3_000_000, StartsAt = startsAt, ExpiresAt = expiresAt, CreatedAt = startsAt
+    };
+
     [Fact]
     public async Task Start_ShouldKeepTheCurrentSubscription_WhileTheNewOneIsPending()
     {
@@ -606,5 +672,227 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal(PurchasePaymentStatus.Canceled, _ctx.Purchases.Items.Single().PaymentStatus);
         _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.Once);
         _ctx.AsaasMock.Verify(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // ---------- Feature 035 (T025): upgrade com credito proporcional ----------
+
+    /// <summary>00:00 de Brasilia do dia, em UTC.</summary>
+    private static DateTime Midnight(int year, int month, int day) => new(year, month, day, 3, 0, 0, DateTimeKind.Utc);
+
+    // Periodo mensal pago em 28/11: V = 28/12, cobertura ate 29/12 00:00; em 08/12 restam 20 de 30 dias.
+    private static readonly DateTime PeriodStart = Midnight(2026, 11, 28);
+    private static readonly DateTime PeriodEnd = Midnight(2026, 12, 29);
+
+    /// <summary>Agente no plano com o periodo pago em vigor (compra paga e lote do plano) e a assinatura atual.</summary>
+    private (AgentPurchase Paid, AgentTokenLot Lot, AgentSubscription Current) PaidPeriodOn(string planKey, decimal amount)
+    {
+        _ctx.Agent.PlanKey = planKey;
+        _ctx.Agent.BillingCycle = BillingCycle.Monthly;
+        _ctx.Agent.PlanStartedAt = PeriodStart;
+        _ctx.Agent.PlanRenewsAt = PeriodEnd;
+        var current = _ctx.SeedSubscription(planKey, asaasId: "sub_old");
+        var paid = _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId, Type = PurchaseType.Upgrade, FromPlanKey = PlanKeys.Free, ToPlanKey = planKey,
+            BillingCycle = BillingCycle.Monthly, Amount = amount, PaymentStatus = PurchasePaymentStatus.Paid,
+            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_old", AgentSubscriptionId = current.AgentSubscriptionId,
+            UserId = OwnerId, CreatedAt = PeriodStart, PaidAt = PeriodStart, AppliedAt = PeriodStart, Agent = _ctx.Agent
+        });
+        var lot = new AgentTokenLot
+        {
+            AgentId = AgentId, Source = TokenLotSource.Plan, AgentPurchaseId = paid.AgentPurchaseId, PlanKey = planKey,
+            TokensGranted = _ctx.Plans.Find(planKey)!.MonthlyTokens, StartsAt = PeriodStart, ExpiresAt = PeriodEnd, CreatedAt = PeriodStart
+        };
+        _ctx.TokenLotRepo.Items.Add(lot);
+        return (paid, lot, current);
+    }
+
+    /// <summary>Renovacao com downgrade paga antes do vencimento, aguardando apply_at.</summary>
+    private AgentPurchase SeedDeferredRenewal(AgentSubscription subscription, string toPlan, decimal amount, DateTime paidAt)
+    {
+        var renewal = _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = AgentId, Type = PurchaseType.Renewal, FromPlanKey = subscription.PlanKey, ToPlanKey = toPlan,
+            BillingCycle = BillingCycle.Monthly, Amount = amount, PaymentStatus = PurchasePaymentStatus.Paid,
+            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = $"pay_r{_ctx.Purchases.Items.Count}",
+            AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId, CreatedAt = paidAt.AddDays(-1), PaidAt = paidAt,
+            ApplyAt = _ctx.Agent.PlanRenewsAt, Agent = _ctx.Agent
+        });
+        return renewal;
+    }
+
+    private AgentPurchase NewPurchase() =>
+        _ctx.Purchases.Items.Single(p => p.AgentSubscriptionId != null
+            && _ctx.Subscriptions.Items.Single(s => s.AgentSubscriptionId == p.AgentSubscriptionId).AsaasSubscriptionId == "sub_new");
+
+    private void VerifyFullValueSent(string nextDueDate, decimal fullValue, Times times) =>
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync("sub_new",
+            It.Is<AsaasSubscriptionUpdateRequest>(r => r.Value == fullValue && r.UpdatePendingPayments == true && r.NextDueDate == nextDueDate),
+            It.IsAny<CancellationToken>()), times);
+
+    [Fact]
+    public async Task Start_Upgrade_ShouldRecordTheListAmountTheCreditAndTheDiscountedAmount()
+    {
+        PaidPeriodOn(PlanKeys.Pro, 490m);
+        FirstChargeIs(AsaasPaymentStatus.PENDING, 663.34m, AsaasBillingType.PIX);
+
+        var checkout = await Start(payment: Pix(), ip: null);
+
+        var purchase = NewPurchase();
+        Assert.Equal(PurchaseType.Upgrade, purchase.Type);
+        Assert.Equal(990m, purchase.ListAmount);
+        // Pro de 490 com 20 de 30 dias restantes: 326,66 de credito.
+        Assert.Equal(326.66m, purchase.ProrationCredit);
+        Assert.Equal(663.34m, purchase.Amount);
+        Assert.Equal(PurchasePaymentStatus.Pending, purchase.PaymentStatus);
+        Assert.Equal(663.34m, checkout.Amount);
+        // O plano so muda na confirmacao.
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task Start_Upgrade_ShouldCreateTheAsaasSubscriptionWithTheDiscountedTotal_AndKeepTheFullValueInTheSubscription()
+    {
+        PaidPeriodOn(PlanKeys.Pro, 490m);
+        FirstChargeIs(AsaasPaymentStatus.PENDING, 663.34m, AsaasBillingType.PIX);
+
+        await Start(payment: Pix(), ip: null);
+
+        Assert.Equal(663.34m, _sent!.Value);
+        Assert.Equal(AsaasCycle.MONTHLY, _sent.Cycle);
+        var subscription = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        Assert.Equal(990m, subscription.Value);
+        Assert.Equal(AgentSubscriptionStatus.Pending, subscription.Status);
+        // Ainda sem confirmacao: o valor no Asaas nao e mexido.
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionUpdateRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_Upgrade_Confirmed_ShouldSendTheFullValue_WithUpdatePendingPayments_AndTheNextDueDate()
+    {
+        var (_, oldLot, current) = PaidPeriodOn(PlanKeys.Pro, 490m);
+        FirstChargeIs(AsaasPaymentStatus.CONFIRMED, 663.34m, AsaasBillingType.CREDIT_CARD);
+
+        var checkout = await Start();
+
+        Assert.Equal("paid", checkout.Status);
+        var purchase = NewPurchase();
+        Assert.Equal(PurchasePaymentStatus.Paid, purchase.PaymentStatus);
+        Assert.Equal(663.34m, purchase.Amount);
+        var subscription = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        Assert.Equal(AgentSubscriptionStatus.Active, subscription.Status);
+        Assert.Equal(990m, subscription.Value);
+        // Periodo novo a partir da confirmacao (08/12): V = 07/01; as proximas cobrancas voltam ao valor cheio.
+        Assert.Equal(new DateOnly(2027, 1, 7), subscription.NextDueDate);
+        VerifyFullValueSent("2027-01-07", 990m, Times.Once());
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        Assert.Equal(AgentSubscriptionStatus.Replaced, current.Status);
+        // O lote do Pro termina e entra o do Business.
+        Assert.Equal(TokenLotRevokeReason.Replaced, oldLot.RevokeReason);
+        Assert.Contains(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == purchase.AgentPurchaseId && l.PlanKey == PlanKeys.Business
+            && l.TokensGranted == 3_000_000 && l.RevokedAt == null);
+    }
+
+    [Fact]
+    public async Task Start_Upgrade_Confirmed_ShouldUndoTheScheduledDowngrade()
+    {
+        var (_, _, current) = PaidPeriodOn(PlanKeys.Pro, 490m);
+        current.ScheduledPlanKey = PlanKeys.Basic;
+        current.ScheduledBillingCycle = BillingCycle.Monthly;
+        FirstChargeIs(AsaasPaymentStatus.CONFIRMED, 663.34m, AsaasBillingType.CREDIT_CARD);
+
+        await Start();
+
+        Assert.Equal(AgentSubscriptionStatus.Replaced, current.Status);
+        Assert.Null(current.ScheduledPlanKey);
+        Assert.Null(current.ScheduledBillingCycle);
+        var subscription = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        Assert.Null(subscription.ScheduledPlanKey);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        _ctx.AsaasMock.Verify(a => a.DeleteSubscriptionAsync("sub_old", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Start_Upgrade_Confirmed_ShouldCloseTheAwaitingRenewals_WithoutApplyingThem()
+    {
+        // Business em vigor (660) + downgrade para o Pro ja pago, aguardando o vencimento (490): credito de 1150.
+        var (_, _, current) = PaidPeriodOn(PlanKeys.Business, 990m);
+        current.ScheduledPlanKey = PlanKeys.Pro;
+        var deferred = SeedDeferredRenewal(current, PlanKeys.Pro, 490m, Now.AddDays(-1));
+        FirstChargeIs(AsaasPaymentStatus.CONFIRMED, 840m, AsaasBillingType.CREDIT_CARD);
+
+        await Start(plan: PlanKeys.BusinessBI);
+
+        var purchase = NewPurchase();
+        Assert.Equal(1990m, purchase.ListAmount);
+        Assert.Equal(1150m, purchase.ProrationCredit);
+        Assert.Equal(840m, purchase.Amount);
+        Assert.Equal(840m, _sent!.Value);
+        Assert.Equal(PlanKeys.BusinessBI, _ctx.Agent.PlanKey);
+        // Fechada sem aplicar: applied_at preenchido, sem lotes e sem trocar o plano para o Pro.
+        Assert.Equal(Now, deferred.AppliedAt);
+        Assert.Contains(deferred.AgentPurchaseId, _ctx.Purchases.Applied);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == deferred.AgentPurchaseId);
+        Assert.Contains(_ctx.Logs.Entries, e => e.Text.Contains("fechada sem aplicar: abatida no upgrade"));
+
+        // No vencimento, a conciliacao nao a aplica mais.
+        Assert.Equal(0, await _ctx.SubscriptionService.ApplyDueScheduledRenewalsAsync(PeriodEnd.AddHours(1)));
+        Assert.Equal(PlanKeys.BusinessBI, _ctx.Agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task Start_Upgrade_ShouldChargeTheMinimum_WhenTheCreditCoversThePrice()
+    {
+        // Business a 450 nos cenarios: Pro em vigor (326,66) + renovacao do Basic aguardando (120) = 446,66.
+        _ctx.Plans.Find(PlanKeys.Business)!.MonthlyPrice = 450;
+        var (_, _, current) = PaidPeriodOn(PlanKeys.Pro, 490m);
+        SeedDeferredRenewal(current, PlanKeys.Basic, 120m, Now.AddDays(-1));
+        FirstChargeIs(AsaasPaymentStatus.PENDING, 5m, AsaasBillingType.PIX);
+
+        await Start(payment: Pix(), ip: null);
+
+        var purchase = NewPurchase();
+        Assert.Equal(450m, purchase.ListAmount);
+        Assert.Equal(446.66m, purchase.ProrationCredit);
+        Assert.Equal(5.00m, purchase.Amount);
+        Assert.Equal(5.00m, _sent!.Value);
+        Assert.Equal(450m, _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new").Value);
+        Assert.Contains(_ctx.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.Text.Contains("se perde"));
+    }
+
+    [Fact]
+    public async Task Start_FromFree_ShouldChargeTheFullPrice_WithoutCreditFields()
+    {
+        FirstChargeIs(AsaasPaymentStatus.CONFIRMED, 990m, AsaasBillingType.CREDIT_CARD);
+
+        await Start();
+
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.Equal(990m, purchase.Amount);
+        Assert.Null(purchase.ListAmount);
+        Assert.Null(purchase.ProrationCredit);
+        Assert.Equal(990m, _sent!.Value);
+        // Sem credito, a confirmacao so reposiciona o vencimento (sem mexer no valor).
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync("sub_new",
+            It.Is<AsaasSubscriptionUpdateRequest>(r => r.Value == null && r.NextDueDate == "2027-01-07"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Start_ToAnnual_ShouldDiscountTheCredit_FromTheAnnualTotal()
+    {
+        PaidPeriodOn(PlanKeys.Business, 990m);
+        FirstChargeIs(AsaasPaymentStatus.PENDING, 8844m, AsaasBillingType.PIX);
+
+        await Start(cycle: "annual", payment: Pix(), ip: null);
+
+        var purchase = NewPurchase();
+        Assert.Equal(PurchaseType.CycleChange, purchase.Type);
+        Assert.Equal(9504m, purchase.ListAmount);
+        Assert.Equal(660m, purchase.ProrationCredit);
+        Assert.Equal(8844m, purchase.Amount);
+        Assert.Equal(8844m, _sent!.Value);
+        Assert.Equal(AsaasCycle.YEARLY, _sent.Cycle);
+        Assert.Equal(9504m, _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new").Value);
     }
 }

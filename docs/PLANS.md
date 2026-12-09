@@ -2,8 +2,9 @@
 
 > Catálogo de planos, o que cada plano libera, período de 30 dias e conta congelada, troca de plano,
 > tokens com validade (lotes do plano e comprados), histórico de compras com os emails de aviso, imagem
-> do agente (imagem própria ou pronta), cobrança por assinatura e preço dos tokens, e como ajustar o
-> catálogo na configuração (features 028, 030, 031, 032 e 033).
+> do agente (imagem própria ou pronta), cobrança por assinatura e preço dos tokens, upgrade com crédito
+> proporcional, downgrade no fim do período, e como ajustar o catálogo na configuração (features 028,
+> 030, 031, 032, 033 e 035).
 
 **Created:** 2026-12-07
 **Last Updated:** 2026-12-09
@@ -31,6 +32,13 @@ limite de agentes no Gratuito.
 > do pagamento, a **conta congelada** no lugar da queda para o Gratuito, e os **tokens em lotes com
 > validade** (o saldo avulso sem validade deixou de existir), com a página **"Tokens de IA"**. Não há
 > migração de saldos nem regra de transição: ainda não havia clientes em produção.
+
+> **Feature 035.** Os pacotes de tokens passam a ser **2, 5 e 10 milhões** (o de 1 milhão ficava
+> abaixo do mínimo de R$ 5,00 do Asaas). O **upgrade** e a **troca para anual** descontam um **crédito
+> proporcional** dos dias não usados do período pago, só na primeira cobrança. O **downgrade** e a
+> **troca para mensal** valem só no **fim do período pago**, mesmo com a renovação paga antes. O wizard
+> mostra o tipo de troca com um selo. Veja [Upgrade com crédito proporcional](#upgrade-com-crédito-proporcional),
+> [Downgrade no fim do período](#downgrade-no-fim-do-período) e [Wizard da troca](#wizard-da-troca).
 
 ---
 
@@ -213,7 +221,10 @@ do plano seguem **períodos de 30 dias** contados em dias de Brasília. A regra 
   sem perder dias. O lote novo do plano só libera quando o anterior expira.
 - **Pagamento atrasado**: o período novo começa na data da confirmação.
 - **Upgrade e troca de mensal para anual**: o período começa sempre na confirmação, mesmo antes do fim
-  do período anterior.
+  do período anterior. Os dias não usados do período anterior viram crédito na primeira cobrança
+  (feature 035).
+- **Downgrade e troca de anual para mensal** (feature 035): a renovação com o plano menor, mesmo paga
+  antes, só vale no fim do período pago; o período novo começa nesse instante, colado ao anterior.
 
 | Situação | Início | Vencimento |
 |---|---|---|
@@ -260,6 +271,12 @@ quando está num plano pago, `plan_renews_at` já passou e a assinatura não est
   confirmação e um lote novo do plano.
 - **Cancelar a assinatura (ou trocar para o Gratuito) com a conta congelada** leva o agente **na hora**
   ao Gratuito, porque a cobertura já acabou. O agente sai do congelamento e funciona como Gratuito.
+- **Renovação paga aguardando o fim do período** (feature 035): no vencimento, antes de decidir que o
+  agente está congelado, o `AgentFreezeService` aplica a renovação já paga (downgrade ou troca para
+  mensal) cujo `apply_at` chegou. O agente segue ativo no plano novo, sem janela de congelamento até a
+  próxima rodada da conciliação.
+- Um downgrade agendado cuja renovação **não é paga** até o vencimento congela a conta, como qualquer
+  plano vencido. O plano anterior não continua valendo.
 - O congelamento **substitui** a tolerância de 7 dias e a queda automática para o Gratuito da feature
   032 (`Payments:OverdueGraceDays` foi removida).
 
@@ -285,17 +302,22 @@ a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, P
 
 - **Só o dono** troca o plano. Os membros veem o plano atual e a nota "Só o dono do agente pode
   trocar o plano."; pela API, recebem 403 "Só o dono do agente pode fazer isso.".
-- **Subir de plano** (ou trocar de mensal para anual) cria uma **assinatura nova**, com o valor cheio
-  do novo período e sem proporcional. O plano muda só no **primeiro pagamento confirmado**; no cartão
+- **Subir de plano** (ou trocar de mensal para anual) cria uma **assinatura nova**. Desde a feature
+  035, a primeira cobrança é o preço cheio do plano novo **menos o crédito proporcional** dos dias não
+  usados do período pago (veja [Upgrade com crédito proporcional](#upgrade-com-crédito-proporcional));
+  as cobranças seguintes voltam ao valor cheio. O plano muda só no **primeiro pagamento confirmado**; no cartão
   aprovado, na hora. Nesse momento, os recursos são liberados, a assinatura anterior é substituída, o
   lote do plano anterior é encerrado (situação "Substituído") e começa um período novo de 30 dias, com
-  um lote da cota cheia do plano novo. Os tokens comprados não mudam. Pela API, `PUT agents/{id}/plan` responde **402** com o
+  um lote da cota cheia do plano novo. Os tokens comprados não mudam. Um downgrade agendado é desfeito
+  pelo upgrade. Pela API, `PUT agents/{id}/plan` responde **402** com o
   código `payment_required` e `dados = { requiresPayment: true, planKey, billingCycle }`, e o painel
   usa `POST agents/{id}/subscription`. Uma assinatura já pendente responde **409**
   `subscription_pending` com `{ pendingPurchaseId, lostFeatures }`.
-- **Descer para outro plano pago** (ou trocar de anual para mensal) é **agendado para a renovação**:
-  o plano atual continua até o fim do período já pago, e a renovação seguinte cobra o valor do plano
-  menor ("Muda para Pro na renovação de 08/01/2027"). A resposta traz
+- **Descer para outro plano pago** (ou trocar de anual para mensal) é **agendado para o fim do período
+  pago**, sem cobrança agora: o plano atual continua, com recursos e tokens, até o vencimento, e a
+  renovação seguinte cobra o valor do plano menor ("Muda para Pro em 08/01/2027"). O plano menor só
+  passa a valer no vencimento e com a renovação paga (veja
+  [Downgrade no fim do período](#downgrade-no-fim-do-período)). A resposta traz
   `scheduled = { planKey, planName, billingCycle, effectiveAt }`. Escolher de novo o plano atual
   desfaz o agendamento.
 - **Trocar para o Gratuito** cancela a assinatura: nada é cobrado de novo, e o plano pago vale até o
@@ -320,7 +342,7 @@ a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, P
   escolhidos (pronta ou própria) não são apagados e voltam quando ele sai do Gratuito. O endereço público (slug) não
   muda.
 - **Só o ciclo** (mensal ↔ anual, mesmo plano): mensal → anual é uma assinatura nova, aplicada no
-  pagamento; anual → mensal é agendado para a renovação. Ao ser aplicada, a troca abre um período
+  pagamento e com o crédito proporcional; anual → mensal é agendado para o fim do período pago. Ao ser aplicada, a troca abre um período
   novo (30 dias no mensal, 12 períodos no anual).
 - Toda escolha ou troca fica no registro interno `avabot_agent_plan_changes` (plano anterior, plano
   novo, ciclo, quem trocou e quando), que inclui a criação e a migração. Na tela, as trocas aparecem
@@ -328,17 +350,18 @@ a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, P
 - O dono recebe o email `plan-changed`: no upgrade e na troca para anual, na confirmação do
   pagamento; no cancelamento (ou troca para o Gratuito), na hora, com a data até a qual o plano vale;
   em cada renovação paga, com o rótulo "Renovação do plano". O downgrade agendado não envia email ao
-  ser agendado; ele aparece na renovação.
+  ser agendado; ele aparece na renovação. Uma renovação com downgrade paga antes do vencimento só envia
+  o email quando é aplicada, no vencimento (feature 035).
 - Um plano retirado do catálogo não aparece para troca. O agente que já está nele mostra o selo
   "Plano retirado" e continua com as mesmas regras.
 
 | Método | Rota | Quem | Descrição |
 |---|---|---|---|
 | GET | `plans` | anônimo | catálogo de planos ativos e pacotes de tokens |
-| GET | `agents/{id}/plan` | membros | plano atual, ciclo, datas, `canChange`, `planActive` e histórico de trocas (o painel usa `agents/{id}/purchases`); desde a feature 033, `expiresOn` (vencimento, `yyyy-MM-dd` em Brasília; nulo no Gratuito), `frozen` e `pendingPurchaseId` (cobrança em aberto para "Pagar agora") |
-| GET | `agents/{id}/plan/preview?planKey=&billingCycle=` | dono | o que a troca faria, sem trocar |
+| GET | `agents/{id}/plan` | membros | plano atual, ciclo, datas, `canChange`, `planActive` e histórico de trocas (o painel usa `agents/{id}/purchases`); desde a feature 033, `expiresOn` (vencimento, `yyyy-MM-dd` em Brasília; nulo no Gratuito), `frozen` e `pendingPurchaseId` (cobrança em aberto para "Pagar agora"); desde a feature 035, `pendingApplyAt` e `pendingPlanName` (renovação paga aguardando o fim do período) |
+| GET | `agents/{id}/plan/preview?planKey=&billingCycle=` | dono | o que a troca faria, sem trocar; desde a feature 035, com o tipo da troca, o crédito e o total (veja [Prévia da troca](#prévia-da-troca)) |
 | PUT | `agents/{id}/plan` | dono | troca (`planKey`, `billingCycle`, `confirm`): downgrade agendado (`scheduled`) ou Gratuito; upgrade, mensal → anual ou plano pago sem assinatura → 402 `payment_required` |
-| GET | `agents/{id}/subscription` | membros | assinatura do agente (situação, forma, próxima cobrança `nextDueDate` = vencimento do período, troca agendada, `pendingPurchaseId`, `frozen` e, em atraso, `overdueSince`); `graceEndsAt` foi removido na feature 033 |
+| GET | `agents/{id}/subscription` | membros | assinatura do agente (situação, forma, próxima cobrança `nextDueDate` = vencimento do período, troca agendada, `pendingPurchaseId`, `frozen` e, em atraso, `overdueSince`); `graceEndsAt` foi removido na feature 033; `pendingApplyAt` e `pendingPlanName` desde a feature 035 |
 | POST | `agents/{id}/subscription` | dono | assina o plano (upgrade, mensal → anual ou primeira assinatura), com pagamento |
 | DELETE | `agents/{id}/subscription` | dono | cancela; o plano vale até o fim do período pago |
 | PUT | `agents/{id}/subscription/card` | dono | troca o cartão das próximas cobranças |
@@ -346,7 +369,125 @@ a feature 031, esse cartão substitui o antigo cartão "Histórico" (Data, De, P
 Contrato completo em [`specs/028-agent-plans/contracts/api.md`](../specs/028-agent-plans/contracts/api.md)
 e, para a assinatura, em [`specs/032-asaas-payments/contracts/api.md`](../specs/032-asaas-payments/contracts/api.md).
 Mudanças da feature 033 em
-[`specs/033-plan-prices-token-expiry/contracts/api.md`](../specs/033-plan-prices-token-expiry/contracts/api.md).
+[`specs/033-plan-prices-token-expiry/contracts/api.md`](../specs/033-plan-prices-token-expiry/contracts/api.md)
+e da feature 035 em
+[`specs/035-plan-change-proration/contracts/api.md`](../specs/035-plan-change-proration/contracts/api.md).
+
+### Upgrade com crédito proporcional
+
+Feature 035 (research R2 e R3). No **upgrade** (plano de ordem maior) e na **troca de mensal para
+anual**, a primeira cobrança desconta o que resta do período já pago. A regra fica na função pura
+`PlanProration.Compute` (`backend/AvaBot.Application/Services/Plans/PlanProration.cs`), e a cotação
+completa em `PlanChangeQuoteService` (mesmo diretório).
+
+```text
+crédito = trunc2(valor pago × dias restantes ÷ dias do período)
+total   = max(preço cheio do plano novo − crédito, R$ 5,00)
+```
+
+- **Valor pago**: o `amount` da compra que pagou o período em vigor (primeira assinatura, upgrade,
+  troca de ciclo ou renovação), achada pelo lote do plano em vigor. É o valor **efetivamente pago**,
+  inclusive com o desconto anual ou o crédito de um upgrade anterior, e não o preço atual do catálogo.
+  Num plano sem tokens (Basic, sem lote), vale a última compra de plano paga e aplicada no mesmo plano
+  e ciclo, com o período do agente.
+- **Dias do período**: 30 no mensal e 360 no anual (`PlanPeriodDays × AnnualPeriods`).
+- **Dias restantes**: dias inteiros, em datas de Brasília, entre hoje e o último dia coberto. O **dia da
+  troca conta como usado**. O resultado fica entre 0 e os dias do período, então o crédito nunca passa
+  do valor pago.
+- **Truncamento**: o crédito é arredondado **para baixo** no centavo.
+- **Renovação paga aguardando o fim do período**: se o agente tem uma renovação já paga com `apply_at`
+  (downgrade pago antes do vencimento, veja [Downgrade no fim do período](#downgrade-no-fim-do-período)),
+  o valor **inteiro** dela entra no crédito, porque o período dela ainda não começou. Na confirmação do
+  upgrade, essa renovação é fechada sem ser aplicada.
+- **Crédito zero**: no Gratuito, com a conta congelada ou sem compra paga em vigor (por exemplo, um
+  agente antigo sem assinatura). O total é o preço cheio.
+- **Mínimo de R$ 5,00** (`Payments:MinimumChargeBrl`): se o crédito deixaria o total abaixo do mínimo,
+  o total fica em R$ 5,00 (`minimumApplied`), e o **crédito que sobra se perde**: não vira saldo nem é
+  devolvido (fica só um aviso no log).
+- **Desconto só na primeira cobrança**: a assinatura é criada no Asaas com o valor já descontado, e
+  `avabot_agent_subscriptions.value` guarda o preço cheio. Na confirmação, a mesma atualização que
+  reposiciona a próxima cobrança volta o valor ao cheio (`value` com `updatePendingPayments=true`).
+  Se essa chamada falhar, a conciliação diária reaplica. Detalhes em
+  [PAYMENTS.md](PAYMENTS.md#upgrade-e-troca-de-mensal-para-anual).
+- **Recalculado no servidor**: `POST agents/{id}/subscription` refaz a cotação e não confia no valor da
+  prévia. Com PIX ou boleto pagos depois, vale o valor cobrado na criação, sem recálculo.
+- **Registro na compra**: `list_amount` (preço cheio), `proration_credit` (crédito aplicado) e
+  `amount` (valor cobrado). No histórico: "R$ 266,34" e, abaixo, "crédito de R$ 132,66".
+
+Exemplo: Pro mensal de R$ 199,00 pago há 10 dos 30 dias, upgrade para o Business (R$ 399,00):
+
+| Item | Valor |
+|---|---|
+| Business (mensal) | R$ 399,00 |
+| Crédito do plano atual (20 de 30 dias não usados): 199 × 20 ÷ 30 = 132,666… | − R$ 132,66 |
+| Total a pagar | R$ 266,34 |
+| Próximas cobranças | R$ 399,00 |
+
+### Downgrade no fim do período
+
+Feature 035 (research R5). O **downgrade** para outro plano pago e a **troca de anual para mensal**:
+
+- são **agendados para o fim do período pago** (`plan_renews_at`), sem cobrança agora. O plano atual
+  continua com todos os recursos e tokens até lá;
+- geram a cobrança do plano menor na renovação, com vencimento no fim do período;
+- **se a renovação for paga antes do vencimento** (o Asaas gera a cobrança dias antes), a compra fica
+  **"paga, aguardando o fim do período"**: `payment_status = paid`, `applied_at` nulo e
+  `apply_at = plan_renews_at`. Nada muda no agente até lá. A página "Plano" mostra "Pagamento
+  confirmado. O {plano} passa a valer em {data}.";
+- **no vencimento**, a renovação é aplicada pela conciliação (a cada rodada de 10 minutos) ou, antes
+  dela, pelo `AgentFreezeService`, que a aplica de forma preguiçosa em vez de congelar o agente. A
+  aplicação é idempotente (o `applied_at` é marcado por um `UPDATE` atômico);
+- **quando é aplicada**: o plano menor passa a valer, com um período novo colado ao anterior; os
+  recursos que ele não tem são **desligados** (as configurações ficam guardadas); o **lote do plano
+  anterior é encerrado** ("Substituído"), mesmo com saldo; entra o lote do plano novo; e sai o email de
+  renovação;
+- os **tokens comprados à parte continuam**, cada um até a própria validade;
+- **se a renovação não for paga** até o vencimento, a conta fica **congelada**, como qualquer plano
+  vencido (veja [Conta congelada](#conta-congelada)). O plano anterior não continua;
+- uma renovação paga **depois** do vencimento (conta congelada) é aplicada na confirmação, como antes;
+- uma renovação do **mesmo plano** continua como antes: o lote novo começa no fim do anterior.
+
+### Wizard da troca
+
+O wizard de pagamento (`/admin/plan/checkout`) classifica a troca pela prévia (`changeKind`) e mostra um
+selo no passo do plano e no resumo do pedido:
+
+| Selo (`changeKind`) | Texto do resumo | Botão final |
+|---|---|---|
+| **Upgrade** (`upgrade`) | "Cobrança agora, com desconto do que resta do plano atual. O {plano} começa assim que o pagamento for confirmado." | etapa de pagamento |
+| **Troca para anual** (`to_annual`) | igual ao upgrade, com o ciclo | etapa de pagamento |
+| **Downgrade** (`downgrade`) | "Sem cobrança agora. Seu plano continua {atual} até {vencimento}. Depois, a cobrança do {novo} ({valor}) é gerada e ele passa a valer quando for pago." e "Você vai perder: {recursos}. Os tokens restantes do plano atual expiram na troca." | "Agendar troca para {data}" |
+| **Troca para mensal** (`to_monthly`) | igual ao downgrade | "Agendar troca para {data}" |
+| **Cancelar plano pago** (`cancel`) | "Seu plano continua {atual} até {data}. Depois, o agente passa ao Gratuito." e o que será desligado | "Cancelar plano" |
+| **Plano atual** (`current`) | opção desabilitada | — |
+
+- No upgrade e na troca para anual, o resumo mostra o preço cheio, a linha "Crédito do plano atual
+  ({dias} de {período} dias não usados) − R$ {crédito}", o "Total a pagar" e "As próximas cobranças
+  serão de R$ {cheio}.". Com `minimumApplied`, a nota "O valor mínimo de cobrança é R$ 5,00.".
+- No downgrade, na troca para mensal e no cancelamento **não há etapa de pagamento**: a confirmação
+  chama `PUT agents/{id}/plan` e volta para a página "Plano", que mostra "Muda para {plano} em {data}"
+  com "Desfazer".
+- A troca de mensal para anual é cobrada na hora mesmo para um plano de ordem menor. Num plano pago
+  **sem assinatura**, o downgrade e a troca para mensal também são cobrados na hora, porque o plano só
+  muda pagando (feature 032).
+
+### Prévia da troca
+
+`GET agents/{id}/plan/preview?planKey=&billingCycle=` mantém os campos antigos (`lostFeatures`,
+`isDowngrade` etc.) e ganhou, na feature 035:
+
+| Campo | Conteúdo |
+|---|---|
+| `changeKind` | `upgrade`, `downgrade`, `to_annual`, `to_monthly`, `cancel` ou `current` |
+| `chargeNow` | há cobrança agora (upgrade e troca para anual) |
+| `listAmount` | preço cheio do plano escolhido no ciclo escolhido |
+| `prorationCredit` | crédito aplicado (0 sem período pago em vigor) |
+| `prorationDays`, `prorationPeriodDays` | dias restantes e dias do período (ex.: 20 de 30) |
+| `paidAmount` | valor pago pelo período em vigor (somado às renovações pagas aguardando) |
+| `totalAmount` | valor cobrado agora |
+| `minimumApplied` | o total ficou no mínimo de R$ 5,00 |
+| `effectiveAt` | quando a troca vale: nulo no upgrade (na confirmação); fim do período pago no downgrade, na troca para mensal e no cancelamento (agora, sem assinatura ou com a conta congelada) |
+| `nextChargeAmount`, `nextChargeDate` | próxima cobrança: no upgrade, o preço cheio no fim do período novo; no downgrade, o valor do plano novo no vencimento atual |
 
 ---
 
@@ -371,19 +512,23 @@ lotes ativos. Não há mais renovação no dia 1 do mês nem saldo avulso sem va
   de uma vez e liberam um a cada 30 dias.
 - **Upgrade e troca de mensal para anual**: o lote do plano anterior é encerrado ("Substituído") e
   entra o lote da cota cheia do plano novo.
+- **Downgrade e troca de anual para mensal** (feature 035): o lote do plano em vigor vale até o fim do
+  período pago. Quando a troca é aplicada, ele é encerrado ("Substituído"), mesmo com saldo, e entra o
+  lote do plano novo.
 - **Conta congelada**: nenhum lote novo do plano entra até o pagamento.
 - O lote guarda o nome do plano da época. Um plano retirado do catálogo continua creditando a cota
   gravada.
 
 ### Tokens comprados
 
-- O dono compra um pacote de **1 milhão**, **5 milhões** ou **10 milhões** de tokens, em qualquer
-  plano, na página **Tokens de IA** (`/admin/tokens`).
+- O dono compra um pacote de **2 milhões**, **5 milhões** ou **10 milhões** de tokens, em qualquer
+  plano, na página **Tokens de IA** (`/admin/tokens`). Desde a feature 035, o menor pacote é o de 2
+  milhões: o de 1 milhão (R$ 4,95) ficava abaixo do mínimo de R$ 5,00 do Asaas e saiu do catálogo. Um
+  pedido de 1 milhão é recusado com `400` "Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.".
 - **Preço**: US$ 0,90 por milhão de tokens (custo de US$ 0,30 por milhão × 3), convertido pela
-  cotação fixa da configuração (padrão R$ 5,50) e arredondado para o centavo: **R$ 24,75** (5
-  milhões) e **R$ 49,50** (10 milhões). O pacote de 1 milhão (R$ 4,95) fica **indisponível**, porque o
-  Asaas não aceita cobranças abaixo de R$ 5,00. Os preços não mudaram na feature 033. Fórmula e
-  configuração em [PAYMENTS.md](PAYMENTS.md#preço-dos-pacotes-de-tokens).
+  cotação fixa da configuração (padrão R$ 5,50) e arredondado para o centavo: **R$ 9,90** (2 milhões),
+  **R$ 24,75** (5 milhões) e **R$ 49,50** (10 milhões). O crédito proporcional dos planos não vale para
+  os pacotes. Fórmula e configuração em [PAYMENTS.md](PAYMENTS.md#preço-dos-pacotes-de-tokens).
 - O pagamento é por PIX, boleto ou cartão de crédito. O lote entra **só na confirmação** (no cartão
   aprovado, na hora) e vale já na mensagem seguinte.
 - **Validade**: 30 dias (720 horas, `Payments:PurchasedTokenValidityHours`) a partir da confirmação
@@ -438,7 +583,7 @@ A situação é derivada na leitura; só a revogação é gravada (`revoked_at`,
 | `exhausted` | Esgotado | usados = recebidos |
 | `expired` | Expirado | passou de `expires_at` com saldo; o restante aparece como expirado |
 | `refunded` | Estornado | estorno do pacote (motivo 1) ou do pagamento do plano (motivo 3) |
-| `replaced` | Substituído | lote do plano encerrado por upgrade (motivo 2) |
+| `replaced` | Substituído | lote do plano encerrado por upgrade ou pela aplicação de um downgrade (motivo 2) |
 
 Os lotes a liberar (`starts_at` no futuro, no anual) não entram na tabela; o próximo aparece como
 "Próximo crédito do plano".
@@ -474,7 +619,7 @@ Os lotes a liberar (`starts_at` no futuro, no anual) não entram na tabela; o pr
 | GET | `agents/{id}/token-quota` | membros | resumo do saldo por lotes (formato acima) |
 | GET | `agents/{id}/token-lots?page=1&pageSize=20` | membros | lotes do agente, exceto os a liberar, do mais recente para o mais antigo (`pageSize` de 1 a 50); cada item tem `lotId`, `source` (`plan` ou `purchase`), `planName`, `tokensGranted`, `tokensUsed`, `tokensRemaining`, `tokensExpired`, `tokensRevoked`, `startsAt`, `expiresAt`, `status`, `expiringSoon` e `agentPurchaseId`; quem não é membro recebe 404 |
 | GET | `agents/{id}/token-packs` | membros | últimos 50 pacotes, mais recentes primeiro |
-| POST | `agents/{id}/token-packs` | dono | `{ "tokens": 5000000, "payment": { ... } }`; fora da lista ou abaixo do mínimo → 400; cria a compra e a cobrança e responde 201 com `PaymentCheckoutInfo`; na confirmação, cria o lote de 30 dias e envia o email `tokens-purchased` |
+| POST | `agents/{id}/token-packs` | dono | `{ "tokens": 5000000, "payment": { ... } }`; fora da lista (ex.: 1 milhão) → 400 "Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens."; abaixo do mínimo → 400; cria a compra e a cobrança e responde 201 com `PaymentCheckoutInfo`; na confirmação, cria o lote de 30 dias e envia o email `tokens-purchased` |
 
 Em cada lote, `tokensGranted = tokensUsed + tokensRemaining + tokensExpired + tokensRevoked`.
 
@@ -508,6 +653,13 @@ Uma linha por troca de plano ou pacote de tokens, ligada ao agente pela FK `fk_a
 | `payment_status` | 1 `not_charged`, 2 `pending`, 3 `paid`, 4 `refused`, 5 `expired`, 6 `canceled`, 7 `refunded`, 8 `review` |
 | `user_id`, `created_at` | quem fez e quando (UTC) |
 | `payment_method`, `asaas_payment_id`, `agent_subscription_id`, `due_date`, `paid_at`, `card_brand`, `card_last4`, `applied_at` | dados do pagamento (feature 032); do cartão, só a bandeira e os 4 últimos dígitos |
+| `list_amount` | `numeric(12,2)`, nulo: preço cheio do plano no upgrade ou na troca para anual (feature 035) |
+| `proration_credit` | `numeric(12,2)`, nulo: crédito proporcional aplicado; `amount` = `max(list_amount − proration_credit, 5,00)` (feature 035) |
+| `apply_at` | `timestamp`, nulo: renovação com downgrade paga antes do vencimento, aplicada nesse instante (= `plan_renews_at`); índice parcial `ix_agent_purchases_apply_at` com `applied_at is null and apply_at is not null` (feature 035) |
+
+As colunas `list_amount`, `proration_credit` e `apply_at` e o índice `ix_agent_purchases_apply_at`
+vêm da migração `PlanChangeProration` (feature 035), sem tabela nova e sem conversão das compras
+antigas.
 
 As tabelas `avabot_agent_plan_changes` e `avabot_agent_token_packs` continuam como estão e seguem
 sendo gravadas.
@@ -516,9 +668,9 @@ sendo gravadas.
 
 | Tipo | Quando | Valor gravado |
 |---|---|---|
-| Upgrade | plano de ordem maior (`Order`) | preço do ciclo escolhido: `MonthlyPrice` no mensal, total anual com desconto no anual |
+| Upgrade | plano de ordem maior (`Order`) | valor cobrado: preço do ciclo escolhido (`MonthlyPrice` no mensal, total anual com desconto no anual) menos o crédito proporcional, com mínimo de R$ 5,00 (feature 035); o preço cheio fica em `list_amount` e o crédito em `proration_credit` |
 | Downgrade | plano de ordem menor | idem; o **Gratuito aparece como R$ 0,00** |
-| Troca de ciclo | mesmo plano, outro ciclo | idem |
+| Troca de ciclo | mesmo plano, outro ciclo | preço do ciclo; na troca para anual, menos o crédito proporcional, como no upgrade |
 | Tokens avulsos | compra de pacote | preço em reais do pacote (feature 032); nulo ("—") nas compras antigas |
 | Renovação | renovação paga da assinatura | valor do período cobrado |
 
@@ -546,8 +698,10 @@ cobrança". Criação (`reason = 1`) e migração (`reason = 3`) ficam de fora.
 
 Paginação de 20 por padrão (`pageSize` de 1 a 50), mais recentes primeiro. A resposta traz
 `{ items, page, pageSize, total }`; cada item tem `type`, `fromPlan`, `toPlan`, `billingCycle`,
-`tokens`, `amount` (número ou nulo), `currency`, `paymentStatus`, `createdBy` e `createdAt`. Não há
-exigência de plano. Contrato completo em
+`tokens`, `amount` (número ou nulo), `currency`, `paymentStatus`, `createdBy` e `createdAt`. Desde a
+feature 035, o `AgentPurchaseInfo` traz também `listAmount` e `prorationCredit` (número ou nulo; o
+crédito do upgrade) e `scheduledApplyAt` (data ou nulo; renovação paga aguardando o fim do período,
+mostrada como "Paga, vale a partir de {data}"). Não há exigência de plano. Contrato completo em
 [`specs/031-plan-purchase-emails/contracts/api.md`](../specs/031-plan-purchase-emails/contracts/api.md).
 
 Quem deixa de ser membro de um agente deixa de ver as compras dele em `me/purchases`; as compras
@@ -564,7 +718,8 @@ continuam no agente.
 
 Colunas: Data, Agente (só na página da conta), Tipo (Upgrade, Downgrade, Troca de ciclo, Tokens
 avulsos, Renovação), Descrição (ex.: "Basic → Business, mensal", "Pro, mensal → anual", "5.000.000
-tokens"), Valor (`R$ 990,00`, `R$ 0,00` ou "—"), Por, Pagamento (badge da situação) e Forma ("PIX",
+tokens"), Valor (`R$ 990,00`, `R$ 0,00` ou "—"; com crédito do upgrade, "R$ 266,34" e, abaixo,
+"crédito de R$ 132,66"), Por, Pagamento (badge da situação) e Forma ("PIX",
 "Boleto", "Cartão •••• 1234" ou "—"). Nas linhas pendentes, "Ver PIX" ou "Ver boleto" reabre o
 pagamento, e "Cancelar" (só o dono) cancela a cobrança. Abaixo da tabela, a nota "Pagamentos
 processados pelo Asaas. Os dados do cartão não ficam guardados no AvaBot.".
@@ -677,7 +832,7 @@ editar a configuração do ambiente e reiniciar a API, sem migração. Os arquiv
 
 ```json
 "Plans": {
-  "TokenPacks": [ 1000000, 5000000, 10000000 ],
+  "TokenPacks": [ 2000000, 5000000, 10000000 ],
   "Items": [
     { "Key": "free",        "Name": "Gratuito",      "MonthlyPrice": 0,    "AnnualDiscountPercent": 0,  "MonthlyTokens": 0,        "CustomBranding": false, "Telegram": false, "Whatsapp": false, "PowerBI": false, "Mcp": false, "Consulting": false, "Active": true, "Order": 1 },
     { "Key": "basic",       "Name": "Basic",         "MonthlyPrice": 120,  "AnnualDiscountPercent": 20, "MonthlyTokens": 0,        "CustomBranding": true,  "Telegram": false, "Whatsapp": false, "PowerBI": false, "Mcp": false, "Consulting": false, "Active": true, "Order": 2 },
@@ -691,7 +846,7 @@ editar a configuração do ambiente e reiniciar a API, sem migração. Os arquiv
 
 | Campo | Conteúdo |
 |---|---|
-| `TokenPacks` | tamanhos dos pacotes de tokens aceitos na compra |
+| `TokenPacks` | tamanhos dos pacotes de tokens aceitos na compra; padrão `2000000, 5000000, 10000000` desde a feature 035 (cada pacote precisa custar pelo menos R$ 5,00) |
 | `Key` | chave estável gravada no agente (`plan_key`); nunca mude a chave de um plano em uso |
 | `Name` | nome exibido no painel e nas mensagens de recusa |
 | `MonthlyPrice` | preço mensal em reais (BRL), ≥ 0 |
@@ -842,6 +997,12 @@ ORDER BY created_at DESC, agent_purchase_id DESC;
   [`data-model.md`](../specs/033-plan-prices-token-expiry/data-model.md), contratos de
   [API](../specs/033-plan-prices-token-expiry/contracts/api.md) e
   [UI](../specs/033-plan-prices-token-expiry/contracts/ui.md))
+- Pacotes de 2 milhões, upgrade com crédito proporcional, downgrade no fim do período e wizard:
+  [`specs/035-plan-change-proration/spec.md`](../specs/035-plan-change-proration/spec.md)
+  ([`research.md`](../specs/035-plan-change-proration/research.md),
+  [`data-model.md`](../specs/035-plan-change-proration/data-model.md), contratos de
+  [API](../specs/035-plan-change-proration/contracts/api.md) e
+  [UI](../specs/035-plan-change-proration/contracts/ui.md))
 - Emails transacionais: [EMAILS.md](EMAILS.md)
 - Modelos de IA e cota: [AI_MODELS.md](AI_MODELS.md)
 - Consumo de tokens: [TOKEN_USAGE.md](TOKEN_USAGE.md)

@@ -32,7 +32,7 @@ public class PlansSettings
     /// </summary>
     public static PlansSettings CreateDefault() => new()
     {
-        TokenPacks = new List<long> { 1_000_000, 5_000_000, 10_000_000 },
+        TokenPacks = new List<long> { 2_000_000, 5_000_000, 10_000_000 },
         Items = new List<PlanDefinition>
         {
             new() { Key = PlanKeys.Free, Name = "Gratuito", MonthlyPrice = 0, AnnualDiscountPercent = 0, MonthlyTokens = 0, Order = 1 },

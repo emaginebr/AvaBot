@@ -1,4 +1,4 @@
-# AvaBot Development Guidelines
+﻿# AvaBot Development Guidelines
 
 Auto-generated from all feature plans. Last updated: 2026-12-09 (unified 2026-12-09)
 
@@ -53,6 +53,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `PlanPeriodsAndTokenLots`: tabela `avabot_agent_token_lots` (lotes de tokens com início e expiração) e remoção de `avabot_agents.extra_token_balance`, sem conversão de dados. (033-plan-prices-token-expiry)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + Asaas REST v3 (tokenização `creditCard/tokenizeCreditCard` e `creditCardToken`), `ISecretProtector` para o token. **Nenhuma dependência nova.** (034-saved-card-checkout)
 - PostgreSQL. Migração `AddUserSavedCards`: tabela `avabot_user_saved_cards` (um cartão por usuário, token cifrado, bandeira e final) e `paid_with_saved_card` em `avabot_agent_purchases`. (034-saved-card-checkout)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + Asaas REST v3 já integrado (valor da assinatura ajustado depois da 1ª cobrança), conciliação existente. **Nenhuma dependência nova.** (035-plan-change-proration)
+- PostgreSQL. Migração `PlanChangeProration`: `list_amount`, `proration_credit` e `apply_at` em `avabot_agent_purchases`. (035-plan-change-proration)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -117,9 +119,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 035-plan-change-proration: Added pacotes de tokens 2/5/10 milhões, crédito proporcional aos dias restantes no upgrade (mínimo R$ 5,00), downgrade aplicado só no fim do período pago e tipo de troca claro no wizard. **Nenhuma dependência nova.**
 - 034-saved-card-checkout: Added cartão de crédito salvo com consentimento (token do Asaas cifrado, bandeira e final) para comprar tokens, assinar, fazer upgrade e trocar o cartão da assinatura sem redigitar; gestão em "Minha conta". **Nenhuma dependência nova.**
 - 033-plan-prices-token-expiry: Added preços novos (Pro R$ 199, Business R$ 399, Business + BI R$ 990), "Consultoria personalizada" no Max, plano em períodos de 30 dias a partir do pagamento com conta congelada no vencimento, tokens em lotes com validade (plano: o período; compra: 30 dias) consumidos pela expiração mais próxima, e página "Tokens de IA". **Nenhuma dependência nova.**
-- 032-asaas-payments: Added pagamento pelo Asaas (PIX, boleto e cartão de crédito no próprio painel, sem dados de cartão guardados), pacotes de tokens a US$ 0,90 por milhão convertidos por cotação fixa, assinatura recorrente dos planos (upgrade na confirmação, downgrade agendado, Gratuito após 7 dias de atraso), webhook idempotente e conciliação. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

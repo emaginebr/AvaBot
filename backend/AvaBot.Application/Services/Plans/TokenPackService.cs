@@ -12,7 +12,8 @@ namespace AvaBot.Application.Services.Plans;
 /// </summary>
 public class TokenPackService
 {
-    public const string InvalidPackMessage = "Escolha um pacote da lista.";
+    /// <summary>Feature 035 (FR-001): pacote fora do catalogo (ex.: o antigo de 1 milhao) responde 400 com esta mensagem.</summary>
+    public const string InvalidPackMessage = "Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.";
     public const int ListLimit = 50;
 
     private readonly IAgentRepository<Agent> _agents;

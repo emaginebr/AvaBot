@@ -8,7 +8,7 @@ namespace AvaBot.Application.Services.Payments;
 /// <summary>
 /// Preco dos pacotes de tokens (feature 032, research R3): tokens / 1.000.000 x TokenCostUsdPerMillion x
 /// TokenMarkup x UsdBrlRate, arredondado a 2 casas (AwayFromZero), sempre em decimal. Com os valores padrao:
-/// 1M = R$ 4,95 (abaixo do minimo de R$ 5,00, indisponivel), 5M = R$ 24,75 e 10M = R$ 49,50.
+/// 2M = R$ 9,90, 5M = R$ 24,75 e 10M = R$ 49,50 (feature 035: o pacote de 1M, R$ 4,95, saiu por ficar abaixo do minimo).
 /// </summary>
 public class TokenPricing
 {

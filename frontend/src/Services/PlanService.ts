@@ -48,9 +48,13 @@ export const PlanService = {
     return handleResponse(response, 'getAgentPlan')
   },
 
-  /** O que a troca faria, sem trocar (só o dono). */
-  previewChange: async (agentId: number, planKey: string, billingCycle: BillingCycle): Promise<Result<PlanPreviewInfo>> => {
-    const params = new URLSearchParams({ planKey, billingCycle })
+  /**
+   * O que a troca faria, sem trocar (só o dono). Feature 035: devolve também o tipo da troca
+   * (`changeKind`), o crédito proporcional e o total. Sem `billingCycle`, a API usa o ciclo atual.
+   */
+  previewChange: async (agentId: number, planKey: string, billingCycle?: BillingCycle | null): Promise<Result<PlanPreviewInfo>> => {
+    const params = new URLSearchParams({ planKey })
+    if (billingCycle) params.set('billingCycle', billingCycle)
     const response = await fetch(`${getApiUrl()}/agents/${agentId}/plan/preview?${params}`, {
       headers: AuthService.getAuthHeaders(),
     })
