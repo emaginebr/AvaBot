@@ -21,8 +21,17 @@ valor passa do mínimo.
   (`avabot_agent_token_lots`, origem plano), que referencia a compra (feature 033).
 - **Período**: no mensal, 30 dias; no anual, 360. O início vem do primeiro lote daquela compra, e o fim
   é `agents.plan_renews_at`.
-- **diasRestantes**: dias inteiros entre amanhã (em BRT) e o vencimento, com o dia da troca contado como
-  usado; o mínimo é 0.
+- **diasRestantes**: dias inteiros, em datas de Brasília (BRT), sem contagem parcial. O dia do início e
+  o dia da troca contam como usados por inteiro, mesmo com poucos minutos de uso:
+  - `usados = hoje − início + 1`;
+  - `diasRestantes = diasDoPeriodo − usados`, limitado ao último dia coberto e ao intervalo
+    `[0, diasDoPeriodo − 1]`, então o máximo é 29 de 30 no mensal e 359 de 360 no anual;
+  - período que ainda não começou (início depois de hoje): `diasRestantes = diasDoPeriodo`, porque a
+    compra futura entra inteira;
+  - período já vencido: 0.
+
+  Ex.: Pro de R$ 199,00 no 10º dia do período (10 de 30 usados) → 20 restantes, crédito de R$ 132,66;
+  troca no mesmo dia da contratação → 29 restantes, crédito de R$ 192,36.
 - **Crédito zero**: sem compra paga em vigor (Gratuito, congelado ou agente antigo sem assinatura).
 - **Total**: `max(preçoNovo − crédito, MinimumChargeBrl)`.
 - **Renovação paga aguardando `apply_at`** (R5): se o agente tem uma compra paga com `apply_at`
@@ -40,7 +49,8 @@ valor passa do mínimo.
   pela regra acima. Na confirmação do upgrade, o `ReplacePlanLotsAsync` revoga (`replaced`) os lotes
   ativos **e os agendados** do plano (`expires_at` > agora), então os lotes dessa compra saem. O crédito
   futuro é registrado no log do checkout. Ex.: Business de R$ 990,00 vencendo em 09/12, renovação paga
-  em 08/12 e upgrade em 08/12: crédito = 33,00 (1 dia) + 990,00.
+  em 08/12 e upgrade em 08/12: crédito = 0,00 (08/12 é o 30º dia do período, usado por inteiro) +
+  990,00.
 - **Plano sem tokens** (Basic, sem lote): o período é o do agente. Com uma renovação paga antes do
   vencimento, o período do agente já é o novo, e o crédito é o valor integral dela; o dia restante do
   período anterior não entra.

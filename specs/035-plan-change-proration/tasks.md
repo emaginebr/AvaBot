@@ -46,7 +46,7 @@ P1) e US4 (wizard, P2). A US4 depende da prévia da fundação e dos fluxos das 
   - entrada: `paidAmount`, início e fim do período (UTC), `periodDays` (30 ou 360), `now`, `newListAmount`
     e `minimumCharge`;
   - saída: `Credit`, `RemainingDays`, `PeriodDays`, `Total` e `MinimumApplied`;
-  - regras: dias em BRT, dia da troca contado como usado, crédito truncado no centavo, nunca acima de
+  - regras: dias em BRT, dias inteiros (usados = hoje − início + 1, máximo de 29 de 30 restantes), crédito truncado no centavo, nunca acima de
     `paidAmount`.
 - [X] T005 Criar em `backend/AvaBot.Application/Services/Plans/PlanChangeQuoteService.cs`
   (`IPlanChangeQuoteService`, record `PlanChangeQuote`) o cálculo de cotação da troca:

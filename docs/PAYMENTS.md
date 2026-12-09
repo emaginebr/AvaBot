@@ -437,8 +437,13 @@ stateDiagram-v2
 
 - Cria uma **assinatura nova** em `Pending`. Desde a feature 035, a primeira cobrança é o preço cheio
   do novo período **menos o crédito proporcional** dos dias não usados do período pago:
-  - crédito = valor pago × dias restantes ÷ dias do período (30 no mensal, 360 no anual), com o dia
-    da troca contado como usado e truncamento no centavo (`PlanProration.Compute`);
+  - crédito = valor pago × dias restantes ÷ dias do período (30 no mensal, 360 no anual), com
+    truncamento no centavo (`PlanProration.Compute`);
+  - os dias são inteiros, em datas de Brasília, sem contagem parcial: o dia do início e o dia da troca
+    contam como usados (usados = hoje − início + 1; restantes = dias do período − usados), com máximo
+    de 29 de 30 no mensal e 359 de 360 no anual; um período que ainda não começou tem todos os dias
+    restantes. Ex.: Pro de R$ 199,00 no 10º dia → 20 restantes, R$ 132,66; no dia da contratação → 29
+    restantes, R$ 192,36;
   - uma renovação já paga aguardando o fim do período entra **inteira** no crédito e é fechada sem ser
     aplicada na confirmação do upgrade;
   - total = `max(preço cheio − crédito, MinimumChargeBrl)`; o crédito que sobrar acima disso **se
@@ -981,7 +986,7 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | 18 | Recusa e substituição (034) | outro cartão que recusa (5184 0197 4037 3151) com "Salvar": recusa e o cartão salvo não muda; outro que aprova com "Salvar": aviso de substituição e o novo cartão em "Minha conta" |
 | 19 | Remover e trocar CPF/CNPJ (034) | "Remover cartão" volta a pedir o cartão completo; trocar o CPF/CNPJ apaga o cartão salvo |
 | 20 | Tokenização indisponível (034) | compra concluída e "Não foi possível salvar o cartão. A compra foi concluída normalmente." |
-| 21 | Upgrade com crédito (035) | Pro pago há 10 dias → Business: selo "Upgrade", crédito de R$ 132,66 (20 de 30 dias), total R$ 266,34; depois da confirmação, a assinatura no Asaas volta a R$ 399,00 e o histórico mostra "crédito de R$ 132,66" |
+| 21 | Upgrade com crédito (035) | Pro no 10º dia do período (10 de 30 usados) → Business: selo "Upgrade", crédito de R$ 132,66 (20 de 30 dias), total R$ 266,34; depois da confirmação, a assinatura no Asaas volta a R$ 399,00 e o histórico mostra "crédito de R$ 132,66" |
 | 22 | Mínimo de cobrança (035) | crédito maior que o preço menos R$ 5,00: total de R$ 5,00 com a nota do mínimo |
 
 Cenários do cartão salvo detalhados em
