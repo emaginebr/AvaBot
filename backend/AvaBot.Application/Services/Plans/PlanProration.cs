@@ -19,12 +19,13 @@ public sealed record PlanProrationResult(decimal Credit, int RemainingDays, int 
 /// <summary>
 /// Credito proporcional do upgrade e da troca para anual (feature 035, research R2). Funcao pura, sem relogio nem banco:
 /// - credito = trunc2(valorPago x diasRestantes / diasDoPeriodo);
-/// - os dias sao contados em datas de Brasilia, e o dia da troca conta como usado: diasRestantes = V - hoje, onde V e o
-///   ultimo dia coberto (PlanPeriod.ExpiresOn do fim do periodo). Um periodo que ainda nao comecou (renovacao paga
-///   antes) conta a partir do dia anterior ao inicio;
-/// - diasRestantes fica entre 0 e diasDoPeriodo, entao o credito nunca passa do valor pago;
+/// - os dias sao contados em datas de Brasilia, inteiros: o dia do inicio e o dia da troca contam como usados, mesmo
+///   com minutos de uso. diasRestantes = diasDoPeriodo - (hoje - inicio + 1), no maximo 29 de 30 (359 de 360 no anual);
+/// - um periodo que ainda nao comecou (renovacao paga antes) tem todos os dias restantes;
+/// - o credito nunca passa do valor pago;
 /// - total = max(precoNovo - credito, minimo de cobranca).
-/// Ex.: Pro de R$ 199,00 pago ha 10 dos 30 dias = 20 dias restantes, credito de R$ 132,66.
+/// Ex.: Pro de R$ 199,00 no 10o dia do periodo (10 de 30 usados) = 20 restantes, credito de R$ 132,66; trocado no
+/// mesmo dia da contratacao = 29 restantes, credito de R$ 192,36.
 /// </summary>
 public static class PlanProration
 {
@@ -42,20 +43,27 @@ public static class PlanProration
         return new PlanProrationResult(credit, remaining, periodDays, total, total > net);
     }
 
-    /// <summary>Dias inteiros restantes do periodo, em datas de Brasilia, com o dia de hoje contado como usado.</summary>
+    /// <summary>
+    /// Dias inteiros restantes do periodo, em datas de Brasilia. Dias nunca contam de forma parcial: o dia de hoje (e o
+    /// dia do inicio) contam como usados inteiros, mesmo com minutos de uso. Usados = hoje - inicio + 1; restantes =
+    /// diasDoPeriodo - usados. Assim, no mensal o maximo e 29 de 30 (no anual, 359 de 360). Um periodo que ainda nao
+    /// comecou (renovacao paga antes) tem todos os dias restantes.
+    /// </summary>
     public static int RemainingDays(DateTime periodStartUtc, DateTime periodEndUtc, int periodDays, DateTime nowUtc)
     {
+        periodDays = Math.Max(1, periodDays);
         if (periodEndUtc <= nowUtc)
             return 0;
 
-        var lastCoveredDay = PlanPeriod.ExpiresOn(periodEndUtc);
         var today = PlanPeriod.BrasiliaDate(nowUtc);
-        // Periodo que ainda nao comecou: todos os dias dele restam.
         var startDay = PlanPeriod.BrasiliaDate(periodStartUtc);
-        var usedUntil = startDay > today ? startDay.AddDays(-1) : today;
+        if (startDay > today)
+            return periodDays;
 
-        var remaining = lastCoveredDay.DayNumber - usedUntil.DayNumber;
-        return Math.Clamp(remaining, 0, Math.Max(1, periodDays));
+        var used = today.DayNumber - startDay.DayNumber + 1;
+        // Nunca alem do ultimo dia coberto (ex.: periodo encurtado).
+        var untilEnd = PlanPeriod.ExpiresOn(periodEndUtc).DayNumber - today.DayNumber;
+        return Math.Clamp(Math.Min(periodDays - used, untilEnd), 0, periodDays - 1);
     }
 
     /// <summary>Arredonda para baixo no centavo (valores positivos).</summary>

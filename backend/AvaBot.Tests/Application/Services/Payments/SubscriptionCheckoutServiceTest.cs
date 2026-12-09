@@ -215,10 +215,10 @@ public class SubscriptionCheckoutServiceTest
     [Fact]
     public async Task Start_Upgrade_ShouldCreditTheEarlyPaidRenewalInFull_AndRevokeItsScheduledLot_OnConfirmation()
     {
-        // Business (R$ 990) vence em 09/12 (plan_renews_at = 10/12 00:00 de Brasilia); a renovacao do mesmo plano foi
-        // paga em 08/12, antes do vencimento: o lote dela comeca so em 10/12. O upgrade e feito em 08/12 (Now).
-        var currentEnd = new DateTime(2026, 12, 10, 3, 0, 0, DateTimeKind.Utc);
-        var renewalEnd = new DateTime(2027, 1, 9, 3, 0, 0, DateTimeKind.Utc);
+        // Business (R$ 990) pago em 10/11 vence em 10/12 (plan_renews_at = 11/12 00:00 de Brasilia); a renovacao do mesmo plano foi
+        // paga em 08/12, antes do vencimento: o lote dela comeca so em 11/12. O upgrade e feito em 08/12 (Now), 29o dia do periodo.
+        var currentEnd = new DateTime(2026, 12, 11, 3, 0, 0, DateTimeKind.Utc);
+        var renewalEnd = new DateTime(2027, 1, 10, 3, 0, 0, DateTimeKind.Utc);
         _ctx.Agent.PlanKey = PlanKeys.Business;
         _ctx.Agent.PlanStartedAt = currentEnd;
         _ctx.Agent.PlanRenewsAt = renewalEnd;
@@ -228,7 +228,7 @@ public class SubscriptionCheckoutServiceTest
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, ToPlanKey = PlanKeys.Business, BillingCycle = BillingCycle.Monthly,
             Amount = 990m, PaymentStatus = PurchasePaymentStatus.Paid, AgentSubscriptionId = current.AgentSubscriptionId,
-            PaidAt = Now.AddDays(-29), AppliedAt = Now.AddDays(-29), CreatedAt = Now.AddDays(-29), UserId = OwnerId, Agent = _ctx.Agent
+            PaidAt = Now.AddDays(-28), AppliedAt = Now.AddDays(-28), CreatedAt = Now.AddDays(-28), UserId = OwnerId, Agent = _ctx.Agent
         });
         var earlyRenewal = _ctx.Purchases.Seed(new AgentPurchase
         {
@@ -239,12 +239,12 @@ public class SubscriptionCheckoutServiceTest
         });
         await _ctx.TokenLotRepo.AddRangeAsync(new[]
         {
-            PlanLot(paidPeriod.AgentPurchaseId, new DateTime(2026, 11, 9, 15, 0, 0, DateTimeKind.Utc), currentEnd),
+            PlanLot(paidPeriod.AgentPurchaseId, new DateTime(2026, 11, 10, 15, 0, 0, DateTimeKind.Utc), currentEnd),
             PlanLot(earlyRenewal.AgentPurchaseId, currentEnd, renewalEnd)
         });
         var scheduledLot = _ctx.TokenLotRepo.Items.Single(l => l.AgentPurchaseId == earlyRenewal.AgentPurchaseId);
 
-        // Credito = 990 x 1 dia restante / 30 (33,00) + renovacao ainda nao comecada (990,00) = 1.023,00.
+        // Credito = 990 x 1 dia restante (29 usados) / 30 (33,00) + renovacao ainda nao comecada (990,00) = 1.023,00.
         var quote = await _ctx.Quotes.QuoteAsync(_ctx.Agent, _ctx.Plans.Find(PlanKeys.BusinessBI)!, BillingCycle.Monthly, current);
         Assert.Equal(PlanChangeKinds.Upgrade, quote.ChangeKind);
         Assert.Equal(1023.00m, quote.ProrationCredit);
@@ -679,9 +679,9 @@ public class SubscriptionCheckoutServiceTest
     /// <summary>00:00 de Brasilia do dia, em UTC.</summary>
     private static DateTime Midnight(int year, int month, int day) => new(year, month, day, 3, 0, 0, DateTimeKind.Utc);
 
-    // Periodo mensal pago em 28/11: V = 28/12, cobertura ate 29/12 00:00; em 08/12 restam 20 de 30 dias.
-    private static readonly DateTime PeriodStart = Midnight(2026, 11, 28);
-    private static readonly DateTime PeriodEnd = Midnight(2026, 12, 29);
+    // Periodo mensal pago em 29/11: V = 29/12, cobertura ate 30/12 00:00. Em 08/12 (10o dia, 10 usados) restam 20 de 30.
+    private static readonly DateTime PeriodStart = Midnight(2026, 11, 29);
+    private static readonly DateTime PeriodEnd = Midnight(2026, 12, 30);
 
     /// <summary>Agente no plano com o periodo pago em vigor (compra paga e lote do plano) e a assinatura atual.</summary>
     private (AgentPurchase Paid, AgentTokenLot Lot, AgentSubscription Current) PaidPeriodOn(string planKey, decimal amount)

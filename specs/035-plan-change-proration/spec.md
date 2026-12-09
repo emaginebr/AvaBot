@@ -26,6 +26,7 @@ O que existe hoje:
 ### Session 2026-12-09
 
 - Q: O desconto do upgrade é proporcional a quê? → A: aos dias restantes do período pago. Crédito = valor efetivamente pago pelo período × (dias restantes ÷ dias do período), arredondado para baixo no centavo. O dia da troca conta como usado. Ex.: Pro de R$ 199,00 pago há 10 dos 30 dias → crédito de R$ 132,66.
+- Q (2026-12-09): Como contar os dias usados e restantes? → A: dias nunca contam de forma parcial. O dia do início e o dia da troca contam como usados por inteiro, mesmo com poucos minutos de uso. Usados = hoje − início + 1; restantes = dias do período − usados. O máximo de desconto é 29 de 30 dias no mensal e 359 de 360 no anual. Um período que ainda não começou (compra futura) tem todos os dias restantes, porque entra inteiro. Ex.: Pro de R$ 199,00 no 10º dia do período (10 de 30 usados) → 20 restantes, crédito de R$ 132,66; troca no mesmo dia da contratação → 29 restantes, crédito de R$ 192,36.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -56,7 +57,7 @@ Depois do pagamento, o Business passa a valer na hora, com um período novo de 3
 
 **Why this priority**: sem o desconto, o usuário paga duas vezes pelo mesmo período e evita o upgrade.
 
-**Independent Test**: com o Pro pago há 10 dias, fazer o upgrade para o Business e conferir no
+**Independent Test**: com o Pro no 10º dia do período (10 de 30 dias usados), fazer o upgrade para o Business e conferir no
 checkout o desconto, o valor final e a explicação do cálculo. Pagar e conferir o plano novo e a
 cobrança no valor final.
 
@@ -153,8 +154,11 @@ Gratuito, e conferir o selo e o texto de cada caso.
 
 - **FR-003**: No upgrade (plano de ordem maior) e na troca de mensal para anual, o sistema MUST
   descontar do valor do plano novo o crédito do período em vigor não usado: valor efetivamente pago ×
-  (dias restantes ÷ dias do período), arredondado para baixo no centavo, com o dia da troca contado
-  como usado. No anual, os dias do período são 360.
+  (dias restantes ÷ dias do período), arredondado para baixo no centavo. Os dias são inteiros, em datas
+  de Brasília, e nunca contam de forma parcial: o dia do início e o dia da troca contam como usados
+  (usados = hoje − início + 1; restantes = dias do período − usados). No anual, os dias do período são
+  360. O máximo de dias restantes é 29 de 30 no mensal e 359 de 360 no anual. Um período pago que ainda
+  não começou entra com todos os dias restantes.
 - **FR-004**: O crédito MUST usar o valor efetivamente pago pelo período em vigor e MUST ser zero
   quando não há período pago em vigor (Gratuito, conta congelada, plano sem pagamento).
 - **FR-005**: O total a pagar MUST ser o maior entre (valor do plano novo − crédito) e R$ 5,00.

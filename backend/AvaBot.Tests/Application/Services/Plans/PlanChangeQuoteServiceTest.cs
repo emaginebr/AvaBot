@@ -22,9 +22,9 @@ public class PlanChangeQuoteServiceTest
     /// <summary>00:00 de Brasilia do dia, em UTC.</summary>
     private static DateTime Midnight(int year, int month, int day) => new(year, month, day, 3, 0, 0, DateTimeKind.Utc);
 
-    // Periodo mensal pago em 28/11: V = 28/12, cobertura ate 29/12 00:00; em 08/12 restam 20 de 30 dias.
-    private static readonly DateTime PeriodStart = Midnight(2026, 11, 28);
-    private static readonly DateTime PeriodEnd = Midnight(2026, 12, 29);
+    // Periodo mensal pago em 29/11: V = 29/12, cobertura ate 30/12 00:00. Em 08/12 (10o dia, 10 usados) restam 20 de 30.
+    private static readonly DateTime PeriodStart = Midnight(2026, 11, 29);
+    private static readonly DateTime PeriodEnd = Midnight(2026, 12, 30);
 
     private PlanDefinition Plan(string key) => _ctx.Plans.Find(key)!;
 
@@ -131,7 +131,7 @@ public class PlanChangeQuoteServiceTest
         Assert.Equal(0m, quote.ProrationCredit);
         Assert.Equal(PeriodEnd, quote.EffectiveAt);
         Assert.Equal(490m, quote.NextChargeAmount);
-        Assert.Equal(new DateOnly(2026, 12, 28), quote.NextChargeDate);
+        Assert.Equal(new DateOnly(2026, 12, 29), quote.NextChargeDate);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class PlanChangeQuoteServiceTest
 
         Assert.Equal(PlanChangeKinds.Current, quote.ChangeKind);
         Assert.Equal(990m, quote.NextChargeAmount);
-        Assert.Equal(new DateOnly(2026, 12, 28), quote.NextChargeDate);
+        Assert.Equal(new DateOnly(2026, 12, 29), quote.NextChargeDate);
         Assert.Null(quote.EffectiveAt);
     }
 
@@ -231,14 +231,14 @@ public class PlanChangeQuoteServiceTest
     [Fact]
     public async Task Quote_ShouldUseTheAnnualPeriodOf360Days_ForAnAnnualPurchase()
     {
-        // Anual pago em 30/08: lote do subperiodo em vigor e o ultimo (ate 26/08/2027); restam 260 de 360 dias.
+        // Anual pago em 31/08 (V = 26/08/2027): em 08/12 (100o dia, 100 usados) restam 260 de 360 dias.
         AgentOn(PlanKeys.Business, BillingCycle.Annual);
-        _ctx.Agent.PlanStartedAt = Midnight(2026, 8, 30);
-        _ctx.Agent.PlanRenewsAt = Midnight(2027, 8, 26);
+        _ctx.Agent.PlanStartedAt = Midnight(2026, 8, 31);
+        _ctx.Agent.PlanRenewsAt = Midnight(2027, 8, 27);
         var annual = SeedPaidPlanPurchase(PlanKeys.Business, 9504m, cycle: BillingCycle.Annual);
-        SeedPlanLot(annual, PlanKeys.Business, Midnight(2026, 8, 30), Midnight(2026, 9, 30));
-        SeedPlanLot(annual, PlanKeys.Business, Midnight(2026, 11, 28), Midnight(2026, 12, 29));
-        SeedPlanLot(annual, PlanKeys.Business, Midnight(2027, 7, 27), Midnight(2027, 8, 26));
+        SeedPlanLot(annual, PlanKeys.Business, Midnight(2026, 8, 31), Midnight(2026, 10, 1));
+        SeedPlanLot(annual, PlanKeys.Business, Midnight(2026, 11, 29), Midnight(2026, 12, 30));
+        SeedPlanLot(annual, PlanKeys.Business, Midnight(2027, 7, 28), Midnight(2027, 8, 27));
         var subscription = _ctx.SeedSubscription(PlanKeys.Business, BillingCycle.Annual);
 
         var quote = await Sut.QuoteAsync(_ctx.Agent, Plan(PlanKeys.Max), BillingCycle.Annual, subscription);
@@ -437,7 +437,7 @@ public class PlanChangeQuoteServiceTest
         Assert.False(preview.MinimumApplied);
         Assert.Equal(PeriodEnd, preview.EffectiveAt);
         Assert.Equal(490m, preview.NextChargeAmount);
-        Assert.Equal(new DateOnly(2026, 12, 28), preview.NextChargeDate);
+        Assert.Equal(new DateOnly(2026, 12, 29), preview.NextChargeDate);
         Assert.True(preview.IsDowngrade);
     }
 

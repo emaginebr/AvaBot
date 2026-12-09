@@ -391,9 +391,17 @@ total   = max(preço cheio do plano novo − crédito, R$ 5,00)
   Num plano sem tokens (Basic, sem lote), vale a última compra de plano paga e aplicada no mesmo plano
   e ciclo, com o período do agente.
 - **Dias do período**: 30 no mensal e 360 no anual (`PlanPeriodDays × AnnualPeriods`).
-- **Dias restantes**: dias inteiros, em datas de Brasília, entre hoje e o último dia coberto. O **dia da
-  troca conta como usado**. O resultado fica entre 0 e os dias do período, então o crédito nunca passa
-  do valor pago.
+- **Dias restantes**: dias inteiros, em datas de Brasília, que **nunca contam de forma parcial**. O
+  **dia do início e o dia da troca contam como usados por inteiro**, mesmo com poucos minutos de uso:
+  - usados = hoje − início + 1;
+  - restantes = dias do período − usados (nunca além do último dia coberto);
+  - o máximo é **29 de 30** dias no mensal e **359 de 360** no anual, então o crédito fica sempre
+    abaixo do valor pago;
+  - um período que **ainda não começou** tem todos os dias restantes, porque a compra futura entra
+    inteira.
+
+  Ex.: no 10º dia do período (10 de 30 usados), restam 20; trocando no mesmo dia da contratação, restam
+  29, e o crédito de um Pro de R$ 199,00 é 199 × 29 ÷ 30 = 192,366… → **R$ 192,36**.
 - **Truncamento**: o crédito é arredondado **para baixo** no centavo.
 - **Renovação paga aguardando o fim do período**: se o agente tem uma renovação já paga com `apply_at`
   (downgrade pago antes do vencimento, veja [Downgrade no fim do período](#downgrade-no-fim-do-período)),
@@ -414,7 +422,8 @@ total   = max(preço cheio do plano novo − crédito, R$ 5,00)
 - **Registro na compra**: `list_amount` (preço cheio), `proration_credit` (crédito aplicado) e
   `amount` (valor cobrado). No histórico: "R$ 266,34" e, abaixo, "crédito de R$ 132,66".
 
-Exemplo: Pro mensal de R$ 199,00 pago há 10 dos 30 dias, upgrade para o Business (R$ 399,00):
+Exemplo: Pro mensal de R$ 199,00 no 10º dia do período (10 de 30 dias usados), upgrade para o
+Business (R$ 399,00):
 
 | Item | Valor |
 |---|---|
