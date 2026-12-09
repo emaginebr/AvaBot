@@ -24,6 +24,8 @@ public class SessionControllerTest
     private readonly IMapper _mapper;
     private const long OwnerId = 7;
     private readonly SessionController _sut;
+    // Feature 033: conta congelada (plano pago vencido); por padrao, nao congelada.
+    private readonly Mock<AvaBot.Application.Services.Plans.IAgentFreezeService> _freezeMock = new();
 
     public SessionControllerTest()
     {
@@ -57,7 +59,9 @@ public class SessionControllerTest
         var sessionQuery = new SessionQueryService(_agentRepoMock.Object, _sessionRepoMock.Object, _messageRepoMock.Object,
             new Mock<ITelegramChatRepository<TelegramChat>>().Object, _mapper);
 
-        _sut = new SessionController(_sessionRepoMock.Object, _messageRepoMock.Object, agentService, chatService, sessionQuery, _mapper).WithUser(OwnerId);
+        _freezeMock.Setup(f => f.GetAsync(It.IsAny<Agent>())).ReturnsAsync(AvaBot.Application.Services.Plans.AgentFreezeState.NotFrozen);
+        _sut = new SessionController(_sessionRepoMock.Object, _messageRepoMock.Object, agentService, chatService, sessionQuery, _mapper,
+            _freezeMock.Object).WithUser(OwnerId);
 
         // Por padrao os agentes 1 e 10 sao do usuario do token; o 99 nao e.
         _agentRepoMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(new Agent { AgentId = 1, OwnerUserId = OwnerId });
@@ -233,5 +237,74 @@ public class SessionControllerTest
 
         Assert.IsType<CreatedResult>(result);
         Assert.Null(_createdSession!.PanelUserId);
+    }
+
+    // ---------- Conta congelada (feature 033, T038) ----------
+
+    private void ArrangeFrozen() =>
+        _freezeMock.Setup(f => f.GetAsync(It.IsAny<Agent>()))
+            .ReturnsAsync(new AvaBot.Application.Services.Plans.AgentFreezeState(true, new DateOnly(2026, 12, 4)));
+
+    [Theory]
+    [InlineData("web")]
+    [InlineData("widget")]
+    [InlineData(null)]
+    public async Task StartSession_Public_ShouldRefuseLikeASuspendedAgent_WhenFrozen(string? channel)
+    {
+        ArrangeStart();
+        ArrangeFrozen();
+
+        var result = await _sut.StartSession("loja", new ChatSessionStartInfo { Channel = channel });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        var body = Assert.IsType<Result<object>>(bad.Value);
+        Assert.False(body.Sucesso);
+        Assert.Equal("Agente temporariamente indisponivel", body.Mensagem);
+        _sessionRepoMock.Verify(r => r.CreateAsync(It.IsAny<ChatSession>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StartSession_Panel_ShouldStillOpen_WhenFrozen_ForTheWarningToComeThroughTheWebSocket()
+    {
+        ArrangeStart();
+        ArrangeFrozen();
+
+        var result = await _sut.StartSession("loja", new ChatSessionStartInfo { Channel = "panel" });
+
+        Assert.IsType<CreatedResult>(result);
+        Assert.Equal(OwnerId, _createdSession!.PanelUserId);
+    }
+
+    [Fact]
+    public async Task StartSession_Public_ShouldOpen_WhenNotFrozen()
+    {
+        ArrangeStart();
+
+        Assert.IsType<CreatedResult>(await _sut.StartSession("loja", new ChatSessionStartInfo { Channel = "web" }));
+        _freezeMock.Verify(f => f.GetAsync(It.Is<Agent>(a => a.AgentId == 10)), Times.Once);
+    }
+
+    [Fact]
+    public async Task ResumeSession_ShouldRefuse_WhenFrozen()
+    {
+        ArrangeStart();
+        ArrangeFrozen();
+
+        var result = await _sut.ResumeSession("loja", "token-de-retomada");
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("Agente temporariamente indisponivel", Assert.IsType<Result<object>>(bad.Value).Mensagem);
+        _sessionRepoMock.Verify(r => r.GetByResumeTokenAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ResumeSession_ShouldResume_WhenNotFrozen()
+    {
+        ArrangeStart();
+        _sessionRepoMock.Setup(r => r.GetByResumeTokenAsync("token-de-retomada"))
+            .ReturnsAsync(new ChatSession { ChatSessionId = 77, AgentId = 10, ResumeToken = "token-de-retomada" });
+        _messageRepoMock.Setup(r => r.GetLastBySessionIdAsync(77, 10)).ReturnsAsync(new List<ChatMessage>());
+
+        Assert.IsType<OkObjectResult>(await _sut.ResumeSession("loja", "token-de-retomada"));
     }
 }

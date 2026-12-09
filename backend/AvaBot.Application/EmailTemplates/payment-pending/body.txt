@@ -6,6 +6,8 @@ Valor: {{amountLabel}}
 Forma de pagamento: {{methodLabel}}
 Vencimento: {{dueDate}}
 
+O período atual do plano vence em {{expiresOn}}. Sem o pagamento até essa data, o agente fica congelado até a confirmação.
+
 O QR Code do PIX e a linha digitável do boleto estão na página do plano, no painel da AvaBot.
 
 Pagar no painel: {{planUrl}}

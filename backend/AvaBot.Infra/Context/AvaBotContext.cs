@@ -40,6 +40,7 @@ public class AvaBotContext : DbContext
     public DbSet<AgentPurchase> AgentPurchases { get; set; }
     public DbSet<AgentSubscription> AgentSubscriptions { get; set; }
     public DbSet<PaymentEvent> PaymentEvents { get; set; }
+    public DbSet<AgentTokenLot> AgentTokenLots { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -268,15 +269,11 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.PowerBIEnabled).HasColumnName("powerbi_enabled").HasDefaultValue(false).IsRequired();
             entity.Property(e => e.OwnerUserId).HasColumnName("owner_user_id");
             entity.HasIndex(e => e.OwnerUserId).HasDatabaseName("ix_avabot_agents_owner_user_id");
-            // Feature 028: plano do agente (catalogo na configuracao) e saldo de tokens avulsos.
+            // Feature 028: plano do agente (catalogo na configuracao). Feature 033: o saldo avulso saiu (lotes).
             entity.Property(e => e.PlanKey).HasColumnName("plan_key").HasMaxLength(40).HasDefaultValue(PlanKeys.Max).IsRequired();
             entity.Property(e => e.BillingCycle).HasColumnName("billing_cycle").HasDefaultValue(BillingCycle.Monthly).IsRequired();
             entity.Property(e => e.PlanStartedAt).HasColumnName("plan_started_at").HasColumnType("timestamp without time zone").IsRequired();
             entity.Property(e => e.PlanRenewsAt).HasColumnName("plan_renews_at").HasColumnType("timestamp without time zone").IsRequired();
-            entity.Property(e => e.ExtraTokenBalance).HasColumnName("extra_token_balance").HasDefaultValue(0L).IsRequired();
-            // O saldo avulso so muda por UPDATE atomico (credito de pacote, debito do excedente): o
-            // UpdateAsync do agente nunca regrava um valor lido antes (research R8).
-            entity.Property(e => e.ExtraTokenBalance).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
             // Feature 030: chave da imagem pronta (nula = sem imagem pronta).
             entity.Property(e => e.ImagePreset).HasColumnName("image_preset").HasMaxLength(40);
 
@@ -442,6 +439,48 @@ public class AvaBotContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.CreatedByUserId)
                 .HasConstraintName("fk_agent_subscription_user")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // AgentTokenLot (feature 033): lotes de tokens com validade (plano e pacotes comprados).
+        modelBuilder.Entity<AgentTokenLot>(entity =>
+        {
+            entity.ToTable("avabot_agent_token_lots");
+            entity.HasKey(e => e.LotId).HasName("avabot_agent_token_lots_pkey");
+            entity.Property(e => e.LotId).HasColumnName("lot_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
+            entity.Property(e => e.Source).HasColumnName("source").IsRequired();
+            entity.Property(e => e.AgentPurchaseId).HasColumnName("agent_purchase_id");
+            entity.Property(e => e.PlanKey).HasColumnName("plan_key").HasMaxLength(40);
+            entity.Property(e => e.PlanName).HasColumnName("plan_name").HasMaxLength(80);
+            entity.Property(e => e.TokensGranted).HasColumnName("tokens_granted").IsRequired();
+            entity.Property(e => e.TokensUsed).HasColumnName("tokens_used").HasDefaultValue(0L).IsRequired();
+            entity.Property(e => e.StartsAt).HasColumnName("starts_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.RevokedAt).HasColumnName("revoked_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.RevokeReason).HasColumnName("revoke_reason");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Ignore(e => e.Unused);
+
+            entity.HasIndex(e => new { e.AgentId, e.ExpiresAt }).HasDatabaseName("ix_agent_token_lots_agent_expires");
+            entity.HasIndex(e => new { e.AgentId, e.StartsAt })
+                .IsDescending(false, true)
+                .HasDatabaseName("ix_agent_token_lots_agent_starts");
+            // A mesma confirmacao aplicada duas vezes nao duplica lotes (AddRangeAsync ignora o conflito).
+            entity.HasIndex(e => new { e.AgentPurchaseId, e.StartsAt })
+                .IsUnique()
+                .HasDatabaseName("ux_agent_token_lots_purchase_start")
+                .HasFilter("agent_purchase_id IS NOT NULL");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany(a => a.TokenLots)
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("fk_agent_token_lot")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne(e => e.Purchase)
+                .WithMany()
+                .HasForeignKey(e => e.AgentPurchaseId)
+                .HasConstraintName("fk_agent_purchase_token_lot")
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 

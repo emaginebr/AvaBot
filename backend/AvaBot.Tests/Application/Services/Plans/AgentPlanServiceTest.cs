@@ -177,7 +177,7 @@ public class AgentPlanServiceTest
         Assert.Equal("Pro", info.PlanName);
         // O catalogo publico nao traz o plano retirado: preco e tokens vem aqui.
         Assert.NotNull(info.Plan);
-        Assert.Equal(490m, info.Plan!.MonthlyPrice);
+        Assert.Equal(199m, info.Plan!.MonthlyPrice);
         Assert.Equal(1_000_000, info.Plan.MonthlyTokens);
         Assert.True(info.Plan.Telegram);
     }
@@ -372,7 +372,6 @@ public class AgentPlanServiceTest
         Assert.Equal(PlanKeys.Max, agent.PlanKey);
         _agentsMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
         _changesMock.Verify(r => r.AddAsync(It.IsAny<AgentPlanChange>()), Times.Never);
-        _balancesMock.Verify(r => r.SetQuotaAsync(It.IsAny<long>(), It.IsAny<DateOnly>(), It.IsAny<long>()), Times.Never);
         _subscriptionsMock.Verify(r => r.ScheduleChangeAsync(It.IsAny<Agent>(), It.IsAny<AgentSubscription>(), It.IsAny<PlanDefinition>(), It.IsAny<BillingCycle>()), Times.Never);
     }
 
@@ -399,7 +398,6 @@ public class AgentPlanServiceTest
         Assert.Equal(PlanChangeReason.Changed, change.Reason);
         Assert.Equal(OwnerId, change.ChangedByUserId);
         Assert.Equal(Now, change.CreatedAt);
-        _balancesMock.Verify(r => r.SetQuotaAsync(AgentId, December, 0), Times.Once);
     }
 
     [Fact]
@@ -538,7 +536,6 @@ public class AgentPlanServiceTest
         Assert.Equal(PlanKeys.Max, agent.PlanKey);
         Assert.Equal(BillingCycle.Annual, agent.BillingCycle);
         Assert.Equal(Now.AddYears(1), agent.PlanRenewsAt);
-        _balancesMock.Verify(r => r.SetQuotaAsync(AgentId, December, 10_000_000), Times.Once);
     }
 
     [Fact]
@@ -558,7 +555,6 @@ public class AgentPlanServiceTest
         Assert.Equal(PlanKeys.Free, change.ToPlanKey);
         Assert.Equal(BillingCycle.Annual, change.BillingCycle);
         Assert.Equal(PlanChangeReason.Changed, change.Reason);
-        _balancesMock.Verify(r => r.SetQuotaAsync(It.IsAny<long>(), It.IsAny<DateOnly>(), It.IsAny<long>()), Times.Never);
     }
 
     [Fact]
@@ -647,8 +643,6 @@ public class AgentPlanServiceTest
         Assert.True(agent.PowerBIEnabled);
         Assert.Equal("Loja Azul", agent.Name);
         _imagesMock.Verify(r => r.DeleteAsync(It.IsAny<long>()), Times.Never);
-        _balancesMock.Verify(r => r.SetQuotaAsync(AgentId, December, 0), Times.Once);
-        _balancesMock.Verify(r => r.SetQuotaAsync(AgentId, December, 10_000_000), Times.Once);
     }
 
     // ---------- Compra e email (feature 031) ----------
@@ -751,7 +745,6 @@ public class AgentPlanServiceTest
         _agentsMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).Callback(() => calls.Add("agent")).ReturnsAsync((Agent a) => a);
         _changesMock.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>())).Callback(() => calls.Add("change"))
             .ReturnsAsync((AgentPlanChange c) => c);
-        _balancesMock.Setup(r => r.SetQuotaAsync(It.IsAny<long>(), It.IsAny<DateOnly>(), It.IsAny<long>())).Callback(() => calls.Add("quota"));
         _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback(() => calls.Add("purchase"))
             .ReturnsAsync((AgentPurchase p) => p);
         _emailsMock.Setup(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(),
@@ -761,7 +754,7 @@ public class AgentPlanServiceTest
 
         await _sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Free, confirm: true));
 
-        Assert.Equal(new[] { "agent", "change", "quota", "purchase", "email" }, calls);
+        Assert.Equal(new[] { "agent", "change", "purchase", "email" }, calls);
     }
 
     [Fact]
@@ -876,7 +869,6 @@ public class AgentPlanServiceTest
         _agentsMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).Callback(() => calls.Add("agent")).ReturnsAsync((Agent a) => a);
         _changesMock.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>())).Callback(() => calls.Add("change"))
             .ReturnsAsync((AgentPlanChange c) => c);
-        _balancesMock.Setup(r => r.SetQuotaAsync(It.IsAny<long>(), It.IsAny<DateOnly>(), It.IsAny<long>())).Callback(() => calls.Add("quota"));
         _purchasesMock.Setup(r => r.AddAsync(It.IsAny<AgentPurchase>())).Callback(() => calls.Add("purchase"))
             .ReturnsAsync((AgentPurchase p) => p);
         _emailsMock.Setup(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(),
@@ -898,7 +890,7 @@ public class AgentPlanServiceTest
         var info = await sut.ChangeAsync(AgentId, OwnerId, Change(PlanKeys.Free, confirm: true));
 
         Assert.Equal("free", info.PlanKey);
-        Assert.Equal(new[] { "begin", "agent", "change", "quota", "purchase", "commit", "email" }, calls);
+        Assert.Equal(new[] { "begin", "agent", "change", "purchase", "commit", "email" }, calls);
         uow.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Once);
     }
 
@@ -933,7 +925,7 @@ public class AgentPlanServiceTest
 
         Assert.Same(failure, ex);
         // Sem "commit": a transacao e desfeita pelo UnitOfWork.
-        Assert.Equal(new[] { "begin", "agent", "change", "quota", "purchase" }, calls);
+        Assert.Equal(new[] { "begin", "agent", "change", "purchase" }, calls);
         uow.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.Once);
         _emailsMock.VerifyNoOtherCalls();
     }

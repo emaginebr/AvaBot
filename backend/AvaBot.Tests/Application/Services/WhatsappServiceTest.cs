@@ -28,6 +28,8 @@ public class WhatsappServiceTest
     private readonly Mock<IAiService> _openAIMock = new();
     private readonly WhatsappAccessTestContext _access = new();
     private readonly WhatsappService _sut;
+    // Feature 033: conta congelada (plano pago vencido); por padrao, nao congelada.
+    private readonly Mock<AvaBot.Application.Services.Plans.IAgentFreezeService> _freezeMock = new();
     private readonly Agent _agent = new()
     {
         AgentId = WhatsappAccessTestContext.AgentId,
@@ -63,7 +65,8 @@ public class WhatsappServiceTest
         _sessionRepoMock.Setup(r => r.CreateAsync(It.IsAny<ChatSession>())).ReturnsAsync((ChatSession s) => { s.ChatSessionId = 1; return s; });
 
         _sut = new WhatsappService(_wppMock.Object, _agentRepoMock.Object, agentService, chatService, _access.Service, config,
-            NullLogger<WhatsappService>.Instance, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy());
+            NullLogger<WhatsappService>.Instance, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), _freezeMock.Object);
+        _freezeMock.Setup(f => f.GetAsync(It.IsAny<Agent>())).ReturnsAsync(AvaBot.Application.Services.Plans.AgentFreezeState.NotFrozen);
     }
 
     private static JsonElement Payload(string from, string body = "oi", string type = "chat", bool isGroup = false, string? author = null)
@@ -349,5 +352,39 @@ public class WhatsappServiceTest
         _wppMock.Verify(w => w.GetQrCodeAsync(It.IsAny<string>()), Times.Never);
         _wppMock.Verify(w => w.GetSessionStateAsync(It.IsAny<string>()), Times.Never);
         _wppMock.Verify(w => w.LogoutSessionAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    // ---------- Conta congelada (feature 033, T038) ----------
+
+    [Theory]
+    [InlineData("chat")]
+    [InlineData("ptt")]
+    public async Task ProcessWebhookAsync_ShouldIgnoreTheMessage_WhenFrozen(string type)
+    {
+        _agent.PlanKey = "business";
+        _freezeMock.Setup(f => f.GetAsync(_agent))
+            .ReturnsAsync(new AvaBot.Application.Services.Plans.AgentFreezeState(true, new DateOnly(2026, 12, 4)));
+
+        await _sut.ProcessWebhookAsync(Slug, Payload("5511987654321@c.us", type == "chat" ? "oi" : "", type));
+
+        VerifyReachedChat(Times.Never());
+        _wppMock.Verify(w => w.SendMessageAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _access.Contacts.VerifyNoOtherCalls();
+        _openAIMock.VerifyNoOtherCalls();
+        Assert.Equal("token", _agent.WhatsappToken);
+    }
+
+    [Fact]
+    public async Task ProcessWebhookAsync_Restricted_ShouldNotOfferAccess_WhenFrozen()
+    {
+        _agent.PlanKey = "business";
+        _agent.WhatsappAccessMode = WhatsappAccessMode.Restricted;
+        _freezeMock.Setup(f => f.GetAsync(_agent))
+            .ReturnsAsync(new AvaBot.Application.Services.Plans.AgentFreezeState(true, new DateOnly(2026, 12, 4)));
+
+        await _sut.ProcessWebhookAsync(Slug, Payload("5511987654321@c.us"));
+
+        _wppMock.Verify(w => w.SendMessageAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _access.Contacts.VerifyNoOtherCalls();
     }
 }

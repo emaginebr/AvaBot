@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using Microsoft.Extensions.Logging;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.DTO.Settings;
@@ -46,18 +47,29 @@ public interface IEmailNotificationService
     /// </summary>
     void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc,
         string paymentNote);
+    /// <summary>
+    /// Feature 033: compra de tokens paga, com o saldo valido depois da compra e a validade do lote ("validos ate").
+    /// Nunca lanca.
+    /// </summary>
+    void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long availableBalance, string actorName, DateTime purchasedAtUtc,
+        string paymentNote, DateTime? validUntilUtc);
     /// <summary>Feature 032: cobranca de renovacao gerada (PIX ou boleto), com link para o painel. Nunca lanca.</summary>
     void EnqueuePaymentPending(User owner, Agent agent, AgentPurchase purchase);
-    /// <summary>Feature 032: renovacao em atraso (no vencimento e no segundo aviso). Nunca lanca.</summary>
-    void EnqueuePaymentOverdue(User owner, Agent agent, string planName, decimal amount, BillingCycle cycle,
-        DateOnly overdueSince, DateOnly graceEndsAt);
+    /// <summary>
+    /// Feature 033 (research R10): agente congelado (plano vencido em expiresOn sem pagamento), no congelamento e no
+    /// lembrete. Nunca lanca.
+    /// </summary>
+    void EnqueuePaymentOverdue(User owner, Agent agent, string planName, decimal amount, BillingCycle cycle, DateOnly expiresOn);
     /// <summary>Feature 032: o agente voltou ao Gratuito (atraso, fim da assinatura cancelada ou sem assinatura). Nunca lanca.</summary>
     void EnqueuePlanExpired(User owner, Agent agent, string fromPlanName, PlanExpiredReason reason);
     /// <summary>Feature 032: agente em plano pago sem assinatura, perto do fim do periodo (research R9). Nunca lanca.</summary>
     void EnqueueSubscriptionRequired(User owner, Agent agent, string planName, DateTime renewsAtUtc);
 }
 
-/// <summary>Motivo da volta ao Gratuito (email plan-expired).</summary>
+/// <summary>
+/// Motivo da volta ao Gratuito (email plan-expired). Feature 033: o atraso nao leva mais ao Gratuito (a conta fica
+/// congelada); Overdue fica so para compatibilidade.
+/// </summary>
 public enum PlanExpiredReason
 {
     Overdue,
@@ -241,6 +253,7 @@ public class EmailNotificationService : IEmailNotificationService
                 ["actorName"] = string.IsNullOrWhiteSpace(actorName) ? owner.Name : actorName,
                 ["changedAt"] = EmailFormatting.FormatDateTime(purchase.CreatedAt),
                 ["paymentNote"] = string.IsNullOrWhiteSpace(paymentNote) ? PaymentNotes.NoCharge : paymentNote,
+                ["periodNote"] = PlanPeriodNote(agent, to),
                 ["planUrl"] = _links.Plan(),
                 ["purchasesUrl"] = _links.Purchases()
             });
@@ -255,7 +268,11 @@ public class EmailNotificationService : IEmailNotificationService
         EnqueueTokensPurchased(owner, agent, tokens, extraBalance, actorName, purchasedAtUtc, PaymentNotes.NoCharge);
 
     public void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long extraBalance, string actorName, DateTime purchasedAtUtc,
-        string paymentNote)
+        string paymentNote) =>
+        EnqueueTokensPurchased(owner, agent, tokens, extraBalance, actorName, purchasedAtUtc, paymentNote, null);
+
+    public void EnqueueTokensPurchased(User owner, Agent agent, long tokens, long availableBalance, string actorName, DateTime purchasedAtUtc,
+        string paymentNote, DateTime? validUntilUtc)
     {
         try
         {
@@ -264,7 +281,8 @@ public class EmailNotificationService : IEmailNotificationService
                 ["userName"] = owner.Name,
                 ["agentName"] = agent.Name,
                 ["tokensLabel"] = $"{EmailFormatting.FormatNumber(tokens)} tokens",
-                ["extraBalanceLabel"] = $"{EmailFormatting.FormatNumber(Math.Max(0, extraBalance))} tokens avulsos",
+                ["balanceLabel"] = $"{EmailFormatting.FormatNumber(Math.Max(0, availableBalance))} tokens",
+                ["validUntil"] = validUntilUtc is { } until ? EmailFormatting.FormatDateTime(until) : "—",
                 ["actorName"] = string.IsNullOrWhiteSpace(actorName) ? owner.Name : actorName,
                 ["purchasedAt"] = EmailFormatting.FormatDateTime(purchasedAtUtc),
                 ["paymentNote"] = string.IsNullOrWhiteSpace(paymentNote) ? PaymentNotes.NoCharge : paymentNote,
@@ -291,6 +309,7 @@ public class EmailNotificationService : IEmailNotificationService
                 ["amountLabel"] = AmountLabel(purchase.Amount, cycle),
                 ["methodLabel"] = purchase.PaymentMethod is { } method ? PaymentEnumNames.Label(method) : "—",
                 ["dueDate"] = purchase.DueDate is { } due ? FormatDate(due) : "—",
+                ["expiresOn"] = AgentPlanPolicy.IsPaidPlan(agent.PlanKey) ? FormatDate(PlanPeriod.ExpiresOn(agent.PlanRenewsAt)) : "—",
                 ["planUrl"] = _links.Plan()
             });
         }
@@ -300,8 +319,7 @@ public class EmailNotificationService : IEmailNotificationService
         }
     }
 
-    public void EnqueuePaymentOverdue(User owner, Agent agent, string planName, decimal amount, BillingCycle cycle,
-        DateOnly overdueSince, DateOnly graceEndsAt)
+    public void EnqueuePaymentOverdue(User owner, Agent agent, string planName, decimal amount, BillingCycle cycle, DateOnly expiresOn)
     {
         try
         {
@@ -311,8 +329,7 @@ public class EmailNotificationService : IEmailNotificationService
                 ["agentName"] = agent.Name,
                 ["planName"] = planName,
                 ["amountLabel"] = AmountLabel(amount, cycle),
-                ["overdueSince"] = FormatDate(overdueSince),
-                ["graceEndsAt"] = FormatDate(graceEndsAt),
+                ["expiresOn"] = FormatDate(expiresOn),
                 ["planUrl"] = _links.Plan()
             });
         }
@@ -366,6 +383,20 @@ public class EmailNotificationService : IEmailNotificationService
         PlanExpiredReason.SubscriptionCanceled => "A assinatura foi cancelada e o período já pago terminou.",
         _ => "O período do plano terminou sem uma assinatura ativa."
     };
+
+    /// <summary>
+    /// Feature 033 (research R10): vencimento do periodo e validade dos tokens do plano no email plan-changed. Plano
+    /// sem preco (Gratuito): sem vencimento.
+    /// </summary>
+    public static string PlanPeriodNote(Agent agent, PlanDefinition to)
+    {
+        if (to.Key == PlanKeys.Free || to.MonthlyPrice <= 0 || !AgentPlanPolicy.IsPaidPlan(agent.PlanKey))
+            return "O plano Gratuito não tem vencimento.";
+        var expiresOn = FormatDate(PlanPeriod.ExpiresOn(agent.PlanRenewsAt));
+        return to.MonthlyTokens > 0
+            ? $"O plano vence em {expiresOn}. Os tokens do plano são válidos até {expiresOn}."
+            : $"O plano vence em {expiresOn}.";
+    }
 
     /// <summary>08/12/2026.</summary>
     public static string FormatDate(DateOnly date) => date.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);

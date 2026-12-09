@@ -34,6 +34,13 @@ public interface IAgentPlanPolicy
 
     /// <summary>Preenche plano e MCP do resumo do agente no MCP.</summary>
     void Apply(AgentMcpSummaryInfo info, Agent agent);
+
+    /// <summary>
+    /// Feature 033 (research R4): conta congelada = plano pago, periodo vencido (PlanRenewsAt &lt;= agora) e assinatura
+    /// nao cancelada (Active, Overdue ou sem assinatura). <paramref name="subscription"/> e a assinatura atual do
+    /// agente: a ativa ou em atraso ou, sem ela, a cancelada que ainda espera o fim do periodo.
+    /// </summary>
+    bool IsFrozen(Agent agent, AgentSubscription? subscription, DateTime nowUtc);
 }
 
 public class AgentPlanPolicy : IAgentPlanPolicy
@@ -98,6 +105,15 @@ public class AgentPlanPolicy : IAgentPlanPolicy
         info.Plano = new AgentMcpPlanInfo { Key = agent.PlanKey, Nome = plan.Name };
         info.Mcp = plan.Mcp;
     }
+
+    public bool IsFrozen(Agent agent, AgentSubscription? subscription, DateTime nowUtc) =>
+        IsPaidPlan(agent.PlanKey)
+        && agent.PlanRenewsAt <= nowUtc
+        && subscription?.Status != AgentSubscriptionStatus.Canceled;
+
+    /// <summary>Plano pago: qualquer chave diferente do Gratuito.</summary>
+    public static bool IsPaidPlan(string? planKey) =>
+        !string.IsNullOrWhiteSpace(planKey) && !string.Equals(planKey.Trim(), PlanKeys.Free, StringComparison.Ordinal);
 
     public static PlanFeaturesInfo ToFeatures(PlanDefinition plan) => new()
     {

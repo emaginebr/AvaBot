@@ -324,4 +324,26 @@ public class AgentControllerTest
             .Where(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpDeleteAttribute), false).Length > 0);
         Assert.Empty(deletes);
     }
+
+    // ---------- Conta congelada (feature 033, T038) ----------
+
+    [Fact]
+    public async Task GetChatConfig_ShouldAnswerLikeASuspendedAgent_WhenFrozen()
+    {
+        var agent = new Agent { AgentId = 1, Slug = "active", Name = "Active Agent", Status = 1, PlanKey = "pro" };
+        _repositoryMock.Setup(r => r.GetBySlugAsync("active")).ReturnsAsync(agent);
+        var freeze = new Mock<AvaBot.Application.Services.Plans.IAgentFreezeService>();
+        freeze.Setup(f => f.GetAsync(agent)).ReturnsAsync(new AvaBot.Application.Services.Plans.AgentFreezeState(true, new DateOnly(2026, 12, 4)));
+        var sut = new AgentController(_agentService, _searchService, _chatService, ControllerTestHelpers.AiConfigService(_repositoryMock.Object),
+            ControllerTestHelpers.ImageService(_repositoryMock.Object), ControllerTestHelpers.PlanPolicy(),
+            new AvaBot.API.Validators.AgentInsertInfoValidator(Microsoft.Extensions.Options.Options.Create(AvaBot.DTO.Settings.PlansSettings.CreateDefault())),
+            _mapper, freeze.Object);
+
+        var result = await sut.GetChatConfig("active");
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var response = Assert.IsType<Result<object>>(ok.Value);
+        Assert.False(response.Sucesso);
+        Assert.Equal("Agente temporariamente indisponivel", response.Mensagem);
+    }
 }

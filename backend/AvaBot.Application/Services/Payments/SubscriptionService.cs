@@ -16,6 +16,9 @@ namespace AvaBot.Application.Services.Payments;
 /// - ativacao da primeira cobranca paga (a anterior e apagada no Asaas e marcada Replaced);
 /// - renovacoes (compra Renewal gravada no PAYMENT_CREATED, aplicada na confirmacao, com o downgrade agendado);
 /// - atraso, cancelamento, agendamento de downgrade, troca do cartao e volta ao Gratuito.
+/// Feature 033 (research R2/R3/R4): cada pagamento confirmado abre um periodo de 30 dias (anual: 12) com os lotes do
+/// plano, e a proxima cobranca no Asaas e reposicionada para o ultimo dia do periodo. O atraso nao leva mais ao
+/// Gratuito: a conta fica congelada (derivado da data) ate o pagamento ou o cancelamento.
 /// Implementa o ISubscriptionPaymentHook (chamado pelo PaymentApplyService e pelo PaymentWebhookService) e o
 /// IPlanSubscriptions (AgentPlanService). Nao depende do AgentPlanService nem do PaymentApplyService (sem ciclo no
 /// DI): a criacao da assinatura fica no SubscriptionCheckoutService.
@@ -33,7 +36,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
     private readonly IAgentSubscriptionRepository<AgentSubscription> _subscriptions;
     private readonly IAgentPurchaseRepository<AgentPurchase> _purchases;
     private readonly IAgentPlanChangeRepository<AgentPlanChange> _planChanges;
-    private readonly IAgentTokenBalanceRepository<AgentTokenBalance> _balances;
+    private readonly ITokenLotService _tokenLots;
     private readonly IAgentPlanPolicy _policy;
     private readonly IAsaasAppService _asaas;
     private readonly IEmailNotificationService _emails;
@@ -48,7 +51,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         IAgentSubscriptionRepository<AgentSubscription> subscriptions,
         IAgentPurchaseRepository<AgentPurchase> purchases,
         IAgentPlanChangeRepository<AgentPlanChange> planChanges,
-        IAgentTokenBalanceRepository<AgentTokenBalance> balances,
+        ITokenLotService tokenLots,
         IAgentPlanPolicy policy,
         IAsaasAppService asaas,
         IEmailNotificationService emails,
@@ -62,7 +65,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         _subscriptions = subscriptions;
         _purchases = purchases;
         _planChanges = planChanges;
-        _balances = balances;
+        _tokenLots = tokenLots;
         _policy = policy;
         _asaas = asaas;
         _emails = emails;
@@ -115,6 +118,9 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
             return new AgentSubscriptionInfo { Status = "none" };
 
         var info = ToInfo(shown);
+        // Feature 033: a assinatura cancelada que ainda espera o fim do periodo nao congela.
+        var deciding = current ?? all.FirstOrDefault(s => s.Status == AgentSubscriptionStatus.Canceled && s.EndsAt != null);
+        info.Frozen = _policy.IsFrozen(agent, deciding, now);
 
         // Compra a pagar: a primeira cobranca da assinatura pendente (upgrade em andamento) ou a renovacao em aberto.
         AgentPurchase? pendingPurchase = null;
@@ -152,15 +158,33 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
                 ? null
                 : (subscription.ScheduledBillingCycle ?? subscription.BillingCycle).ToKey(),
             OverdueSince = subscription.Status == AgentSubscriptionStatus.Overdue ? subscription.OverdueSince : null,
-            GraceEndsAt = subscription.Status == AgentSubscriptionStatus.Overdue && subscription.OverdueSince is { } since
-                ? since.AddDays(Math.Max(0, _settings.OverdueGraceDays))
-                : null
+            // Preenchido pelo BuildInfoAsync, que conhece o agente (feature 033).
+            Frozen = false
         };
     }
 
     // ---------- IPlanSubscriptions (T041/T042) ----------
 
     public Task<AgentSubscription?> GetCurrentAsync(long agentId) => _subscriptions.GetActiveByAgentAsync(agentId);
+
+    public async Task<long?> GetPendingPurchaseIdAsync(long agentId)
+    {
+        var all = await _subscriptions.ListByAgentAsync(agentId);
+        var current = all.FirstOrDefault(s => s.Status is AgentSubscriptionStatus.Active or AgentSubscriptionStatus.Overdue);
+        if (current != null)
+        {
+            var renewal = (await _purchases.ListBySubscriptionAsync(current.AgentSubscriptionId))
+                .FirstOrDefault(p => p.PaymentStatus == PurchasePaymentStatus.Pending && p.Type == PurchaseType.Renewal);
+            if (renewal != null)
+                return renewal.AgentPurchaseId;
+        }
+
+        var pending = all.FirstOrDefault(s => s.Status == AgentSubscriptionStatus.Pending);
+        if (pending == null)
+            return null;
+        return (await _purchases.ListBySubscriptionAsync(pending.AgentSubscriptionId))
+            .FirstOrDefault(p => p.PaymentStatus == PurchasePaymentStatus.Pending)?.AgentPurchaseId;
+    }
 
     public async Task ScheduleChangeAsync(Agent agent, AgentSubscription subscription, PlanDefinition target, BillingCycle cycle)
     {
@@ -202,6 +226,26 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         }
 
         var now = UtcNow;
+
+        // Feature 033 (research R4): com a conta congelada, a cobertura ja acabou e o agente vai na hora para o Gratuito.
+        if (_policy.IsFrozen(agent, subscription, now))
+        {
+            var fromName = _policy.Get(agent).Name;
+            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                // Processada: sem ends_at, a rotina de fim de assinatura nao a pega de novo.
+                MarkCanceled(subscription, now, null);
+                await _subscriptions.UpdateAsync(subscription);
+                await CancelPendingPurchasesAsync(subscription.AgentSubscriptionId, now);
+                await MoveToFreeAsync(agent, now);
+            });
+
+            _logger.LogInformation("Assinatura {SubscriptionId} do agente {AgentId} (congelado) cancelada pelo usuario {UserId}; agente no Gratuito.",
+                subscription.AgentSubscriptionId, agent.AgentId, userId);
+            await NotifyExpiredAsync(agent, fromName, PlanExpiredReason.SubscriptionCanceled);
+            return;
+        }
+
         var endsAt = agent.PlanRenewsAt > now ? agent.PlanRenewsAt : now;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
@@ -348,8 +392,9 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         }
 
         subscription.Status = AgentSubscriptionStatus.Active;
-        subscription.NextDueDate = NextDueDate(payment.DueDate, subscription.BillingCycle)
-            ?? DateOnly.FromDateTime(EmailFormatting.ToBrasilia(agent.PlanRenewsAt));
+        // Feature 033 (research R3): a proxima cobranca vence no ultimo dia do periodo aberto pelo
+        // ApplyPaidChangeAsync; o Asaas e ajustado depois do commit (AfterSubscriptionPurchasePaidAsync).
+        subscription.NextDueDate = PlanPeriod.NextDueDate(agent.PlanRenewsAt);
         subscription.OverdueSince = null;
         subscription.OverdueNotices = 0;
         subscription.CanceledAt = null;
@@ -373,14 +418,17 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         var target = _policy.Catalog.Find(purchase.ToPlanKey) ?? _policy.Catalog.Find(subscription.PlanKey) ?? _policy.Get(agent);
         var cycle = purchase.BillingCycle ?? subscription.BillingCycle;
 
-        // O novo periodo comeca no fim do anterior (as datas acompanham os vencimentos do Asaas); um periodo ja
-        // vencido ha mais de um ciclo recomeca agora.
-        var start = agent.PlanRenewsAt;
-        if (Agent.RenewalFor(start, cycle) <= now)
-            start = now;
+        // Feature 033 (research R2): periodo de 30 dias (anual: 12) a partir da confirmacao, ou colado no atual se o
+        // pagamento veio antes do vencimento. A troca agendada (downgrade, anual para mensal) nao substitui o periodo.
+        var current = _policy.Get(agent);
+        var isReplacement = target.Order > current.Order || (cycle == BillingCycle.Annual && agent.BillingCycle != BillingCycle.Annual);
+        var period = _tokenLots.ComputePeriod(agent, cycle, isReplacement, now);
 
-        await PlanChangeApplier.ApplyAsync(_agents, _planChanges, _balances, agent, target, cycle, start, purchase.UserId, now,
-            alwaysRecordHistory: false);
+        await PlanChangeApplier.ApplyAsync(_agents, _planChanges, agent, target, cycle, period.StartUtc, purchase.UserId, now,
+            alwaysRecordHistory: false, renewsAt: period.EndUtc);
+        if (isReplacement)
+            await _tokenLots.ReplacePlanLotsAsync(agent.AgentId, now);
+        await _tokenLots.CreatePlanLotsAsync(agent, purchase, target, period, now);
 
         subscription.PlanKey = target.Key;
         subscription.BillingCycle = cycle;
@@ -394,8 +442,8 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         subscription.Status = AgentSubscriptionStatus.Active;
         subscription.OverdueSince = null;
         subscription.OverdueNotices = 0;
-        subscription.NextDueDate = NextDueDate(payment.DueDate, cycle)
-            ?? DateOnly.FromDateTime(EmailFormatting.ToBrasilia(agent.PlanRenewsAt));
+        // Research R3: proxima cobranca no ultimo dia do periodo; o Asaas e ajustado depois do commit.
+        subscription.NextDueDate = period.DueDate;
         if (payment.CreditCard != null)
         {
             var last4 = PaymentApplyService.Last4(payment.CreditCard.CreditCardNumber);
@@ -413,6 +461,14 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
 
     public async Task AfterSubscriptionPurchasePaidAsync(AgentPurchase purchase, Agent agent, DateTime now)
     {
+        // Feature 033 (research R3): depois do commit, a proxima cobranca vai para o ultimo dia do periodo.
+        if (purchase.AgentSubscriptionId is { } subscriptionId)
+        {
+            var subscription = await _subscriptions.GetByIdAsync(subscriptionId);
+            if (subscription is { Status: AgentSubscriptionStatus.Active })
+                await TryRepositionNextDueDateAsync(subscription);
+        }
+
         // A primeira cobranca ja levou o email de troca de plano (PaymentApplyService); a renovacao manda o dela.
         if (purchase.Type != PurchaseType.Renewal)
             return;
@@ -551,16 +607,19 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         if (subscription.Status != AgentSubscriptionStatus.Active)
             return false;
 
+        var agent = purchase.Agent ?? await _agents.GetByIdAsync(subscription.AgentId);
         subscription.Status = AgentSubscriptionStatus.Overdue;
         subscription.OverdueSince = PaymentApplyService.ParseDate(payment.DueDate) ?? purchase.DueDate ?? TodayBrasilia;
-        subscription.OverdueNotices = 1;
+        // Feature 033 (research R4): o aviso "agente congelado" so sai com a conta congelada (periodo vencido); antes
+        // disso, a rotina diaria manda o aviso quando congelar.
+        var frozen = agent != null && _policy.IsFrozen(agent, subscription, now);
+        subscription.OverdueNotices = frozen ? 1 : 0;
         await _subscriptions.UpdateAsync(subscription);
 
-        _logger.LogWarning("Assinatura {SubscriptionId} do agente {AgentId} em atraso desde {OverdueSince} (compra {PurchaseId}).",
-            subscription.AgentSubscriptionId, subscription.AgentId, subscription.OverdueSince, purchase.AgentPurchaseId);
+        _logger.LogWarning("Assinatura {SubscriptionId} do agente {AgentId} em atraso desde {OverdueSince} (compra {PurchaseId}); congelado: {Frozen}.",
+            subscription.AgentSubscriptionId, subscription.AgentId, subscription.OverdueSince, purchase.AgentPurchaseId, frozen);
 
-        var agent = purchase.Agent ?? await _agents.GetByIdAsync(subscription.AgentId);
-        if (agent != null)
+        if (agent != null && frozen)
             await NotifyOverdueAsync(agent, subscription, purchase.Amount ?? subscription.Value);
         return true;
     }
@@ -590,44 +649,24 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
     // ---------- Rotina diaria (T044) ----------
 
     /// <summary>
-    /// Assinatura em atraso: segundo aviso com OverdueSecondNoticeDays e, com OverdueGraceDays, Gratuito (configuracoes
-    /// guardadas), assinatura apagada no Asaas e Canceled, e email plan-expired. Devolve true se mudou algo.
+    /// Assinatura em atraso (feature 033, research R4): o agente fica congelado (derivado da data) e nao volta mais ao
+    /// Gratuito. Aqui so os avisos por email: "agente congelado" quando congela (se o aviso do OVERDUE nao saiu) e o
+    /// lembrete depois de OverdueSecondNoticeDays dias congelado. Devolve true se avisou.
     /// </summary>
     public async Task<bool> ProcessOverdueAsync(AgentSubscription subscription)
     {
-        if (subscription.Status != AgentSubscriptionStatus.Overdue || subscription.OverdueSince is not { } since)
+        if (subscription.Status != AgentSubscriptionStatus.Overdue)
             return false;
 
         var agent = subscription.Agent ?? await _agents.GetByIdAsync(subscription.AgentId);
-        if (agent == null)
+        if (agent == null || !_policy.IsFrozen(agent, subscription, UtcNow))
             return false;
 
-        var daysLate = TodayBrasilia.DayNumber - since.DayNumber;
-        if (daysLate >= Math.Max(1, _settings.OverdueGraceDays))
-        {
-            if (!string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
-                await _asaas.DeleteSubscriptionAsync(subscription.AsaasSubscriptionId);
-
-            var now = UtcNow;
-            var fromName = _policy.Get(agent).Name;
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
-            {
-                // Processada: sem ends_at, a rotina de fim de assinatura nao a pega de novo.
-                MarkCanceled(subscription, now, null);
-                await _subscriptions.UpdateAsync(subscription);
-                await CancelPendingPurchasesAsync(subscription.AgentSubscriptionId, now);
-                await MoveToFreeAsync(agent, now);
-            });
-
-            _logger.LogWarning("Assinatura {SubscriptionId} com {Days} dias de atraso encerrada; agente {AgentId} no Gratuito.",
-                subscription.AgentSubscriptionId, daysLate, agent.AgentId);
-            await NotifyExpiredAsync(agent, fromName, PlanExpiredReason.Overdue);
-            return true;
-        }
-
-        var notices = subscription.OverdueNotices;
-        var expected = daysLate >= Math.Max(1, _settings.OverdueSecondNoticeDays) ? 2 : 1;
-        if (notices >= expected)
+        // Dias congelado, contados do dia em que o periodo venceu (00:00 de Brasilia de plan_renews_at).
+        var frozenSince = PlanPeriod.BrasiliaDate(agent.PlanRenewsAt);
+        var daysFrozen = TodayBrasilia.DayNumber - frozenSince.DayNumber;
+        var expected = daysFrozen >= Math.Max(1, _settings.OverdueSecondNoticeDays) ? 2 : 1;
+        if (subscription.OverdueNotices >= expected)
             return false;
 
         subscription.OverdueNotices = expected;
@@ -715,7 +754,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
     private Task MoveToFreeAsync(Agent agent, DateTime now)
     {
         var free = _policy.Catalog.Find(PlanKeys.Free) ?? _policy.Get(PlanKeys.Free);
-        return PlanChangeApplier.ApplyAsync(_agents, _planChanges, _balances, agent, free, agent.BillingCycle, now, null, now);
+        return PlanChangeApplier.ApplyAsync(_agents, _planChanges, agent, free, agent.BillingCycle, now, null, now);
     }
 
     private static void MarkCanceled(AgentSubscription subscription, DateTime now, DateTime? endsAt)
@@ -805,13 +844,81 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         return subscription;
     }
 
-    /// <summary>Proximo vencimento: o vencimento da cobranca paga mais um ciclo.</summary>
-    internal static DateOnly? NextDueDate(string? paidDueDate, BillingCycle cycle)
+    /// <summary>
+    /// Conciliacao do nextDueDate (feature 033, T028): numa assinatura Active, confere no Asaas o vencimento da
+    /// proxima cobranca e reaplica subscription.NextDueDate se divergir. A referencia e a cobranca ainda nao paga mais
+    /// antiga ou, sem ela, o nextDueDate da assinatura no Asaas. Nao mexe quando ha cobranca paga ainda nao aplicada
+    /// (o periodo novo ainda nao foi aberto) nem quando o vencimento esperado ja passou. Devolve true se reaplicou.
+    /// </summary>
+    public async Task<bool> ReconcileNextDueDateAsync(AgentSubscription subscription, IReadOnlyCollection<AsaasPaymentInfo> payments,
+        CancellationToken cancellationToken = default)
     {
-        var due = PaymentApplyService.ParseDate(paidDueDate);
-        if (due is not { } date)
-            return null;
-        return cycle == BillingCycle.Annual ? date.AddYears(1) : date.AddMonths(1);
+        if (subscription is not { Status: AgentSubscriptionStatus.Active, NextDueDate: { } expected }
+            || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId) || expected < TodayBrasilia)
+            return false;
+
+        var live = payments.Where(p => !p.Deleted && !string.IsNullOrWhiteSpace(p.Id) && !AsaasPaymentStatus.IsReversed(p.Status)).ToList();
+        foreach (var paid in live.Where(p => AsaasPaymentStatus.IsPaid(p.Status)))
+        {
+            var purchase = await _purchases.GetByAsaasPaymentIdAsync(paid.Id);
+            if (purchase is not { PaymentStatus: PurchasePaymentStatus.Paid or PurchasePaymentStatus.Refunded })
+                return false;
+        }
+
+        DateOnly? actual;
+        var unpaid = live
+            .Where(p => p.Status is AsaasPaymentStatus.PENDING or AsaasPaymentStatus.OVERDUE)
+            .Select(p => PaymentApplyService.ParseDate(p.DueDate))
+            .Where(d => d != null)
+            .OrderBy(d => d)
+            .FirstOrDefault();
+        if (unpaid != null)
+            actual = unpaid;
+        else
+        {
+            var remote = await _asaas.GetSubscriptionAsync(subscription.AsaasSubscriptionId, cancellationToken);
+            if (remote == null || remote.Deleted)
+                return false;
+            actual = PaymentApplyService.ParseDate(remote.NextDueDate);
+        }
+
+        if (actual == expected)
+            return false;
+
+        _logger.LogInformation("Assinatura {SubscriptionId}: proxima cobranca em {Actual} no Asaas, esperada em {Expected}; reposicionando.",
+            subscription.AgentSubscriptionId, actual, expected);
+        return await TryRepositionNextDueDateAsync(subscription, cancellationToken);
+    }
+
+    /// <summary>
+    /// Feature 033 (research R3): leva a proxima cobranca da assinatura no Asaas para subscription.NextDueDate (ultimo
+    /// dia do periodo), com updatePendingPayments, para a cobranca ja gerada tambem mudar. Uma falha so e logada (a
+    /// conciliacao refaz). Devolve true se o Asaas aceitou.
+    /// </summary>
+    public async Task<bool> TryRepositionNextDueDateAsync(AgentSubscription subscription, CancellationToken cancellationToken = default)
+    {
+        if (subscription.NextDueDate is not { } nextDueDate || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId)
+            || !_asaas.IsConfigured)
+            return false;
+
+        try
+        {
+            await _asaas.UpdateSubscriptionAsync(subscription.AsaasSubscriptionId, new AsaasSubscriptionUpdateRequest
+            {
+                NextDueDate = nextDueDate.ToString("yyyy-MM-dd"),
+                UpdatePendingPayments = true
+            }, cancellationToken);
+            _logger.LogInformation("Proxima cobranca da assinatura {SubscriptionId} (agente {AgentId}) em {NextDueDate}.",
+                subscription.AgentSubscriptionId, subscription.AgentId, nextDueDate);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var status = ex is AsaasException asaasEx ? (int?)asaasEx.StatusCode : null;
+            _logger.LogWarning("Proxima cobranca da assinatura {SubscriptionId} nao reposicionada no Asaas: {Error} (HTTP {Status}).",
+                subscription.AgentSubscriptionId, ex.GetType().Name, status);
+            return false;
+        }
     }
 
     private async Task<Agent> LoadOwnedAsync(long agentId, long userId)
@@ -872,11 +979,11 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         try
         {
             var owner = await LoadOwnerAsync(agent);
-            if (owner == null || subscription.OverdueSince is not { } since)
+            if (owner == null)
                 return;
             var plan = _policy.Catalog.Find(subscription.PlanKey) ?? _policy.Get(agent);
-            _emails.EnqueuePaymentOverdue(owner, agent, plan.Name, amount, subscription.BillingCycle, since,
-                since.AddDays(Math.Max(0, _settings.OverdueGraceDays)));
+            _emails.EnqueuePaymentOverdue(owner, agent, plan.Name, amount, subscription.BillingCycle,
+                PlanPeriod.ExpiresOn(agent.PlanRenewsAt));
         }
         catch (Exception ex)
         {

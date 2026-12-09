@@ -108,50 +108,52 @@ public class AgentAiConfigUpdateInfo
     public bool RemoveApiKey { get; set; }
 }
 
+/// <summary>
+/// Saldo de tokens dos modelos da AvaBot (feature 033, contracts/api.md): soma dos lotes validos, por origem, com a
+/// proxima expiracao, o proximo credito do plano e a estatistica do mes do calendario.
+/// </summary>
 public class TokenQuotaInfo
 {
-    /// <summary>Falso no modo proprio: a cota nao bloqueia, os numeros sao so informativos.</summary>
+    /// <summary>Falso no modo proprio: o saldo nao bloqueia, os numeros sao so informativos.</summary>
     [JsonPropertyName("appliesToAgent")]
     public bool AppliesToAgent { get; set; }
 
-    [JsonPropertyName("periodStart")]
-    public string PeriodStart { get; set; } = string.Empty;
+    /// <summary>Soma do restante dos lotes ativos (planTokens + purchasedTokens).</summary>
+    [JsonPropertyName("availableTokens")]
+    public long AvailableTokens { get; set; }
 
-    [JsonPropertyName("renewsAt")]
-    public string RenewsAt { get; set; } = string.Empty;
+    [JsonPropertyName("planTokens")]
+    public long PlanTokens { get; set; }
 
-    /// <summary>Igual a monthlyQuotaTokens (mantido para o frontend atual).</summary>
-    [JsonPropertyName("quotaTokens")]
-    public long QuotaTokens { get; set; }
+    [JsonPropertyName("purchasedTokens")]
+    public long PurchasedTokens { get; set; }
 
-    /// <summary>Igual a monthlyUsedTokens (mantido para o frontend atual).</summary>
-    [JsonPropertyName("usedTokens")]
-    public long UsedTokens { get; set; }
+    /// <summary>Lote ativo com o menor expiresAt e o restante dele; nulo sem lotes ativos.</summary>
+    [JsonPropertyName("nextExpiration")]
+    public TokenNextExpirationInfo? NextExpiration { get; set; }
 
-    // Feature 028: cota mensal do plano e saldo avulso separados (contracts/api.md).
-    [JsonPropertyName("monthlyQuotaTokens")]
-    public long MonthlyQuotaTokens { get; set; }
+    /// <summary>Proximo lote do plano a liberar (plano anual); nulo se nao houver.</summary>
+    [JsonPropertyName("nextPlanCredit")]
+    public TokenNextPlanCreditInfo? NextPlanCredit { get; set; }
 
-    [JsonPropertyName("monthlyUsedTokens")]
-    public long MonthlyUsedTokens { get; set; }
+    /// <summary>monthlyTokens do plano atual (0 no Gratuito e no Basic).</summary>
+    [JsonPropertyName("planPeriodTokens")]
+    public long PlanPeriodTokens { get; set; }
 
-    [JsonPropertyName("monthlyRemainingTokens")]
-    public long MonthlyRemainingTokens { get; set; }
+    /// <summary>Plano pago vencido sem pagamento (feature 033, research R4).</summary>
+    [JsonPropertyName("frozen")]
+    public bool Frozen { get; set; }
 
-    /// <summary>Saldo de tokens avulsos; pode ficar negativo pela margem da resposta em andamento.</summary>
-    [JsonPropertyName("extraTokens")]
-    public long ExtraTokens { get; set; }
+    /// <summary>ok | low (abaixo de 10% de planPeriodTokens) | exhausted.</summary>
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "ok";
 
-    /// <summary>Mensal restante + avulso.</summary>
-    [JsonPropertyName("remainingTokens")]
-    public long RemainingTokens { get; set; }
+    /// <summary>Consumo do mes do calendario (Brasilia).</summary>
+    [JsonPropertyName("monthUsedTokens")]
+    public long MonthUsedTokens { get; set; }
 
     [JsonPropertyName("blockedMessages")]
     public int BlockedMessages { get; set; }
-
-    /// <summary>ok | low (abaixo de 10% da cota mensal, sem avulso) | exhausted.</summary>
-    [JsonPropertyName("status")]
-    public string Status { get; set; } = "ok";
 }
 
 public class AiConnectionTestResultInfo

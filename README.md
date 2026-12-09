@@ -32,9 +32,9 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - 🛠️ **CLI Agent Loader** - Console app to create/sync agents from local files
 - 📊 **Chat History** - Paginated sessions and messages with user context in AI prompts
 - 🔢 **Token Usage** - Every AI call (chat, search rewrite, agent test) records its token count; the dashboard shows the total per period with a daily chart and a breakdown by agent and usage type (see [docs/TOKEN_USAGE.md](docs/TOKEN_USAGE.md))
-- 🧠 **AI Models & Token Quota** - Each agent answers through the AvaBot models (Qwen by default, provider set per environment) or its own OpenAI, Qwen or Claude key, configured in the "Modelos de IA" page; AvaBot models use the monthly token quota of the agent's plan plus extra token packs, and the dashboard has a chat with the selected agent (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
-- 💳 **Agent Plans** - Every agent has a plan (Gratuito, Basic, Pro, Business, Business + BI or Max, monthly or annual with 20% off) that sets custom name and image (a ready-made character, Ava or Bia, or an uploaded file), monthly AvaBot tokens and the Telegram, WhatsApp, Power BI and MCP integrations; extra token packs never expire. Paid plans are billed as a recurring subscription and only take effect after the first confirmed payment (see [docs/PLANS.md](docs/PLANS.md))
-- 💰 **Payments (Asaas)** - PIX, boleto and credit card paid inside the panel (no redirect to the provider; debit card not supported yet), recurring plan subscriptions (upgrade on confirmation, downgrade scheduled for renewal, back to Gratuito after 7 days overdue), token packs at US$ 0.90 per million converted by a fixed USD/BRL rate (R$ 24,75 for 5M), idempotent webhook plus reconciliation; card number, CVV and expiry are never stored or logged (see [docs/PAYMENTS.md](docs/PAYMENTS.md))
+- 🧠 **AI Models & Token Quota** - Each agent answers through the AvaBot models (Qwen by default, provider set per environment) or its own OpenAI, Qwen or Claude key, configured in the "Modelos de IA" page; AvaBot models spend token lots with an expiry date (plan lots every 30-day period plus purchased packs valid for 30 days, consumed nearest-expiry first), shown and bought in the "Tokens de IA" page, and the dashboard has a chat with the selected agent (see [docs/AI_MODELS.md](docs/AI_MODELS.md))
+- 💳 **Agent Plans** - Every agent has a plan (Gratuito R$ 0, Basic R$ 120, Pro R$ 199, Business R$ 399, Business + BI R$ 990 or Max R$ 2.500 per month, or annual with 20% off; Max adds an informative "Consultoria personalizada" item) that sets custom name and image (a ready-made character, Ava or Bia, or an uploaded file), AvaBot tokens every 30-day period and the Telegram, WhatsApp, Power BI and MCP integrations. Paid plans run in 30-day periods from the payment confirmation; an unpaid expired plan freezes the agent on every channel until it is paid. Purchased token packs are valid for 30 days (see [docs/PLANS.md](docs/PLANS.md))
+- 💰 **Payments (Asaas)** - PIX, boleto and credit card paid inside the panel (no redirect to the provider; debit card not supported yet), recurring plan subscriptions (upgrade on confirmation, downgrade scheduled for renewal, next charge moved to the end of each 30-day period, agent frozen while overdue), token packs at US$ 0.90 per million converted by a fixed USD/BRL rate (R$ 24,75 for 5M), idempotent webhook plus reconciliation; card number, CVV and expiry are never stored or logged (see [docs/PAYMENTS.md](docs/PAYMENTS.md))
 - 🐳 **Docker Ready** - Development and production compose files with health checks
 
 ---
@@ -170,8 +170,13 @@ APP_PORT=5000
 | `Payments__UsdBrlRate` | `5.50` | Fixed USD/BRL rate, adjusted by hand |
 | `Payments__MinimumChargeBrl` | `5.00` | Asaas minimum charge; cheaper packs are shown as unavailable |
 | `Payments__PixExpirationHours` / `Payments__BoletoDueDays` | `24` / `3` | PIX validity and boleto due date |
-| `Payments__OverdueSecondNoticeDays` / `Payments__OverdueGraceDays` | `3` / `7` | Second overdue notice and fallback to Gratuito |
+| `Payments__OverdueSecondNoticeDays` | `3` | Days frozen before the `payment-overdue` reminder |
 | `Payments__SubscriptionInviteDays` | `7` | Notice to legacy paid agents without a subscription |
+| `Payments__PlanPeriodDays` / `Payments__AnnualPeriods` | `30` / `12` | Plan period length in days and periods covered by an annual payment |
+| `Payments__PurchasedTokenValidityHours` | `720` | Validity of purchased tokens, from the payment confirmation |
+
+`Payments__OverdueGraceDays` was removed (feature 033): an overdue plan freezes the agent instead of
+falling back to Gratuito.
 
 Secrets: `AVABOT_ASAAS_API_KEY` and `AVABOT_ASAAS_WEBHOOK_TOKEN` (environment `production`),
 `AVABOT_HOMOLOG_ASAAS_API_KEY` and `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN` (environment `homolog`, Asaas
@@ -405,7 +410,9 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 | DELETE | `/api/agents/{id}/mcp-tokens/{tokenId}` | Revoke an agent MCP token |
 | GET | `/api/agents/{id}/mcp-logs` | Agent function usage log (token and panel chat; last 90 days, paginated) |
 | POST | `/api/mcp` | MCP server (Streamable HTTP, `Authorization: Bearer avabot_agt_...`; operates only the token's agent) |
-| POST | `/api/agents/{id}/token-packs` | Buy a token pack with PIX, boleto or credit card (owner; credited on confirmation) |
+| POST | `/api/agents/{id}/token-packs` | Buy a token pack with PIX, boleto or credit card (owner; a 30-day lot is created on confirmation) |
+| GET | `/api/agents/{id}/token-quota` | Available tokens (plan and purchased), next expiration, frozen flag and month stats (members) |
+| GET | `/api/agents/{id}/token-lots` | Token lots with received, used, remaining, expiry and status (members; paginated) |
 | GET / POST / DELETE | `/api/agents/{id}/subscription` | Read, create (upgrade with payment) or cancel the plan subscription |
 | PUT | `/api/agents/{id}/subscription/card` | Replace the subscription's credit card (owner) |
 | GET | `/api/purchases/{purchaseId}/payment` | Payment status, PIX QR Code or boleto line (members) |

@@ -57,7 +57,7 @@ public class PaymentReconciliationServiceTest
         Assert.Equal(PurchasePaymentStatus.Pending, recent.PaymentStatus);
         Assert.Equal(PurchasePaymentStatus.Pending, noCharge.PaymentStatus);
         _ctx.AsaasMock.Verify(a => a.GetPaymentAsync("pay_new", It.IsAny<CancellationToken>()), Times.Never);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase && l.TokensGranted == 5_000_000);
     }
 
     [Fact]
@@ -103,9 +103,11 @@ public class PaymentReconciliationServiceTest
     // ---------- Rotina diaria ----------
 
     [Fact]
-    public async Task RunDaily_ShouldSendTheSecondNotice_AfterThreeDaysLate()
+    public async Task RunDaily_ShouldSendTheSecondNotice_AfterThreeDaysFrozen()
     {
         _ctx.Agent.PlanKey = PlanKeys.Business;
+        // Feature 033: congelado desde 05/12 00:00 de Brasilia (venceu em 04/12); 3 dias depois sai o segundo aviso.
+        _ctx.Agent.PlanRenewsAt = new DateTime(2026, 12, 5, 3, 0, 0, DateTimeKind.Utc);
         var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
         subscription.OverdueSince = new DateOnly(2026, 12, 5);
         subscription.OverdueNotices = 1;
@@ -116,14 +118,15 @@ public class PaymentReconciliationServiceTest
 
         Assert.Equal(2, subscription.OverdueNotices);
         _ctx.Emails.Verify(e => e.EnqueuePaymentOverdue(_ctx.Owner, _ctx.Agent, "Business", 990m, BillingCycle.Monthly,
-            new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 12)), Times.Once);
+            new DateOnly(2026, 12, 4)), Times.Once);
         Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
     }
 
     [Fact]
-    public async Task RunDaily_ShouldMoveToFree_AfterSevenDaysLate()
+    public async Task RunDaily_ShouldKeepThePlanFrozen_InsteadOfMovingToFree()
     {
         _ctx.Agent.PlanKey = PlanKeys.Business;
+        _ctx.Agent.PlanRenewsAt = new DateTime(2026, 12, 1, 3, 0, 0, DateTimeKind.Utc);
         var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
         subscription.OverdueSince = new DateOnly(2026, 12, 1);
         subscription.OverdueNotices = 2;
@@ -132,9 +135,10 @@ public class PaymentReconciliationServiceTest
 
         await CreateSut().RunDailyAsync(default);
 
-        Assert.Equal(AgentSubscriptionStatus.Canceled, subscription.Status);
-        Assert.Equal(PlanKeys.Free, _ctx.Agent.PlanKey);
-        _ctx.Emails.Verify(e => e.EnqueuePlanExpired(_ctx.Owner, _ctx.Agent, "Business", PlanExpiredReason.Overdue), Times.Once);
+        // Feature 033: sem carencia nem queda para o Gratuito; a conta fica congelada ate o pagamento.
+        Assert.Equal(AgentSubscriptionStatus.Overdue, subscription.Status);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        _ctx.Emails.Verify(e => e.EnqueuePlanExpired(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<string>(), It.IsAny<PlanExpiredReason>()), Times.Never);
     }
 
     [Fact]
@@ -183,7 +187,8 @@ public class PaymentReconciliationServiceTest
         var renewal = Assert.Single(_ctx.Purchases.Items);
         Assert.Equal(PurchaseType.Renewal, renewal.Type);
         Assert.Equal(PurchasePaymentStatus.Paid, renewal.PaymentStatus);
-        Assert.Equal(new DateOnly(2027, 1, 8), subscription.NextDueDate);
+        // Feature 033: renovado em dia, S = vencimento atual (28/12) e V = S + 30 dias; a cobranca vence em V.
+        Assert.Equal(new DateOnly(2027, 1, 27), subscription.NextDueDate);
     }
 
     [Fact]

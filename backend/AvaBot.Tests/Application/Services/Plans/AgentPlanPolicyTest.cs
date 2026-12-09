@@ -291,4 +291,98 @@ public class AgentPlanPolicyTest
         Assert.Equal("Business", info.Plano.Nome);
         Assert.True(info.Mcp);
     }
+
+    // ---------- Conta congelada (feature 033, T015, research R4) ----------
+
+    private static readonly DateTime FrozenNow = new(2026, 12, 9, 15, 0, 0, DateTimeKind.Utc);
+
+    private static Agent PaidAgent(string planKey, DateTime renewsAt) =>
+        new() { AgentId = 5, Name = "Loja", Slug = "loja", PlanKey = planKey, PlanRenewsAt = renewsAt };
+
+    private static AgentSubscription Subscription(AgentSubscriptionStatus status) =>
+        new() { AgentSubscriptionId = 1, AgentId = 5, PlanKey = PlanKeys.Business, Status = status };
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(AgentSubscriptionStatus.Active)]
+    [InlineData(AgentSubscriptionStatus.Overdue)]
+    [InlineData(AgentSubscriptionStatus.Canceled)]
+    public void IsFrozen_ShouldBeFalse_OnTheFreePlan_EvenWithThePeriodOver(AgentSubscriptionStatus? status)
+    {
+        var agent = PaidAgent(PlanKeys.Free, FrozenNow.AddDays(-40));
+
+        Assert.False(CreateSut().IsFrozen(agent, status is { } s ? Subscription(s) : null, FrozenNow));
+    }
+
+    [Theory]
+    [InlineData(PlanKeys.Basic)]
+    [InlineData(PlanKeys.Pro)]
+    [InlineData(PlanKeys.Business)]
+    [InlineData(PlanKeys.BusinessBI)]
+    [InlineData(PlanKeys.Max)]
+    public void IsFrozen_ShouldBeFalse_WhilePaid(string planKey)
+    {
+        var agent = PaidAgent(planKey, FrozenNow.AddSeconds(1));
+
+        Assert.False(CreateSut().IsFrozen(agent, Subscription(AgentSubscriptionStatus.Active), FrozenNow));
+        Assert.False(CreateSut().IsFrozen(agent, Subscription(AgentSubscriptionStatus.Overdue), FrozenNow));
+        Assert.False(CreateSut().IsFrozen(agent, null, FrozenNow));
+    }
+
+    [Theory]
+    [InlineData(AgentSubscriptionStatus.Active)]
+    [InlineData(AgentSubscriptionStatus.Overdue)]
+    public void IsFrozen_ShouldBeTrue_WhenThePaidPeriodEnded_WithAnActiveOrOverdueSubscription(AgentSubscriptionStatus status)
+    {
+        var agent = PaidAgent(PlanKeys.Business, FrozenNow.AddDays(-1));
+
+        Assert.True(CreateSut().IsFrozen(agent, Subscription(status), FrozenNow));
+    }
+
+    [Fact]
+    public void IsFrozen_ShouldBeTrue_ExactlyAtTheEndOfTheCoverage()
+    {
+        // plan_renews_at <= agora: 00:00 de Brasilia do dia seguinte ao vencimento ja congela.
+        var agent = PaidAgent(PlanKeys.Pro, FrozenNow);
+
+        Assert.True(CreateSut().IsFrozen(agent, Subscription(AgentSubscriptionStatus.Active), FrozenNow));
+    }
+
+    [Fact]
+    public void IsFrozen_ShouldBeFalse_WhenTheSubscriptionWasCanceled()
+    {
+        var agent = PaidAgent(PlanKeys.Business, FrozenNow.AddDays(-1));
+
+        Assert.False(CreateSut().IsFrozen(agent, Subscription(AgentSubscriptionStatus.Canceled), FrozenNow));
+    }
+
+    [Fact]
+    public void IsFrozen_ShouldBeTrue_OnAPaidPlanWithoutSubscription_AfterThePeriod()
+    {
+        var agent = PaidAgent(PlanKeys.Pro, FrozenNow.AddDays(-3));
+
+        Assert.True(CreateSut().IsFrozen(agent, null, FrozenNow));
+    }
+
+    [Fact]
+    public void IsFrozen_ShouldTreatAnUnknownPlanKeyAsPaid()
+    {
+        // Chave fora do catalogo nao e o Gratuito: vencida, congela (nunca libera mais do que o devido).
+        var agent = PaidAgent("desconhecido", FrozenNow.AddDays(-1));
+
+        Assert.True(CreateSut().IsFrozen(agent, null, FrozenNow));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("free", false)]
+    [InlineData(" free ", false)]
+    [InlineData("basic", true)]
+    [InlineData("max", true)]
+    public void IsPaidPlan_ShouldBeAnyKeyButFree(string? planKey, bool expected)
+    {
+        Assert.Equal(expected, AgentPlanPolicy.IsPaidPlan(planKey));
+    }
 }

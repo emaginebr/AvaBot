@@ -25,6 +25,8 @@ public class AgentController : ControllerBase
     private readonly IAgentPlanPolicy _planPolicy;
     private readonly IValidator<AgentInsertInfo> _insertValidator;
     private readonly IMapper _mapper;
+    // Feature 033: conta congelada (plano pago vencido). Nulo so nos testes antigos.
+    private readonly IAgentFreezeService? _freeze;
 
     public AgentController(
         AgentService agentService,
@@ -34,7 +36,8 @@ public class AgentController : ControllerBase
         AgentImageService imageService,
         IAgentPlanPolicy planPolicy,
         IValidator<AgentInsertInfo> insertValidator,
-        IMapper mapper)
+        IMapper mapper,
+        IAgentFreezeService? freeze = null)
     {
         _agentService = agentService;
         _searchService = searchService;
@@ -44,6 +47,7 @@ public class AgentController : ControllerBase
         _planPolicy = planPolicy;
         _insertValidator = insertValidator;
         _mapper = mapper;
+        _freeze = freeze;
     }
 
     [HttpGet]
@@ -113,7 +117,8 @@ public class AgentController : ControllerBase
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
-            if (agent.Status == 0)
+            // Feature 033: a conta congelada responde como o agente suspenso.
+            if (agent.Status == 0 || (_freeze != null && (await _freeze.GetAsync(agent)).Frozen))
                 return Ok(Result<object>.Failure("Agente temporariamente indisponivel"));
 
             // Feature 028: nome e imagem efetivos; nunca o plano.

@@ -62,7 +62,7 @@ public class PaymentQueryServiceTest
 
         Assert.Equal("paid", info.Status);
         Assert.Null(info.Pix);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase && l.TokensGranted == 5_000_000);
     }
 
     [Fact]

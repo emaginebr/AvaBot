@@ -181,7 +181,8 @@ public class PlansSettingsValidatorTest
     {
         var pro = PlansSettings.CreateDefault().Find(PlanKeys.Pro)!;
 
-        Assert.Equal(392m, pro.AnnualMonthlyPrice);
-        Assert.Equal(4704m, pro.AnnualTotalPrice);
+        // Feature 033: Pro a R$ 199 com 20% no anual.
+        Assert.Equal(159.2m, pro.AnnualMonthlyPrice);
+        Assert.Equal(1910.4m, pro.AnnualTotalPrice);
     }
 }

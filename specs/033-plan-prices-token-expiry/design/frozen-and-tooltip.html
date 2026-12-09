@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Conta congelada e dica da consultoria · mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!-- Mesmo @theme de frontend/src/index.css (recorte). -->
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef; --color-warn: #9a5b00; --color-warn-bg: #fff4de;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-pop: 0 24px 48px -16px rgb(20 27 86 / 0.35);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --animate-modal-fade: modal-fade 0.15s ease both;
+  @keyframes modal-fade { from { opacity: 0; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+</style>
+<style>
+  .proto-bar{position:sticky;top:0;z-index:50;background:#0f1430;color:#fff;font:500 12.5px/1.4 Geist,system-ui,sans-serif}
+  .proto-bar a{color:#bdd4ff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14)}
+  .proto-bar a:hover{background:rgba(255,255,255,.08)}
+  .frame{background:#fff;border-radius:14px;box-shadow:0 30px 60px -30px rgba(20,27,86,.35);overflow:hidden}
+  .frame iframe{border:0;display:block;transform-origin:0 0}
+  .phone{width:390px;border:10px solid #0f1430;border-radius:34px;overflow:hidden;background:#fff;flex:none}
+  .phone iframe{border:0;display:block;width:370px}
+  svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  body.embed .proto-only{display:none!important}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><path d="M12 2v10"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+</svg>
+
+<nav class="proto-bar proto-only" aria-label="Telas do protótipo">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
+    <b class="mr-2 text-[10.5px] tracking-[.08em] text-[#bdd4ff] uppercase">Conta congelada · dica da consultoria</b>
+    <a href="#s-dono">Banner do dono + plano</a>
+    <a href="#s-membro">Banner do membro</a>
+    <a href="#s-dica">InfoTooltip (interativo)</a>
+    <a href="tokens-page.html" class="ml-auto">← Tokens de IA</a>
+  </div>
+</nav>
+
+<div id="gallery" class="proto-only mx-auto flex max-w-[1440px] flex-col gap-14 px-4 py-8">
+  <section id="s-dono" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Dono: Business vencido em 08/01/2027, na página de plano</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">O banner fica entre o cabeçalho e o conteúdo, em todas as páginas do agente. "Pagar agora" leva a <code>/admin/plan/checkout?compra=987&amp;agente=12&amp;origem=plano</code>. O cartão do plano atual mostra "Vence em" com o selo "Vencido". No cartão do Max, a dica de "Consultoria personalizada" está aberta (passe o mouse, foque com Tab ou toque no ícone; Esc fecha).</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="dono"></div>
+      <div class="phone" data-mobile="dono"></div>
+    </div>
+  </section>
+
+  <section id="s-membro" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Membro: mesmo agente, em "Tokens de IA"</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Sem botão; no lugar, "Peça ao dono do agente para pagar o plano."</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="membro"></div>
+      <div class="phone" data-mobile="membro"></div>
+    </div>
+  </section>
+
+  <section id="s-dica" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">InfoTooltip: comportamento</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Os dois ícones abaixo usam o mesmo script dos mockups. O da direita fica encostado na borda para mostrar o limite de 8px e a inversão para baixo quando não há espaço acima.</p>
+    </header>
+    <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="flex flex-wrap items-start justify-between gap-6">
+        <ul class="m-0 flex list-none flex-col gap-1.5 p-0 pt-10 text-[12.5px]">
+          <li class="flex items-center gap-2 font-medium text-ava-800"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg><span>Consultoria personalizada<span class="sr-only">: incluído</span></span><button type="button" data-tip="tip-demo-1" aria-label="Saiba mais sobre Consultoria personalizada" aria-describedby="tip-demo-1" class="relative z-10 -my-1 inline-grid h-6 w-6 flex-none place-items-center rounded-full text-ink-3 hover:bg-ava-50 hover:text-ava-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ava-600 data-[state=open]:bg-ava-50 data-[state=open]:text-ava-700 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"><svg class="i h-3.5 w-3.5"><use href="#i-info"/></svg></button></li>
+        </ul>
+        <p class="m-0 inline-flex items-center gap-1 rounded-[9px] bg-ava-50 py-1 pr-1 pl-2.5 text-[12.5px] font-medium text-ava-800">Personalizável<button type="button" data-tip="tip-demo-2" aria-label="Saiba mais sobre Personalizável" aria-describedby="tip-demo-2" class="relative z-10 -my-1 inline-grid h-6 w-6 flex-none place-items-center rounded-full text-ink-3 hover:bg-white hover:text-ava-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ava-600 data-[state=open]:bg-white data-[state=open]:text-ava-700 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"><svg class="i h-3.5 w-3.5"><use href="#i-info"/></svg></button></p>
+      </div>
+      <table class="mt-6 w-full border-collapse text-left text-[13px]">
+        <caption class="mb-2 text-left font-brand text-[15px] font-semibold">Gatilhos</caption>
+        <tbody class="[&>tr]:border-b [&>tr]:border-gray-100 [&_td]:py-2 [&_td]:pr-3 [&_td]:align-top">
+          <tr><td class="font-medium">Mouse</td><td>abre em 120 ms; fecha 150 ms depois de sair do botão e do balão (dá para levar o mouse até o balão)</td></tr>
+          <tr><td class="font-medium">Teclado</td><td>abre no foco, fecha no blur; Esc fecha sem tirar o foco</td></tr>
+          <tr><td class="font-medium">Toque</td><td>toque alterna; toque fora fecha; área de toque de 44×44</td></tr>
+          <tr><td class="font-medium">Leitor de tela</td><td>"Saiba mais sobre Consultoria personalizada, botão" + o texto do balão como descrição (<code>aria-describedby</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div id="embed-root"></div>
+
+<!-- Balões (no app: portal em document.body, position: fixed). -->
+<template id="tips">
+  <div id="tip-max" role="tooltip" data-state="closed" class="invisible fixed z-50 w-max max-w-[min(280px,calc(100vw-16px))] rounded-xl bg-ink px-3 py-2.5 text-[12.5px] leading-[1.45] text-white opacity-0 shadow-pop data-[state=open]:visible data-[state=open]:animate-modal-fade data-[state=open]:opacity-100 motion-reduce:animate-none">Um consultor da AvaBot acompanha a sua conta e adapta o agente às necessidades do seu negócio: configuração, base de conhecimento, integrações e ajustes ao longo do uso.<span data-arrow aria-hidden="true" class="absolute h-2 w-2 rotate-45 bg-ink"></span></div>
+</template>
+
+<!-- ============================== SHELL ============================== -->
+<template id="shell">
+  <div class="min-h-dvh bg-white font-ui text-ink antialiased lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+    <aside class="flex flex-col gap-1 bg-[linear-gradient(180deg,var(--color-ava-950)_0%,#161f66_60%,var(--color-ava-900)_140%)] px-2.5 py-3.5 text-[13px] text-white/75 max-lg:hidden" aria-label="Menu do painel">
+      <div class="mb-2 flex items-center gap-2.5 px-1.5 text-lg font-bold tracking-[-.025em] text-white"><span class="grid h-8 w-8 place-items-center rounded-[10px] bg-ava-600"><svg class="i h-4 w-4"><use href="#i-bot"/></svg></span>AvaBot</div>
+      <p class="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[.08em] text-ava-200 uppercase">Agentes</p>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-bot"/></svg>Meus agentes</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-cog"/></svg>Configurações</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-spark"/></svg>Modelos de IA</span>
+      <span data-nav="tokens" class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-database"/></svg>Tokens de IA</span>
+      <span data-nav="plano" class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Plano</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-user"/></svg>Membros</span>
+    </aside>
+    <div class="flex min-h-dvh min-w-0 flex-col">
+      <div class="flex min-h-14 items-center gap-3 border-b border-gray-100 bg-white px-4 sm:px-8">
+        <span class="grid h-11 w-11 place-items-center rounded-xl text-ink-2 lg:hidden" aria-hidden="true"><svg class="i h-5 w-5"><use href="#i-menu"/></svg></span>
+        <span class="font-brand text-[15px] font-semibold lg:hidden">AvaBot</span>
+        <span class="ml-auto inline-flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-1.5 text-[13px] text-ink-2"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span>Ava Atendimento</span>
+      </div>
+
+      <!-- ===== FrozenPlanBanner ===== -->
+      <section aria-labelledby="plano-congelado-titulo" class="border-b border-err-line bg-err-bg text-[#8a1a12]">
+        <div class="flex max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-8">
+          <span aria-hidden="true" class="grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-white text-err"><svg class="i h-[18px] w-[18px]"><use href="#i-power"/></svg></span>
+          <p class="m-0 min-w-0 flex-[1_1_420px] text-[13.5px] leading-[1.5]"><strong id="plano-congelado-titulo" class="font-semibold">O plano Business venceu em 08/01/2027.</strong> O agente está pausado e não responde em nenhum canal. Pague para reativar: configuração, base de conhecimento e tokens comprados continuam guardados.</p>
+          <a data-only="dono" href="#" title="/admin/plan/checkout?compra=987&agente=12&origem=plano" class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl bg-ava-600 px-3.5 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-sm:w-full pointer-coarse:min-h-11"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Pagar agora</a>
+          <p data-only="membro" class="m-0 inline-flex items-center gap-1.5 text-[12.5px] font-medium max-sm:w-full"><svg class="i h-3.5 w-3.5"><use href="#i-lock"/></svg>Peça ao dono do agente para pagar o plano.</p>
+        </div>
+      </section>
+
+      <main class="flex-1 px-4 pt-6 pb-12 sm:px-8 lg:pt-8"><div class="w-full max-w-[1440px]" data-slot></div></main>
+    </div>
+  </div>
+</template>
+
+<!-- ============================== PÁGINA DE PLANO (dono) ============================== -->
+<template id="screen-dono">
+  <div class="flex flex-col gap-5">
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] md:text-[30px]">Plano</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">O que o agente pode usar: nome e imagem, canais, Power BI, MCP e tokens a cada 30 dias.</p>
+      </div>
+    </header>
+
+    <!-- CurrentPlanCard (lado azul) -->
+    <section aria-labelledby="plano-atual-titulo" class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card">
+      <div class="relative overflow-hidden bg-[linear-gradient(135deg,var(--color-ava-600),var(--color-ava-900))] px-[22px] pt-[22px] pb-5 text-white">
+        <span aria-hidden="true" class="absolute -right-20 -bottom-28 h-64 w-64 rounded-full bg-white/[0.07]"></span>
+        <div class="relative">
+          <p class="m-0 text-[11px] font-semibold tracking-[0.08em] text-white/70 uppercase">Plano atual</p>
+          <div class="mt-1 flex flex-wrap items-center gap-2.5"><h2 id="plano-atual-titulo" class="m-0 font-brand text-[30px] leading-[1.1] font-semibold tracking-[-0.02em]">Business</h2><span class="rounded-full bg-white/15 px-2.5 py-[3px] text-xs font-medium">Mensal</span></div>
+          <dl class="m-0 mt-[18px] grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <div class="rounded-xl border border-white/15 bg-white/10 px-3 py-[9px]"><dt class="text-[11.5px] text-white/70">Desde</dt><dd class="m-0 mt-0.5 font-ui-mono text-sm font-semibold tabular-nums">09/12/2026</dd></div>
+            <div class="rounded-xl border border-err-line/60 bg-white/10 px-3 py-[9px]"><dt class="text-[11.5px] text-white/70">Vence em</dt><dd class="m-0 mt-0.5 flex flex-wrap items-center gap-1.5"><span class="font-ui-mono text-sm font-semibold tabular-nums">08/01/2027</span><span class="rounded-full bg-err-bg px-2 py-px text-[11px] font-semibold text-err">Vencido</span></dd></div>
+            <div class="col-span-2 rounded-xl border border-white/15 bg-white/10 px-3 py-[9px] sm:col-span-1"><dt class="text-[11.5px] text-white/70">Tokens a cada 30 dias</dt><dd class="m-0 mt-0.5 text-sm font-semibold">3 milhões</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trocar plano (recorte: três cartões) -->
+    <section aria-labelledby="plano-trocar-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-4 flex items-center gap-3">
+        <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+        <h2 id="plano-trocar-titulo" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">Trocar plano</h2>
+      </div>
+      <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3" style="grid-template-rows:repeat(6,auto)">
+        <!-- Business (atual) -->
+        <li class="relative row-span-6 grid min-w-0 grid-rows-subgrid gap-y-2.5 rounded-[14px] border border-ava-500 bg-[linear-gradient(180deg,var(--color-ava-50),#fff_55%)] p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+          <div class="flex min-h-[22px] flex-wrap items-start gap-[5px]"><span class="inline-flex items-center gap-1 rounded-full bg-ava-600 px-2 py-0.5 text-[11px] font-semibold text-white"><svg class="i h-[11px] w-[11px]"><use href="#i-check"/></svg>Plano atual</span></div>
+          <h3 class="m-0 font-brand text-base leading-tight font-semibold">Business</h3>
+          <div><strong class="font-brand text-[22px] leading-[1.1] font-semibold tabular-nums">R$ 399</strong><span class="text-[12.5px] text-ink-3">/mês</span></div>
+          <p class="m-0 self-start rounded-[9px] bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-ava-800">3 milhões de tokens a cada 30 dias</p>
+          <ul aria-label="Recursos do Business" class="m-0 flex list-none flex-col gap-1.5 border-t border-gray-100 p-0 pt-2.5 text-[12.5px]">
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Nome e imagem</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Telegram</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>WhatsApp</li>
+            <li class="flex items-center gap-2 text-ink-3"><span aria-hidden="true" class="w-3.5 text-center">—</span>Power BI</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>MCP</li>
+          </ul>
+          <p class="m-0 flex min-h-10 items-center justify-center gap-1.5 self-end rounded-xl bg-ava-100 text-[13px] font-medium text-ava-800"><svg class="i h-4 w-4"><use href="#i-check"/></svg>Plano em uso</p>
+        </li>
+        <!-- Business + BI -->
+        <li class="relative row-span-6 grid min-w-0 grid-rows-subgrid gap-y-2.5 rounded-[14px] border border-gray-200 bg-white p-3.5">
+          <div class="min-h-[22px]"></div>
+          <h3 class="m-0 font-brand text-base leading-tight font-semibold">Business + BI</h3>
+          <div><strong class="font-brand text-[22px] leading-[1.1] font-semibold tabular-nums">R$ 990</strong><span class="text-[12.5px] text-ink-3">/mês</span></div>
+          <p class="m-0 self-start rounded-[9px] bg-ava-50 px-2.5 py-1.5 text-[12.5px] font-medium text-ava-800">5 milhões de tokens a cada 30 dias</p>
+          <ul aria-label="Recursos do Business + BI" class="m-0 flex list-none flex-col gap-1.5 border-t border-gray-100 p-0 pt-2.5 text-[12.5px]">
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Nome e imagem</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Telegram</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>WhatsApp</li>
+            <li class="flex items-center gap-2 font-semibold"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Power BI</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>MCP</li>
+          </ul>
+          <span class="inline-flex min-h-9 items-center justify-center self-end rounded-xl border border-gray-200 bg-white text-[13px] font-medium text-ink pointer-coarse:min-h-11">Escolher</span>
+        </li>
+        <!-- Max, com a consultoria e a dica aberta -->
+        <li class="relative row-span-6 grid min-w-0 grid-rows-subgrid gap-y-2.5 rounded-[14px] border border-ava-300 bg-white p-3.5">
+          <div class="flex min-h-[22px] flex-wrap items-start gap-[5px]"><span class="inline-flex items-center gap-1 rounded-full border border-ava-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-ava-700"><svg class="i h-[11px] w-[11px]"><use href="#i-spark"/></svg>Recomendado</span></div>
+          <h3 class="m-0 font-brand text-base leading-tight font-semibold">Max</h3>
+          <div><strong class="font-brand text-[22px] leading-[1.1] font-semibold tabular-nums">R$ 2.500</strong><span class="text-[12.5px] text-ink-3">/mês</span></div>
+          <p class="m-0 self-start rounded-[9px] bg-ava-50 px-2.5 py-1.5 text-[12.5px] font-medium text-ava-800">10 milhões de tokens a cada 30 dias</p>
+          <ul aria-label="Recursos do Max" class="m-0 flex list-none flex-col gap-1.5 border-t border-gray-100 p-0 pt-2.5 text-[12.5px]">
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Nome e imagem</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Telegram</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>WhatsApp</li>
+            <li class="flex items-center gap-2 font-semibold"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Power BI</li>
+            <li class="flex items-center gap-2"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>MCP</li>
+            <li class="flex items-center gap-2 font-medium text-ava-800"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg><span>Consultoria personalizada<span class="sr-only">: incluído</span></span><button type="button" data-tip="tip-max" data-open-on-load aria-label="Saiba mais sobre Consultoria personalizada" aria-describedby="tip-max" class="relative z-10 -my-1 inline-grid h-6 w-6 flex-none place-items-center rounded-full text-ink-3 hover:bg-ava-50 hover:text-ava-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ava-600 data-[state=open]:bg-ava-50 data-[state=open]:text-ava-700 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"><svg class="i h-3.5 w-3.5"><use href="#i-info"/></svg></button></li>
+          </ul>
+          <span class="inline-flex min-h-9 items-center justify-center self-end rounded-xl bg-ava-600 text-[13px] font-medium text-white shadow-ava pointer-coarse:min-h-11">Escolher</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- SubscriptionCard (recorte) -->
+    <section aria-labelledby="plano-assinatura-titulo" class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="plano-assinatura-titulo" class="font-brand text-[17px] font-semibold">Assinatura</h2>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-err-bg px-2.5 py-[3px] text-xs font-medium text-err"><svg class="i h-3 w-3"><use href="#i-power"/></svg>Em atraso</span>
+      </div>
+      <p class="m-0 text-[12.5px] text-ink-3">Sem o texto de tolerância da feature 032: o aviso é o banner no topo.</p>
+    </section>
+
+    <!-- Resumo compacto do checkout: "Personalizável" -->
+    <section aria-labelledby="checkout-compacto-titulo" class="rounded-2xl border border-dashed border-gray-300 bg-gray-50 p-5">
+      <h2 id="checkout-compacto-titulo" class="mb-3 text-[12px] font-semibold tracking-[.06em] text-ink-3 uppercase">Checkout, passo 1 · resumo compacto do Max</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+        <div class="min-w-0">
+          <p class="m-0 text-[12px] font-medium text-ava-700">Plano escolhido</p>
+          <h3 class="m-0 font-brand text-base leading-tight font-semibold">Max</h3>
+          <p class="m-0 mt-1"><strong class="font-brand text-[22px] font-semibold tabular-nums">R$ 2.500</strong><span class="text-[12.5px] text-ink-3">/mês</span></p>
+          <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <p class="m-0 w-fit rounded-[9px] bg-white px-2.5 py-1 text-[12.5px] font-medium text-ava-800">10 milhões de tokens a cada 30 dias</p>
+            <p class="m-0 inline-flex items-center gap-1 rounded-[9px] bg-white py-1 pr-1 pl-2.5 text-[12.5px] font-medium text-ava-800">Personalizável<button type="button" data-tip="tip-max" aria-label="Saiba mais sobre Personalizável" aria-describedby="tip-max" class="relative z-10 -my-1 inline-grid h-6 w-6 flex-none place-items-center rounded-full text-ink-3 hover:bg-ava-50 hover:text-ava-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ava-600 data-[state=open]:bg-ava-50 data-[state=open]:text-ava-700 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"><svg class="i h-3.5 w-3.5"><use href="#i-info"/></svg></button></p>
+          </div>
+        </div>
+        <span class="text-[13px] font-medium text-ava-700">Escolher outro plano</span>
+      </div>
+    </section>
+  </div>
+</template>
+
+<!-- ============================== TOKENS (membro, recorte) ============================== -->
+<template id="screen-membro">
+  <div class="flex flex-col gap-5">
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden"><div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div></div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] md:text-[30px]">Tokens de IA</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">Saldo, validade e compra de tokens dos modelos da AvaBot.</p>
+      </div>
+    </header>
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <p class="m-0 flex flex-wrap items-baseline gap-x-2"><strong class="font-brand text-[34px] leading-none font-semibold tracking-[-0.02em] tabular-nums">2.600.000</strong><span class="text-[14px] text-ink-3">tokens disponíveis</span></p>
+      <p class="m-0 mt-3 text-[12.5px] text-ink-3">Os tokens comprados continuam guardados enquanto o plano estiver vencido.</p>
+    </section>
+  </div>
+</template>
+
+<script>
+(() => {
+  /* ---------- InfoTooltip (mesma lógica do componente; §3 do spec) ---------- */
+  const setupTips = (root) => {
+    if (!document.getElementById('tip-max')) document.body.append(document.getElementById('tips').content.cloneNode(true))
+    const demoText = document.getElementById('tip-max').firstChild.textContent
+    root.querySelectorAll('[data-tip]').forEach((b) => {
+      if (!document.getElementById(b.dataset.tip)) {
+        const t = document.getElementById('tip-max').cloneNode(true)
+        t.id = b.dataset.tip
+        t.firstChild.textContent = demoText
+        document.body.append(t)
+      }
+    })
+    let current = null, hoverTimer = null
+    const tipOf = (b) => document.getElementById(b.dataset.tip)
+    const place = (b) => {
+      const t = tipOf(b), arrow = t.querySelector('[data-arrow]')
+      const r = b.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight
+      const center = r.left + r.width / 2
+      const left = Math.min(Math.max(8, center - w / 2), innerWidth - w - 8)
+      let top = r.top - h - 8, below = false
+      if (top < 8) { top = r.bottom + 8; below = true }
+      t.style.left = left + 'px'; t.style.top = top + 'px'
+      arrow.style.left = (center - left - 4) + 'px'
+      arrow.style.top = below ? '-4px' : ''; arrow.style.bottom = below ? '' : '-4px'
+    }
+    const open = (b) => {
+      if (current && current !== b) close(current)
+      current = b; b.dataset.state = 'open'; tipOf(b).dataset.state = 'open'; place(b)
+    }
+    const close = (b) => {
+      if (!b) return
+      b.dataset.state = 'closed'; tipOf(b).dataset.state = 'closed'; b._hoverOpened = false
+      if (current === b) current = null
+    }
+    root.querySelectorAll('[data-tip]').forEach((b) => {
+      b.dataset.state = 'closed'
+      const t = tipOf(b)
+      const enter = (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); hoverTimer = setTimeout(() => { open(b); b._hoverOpened = true }, 120) }
+      const leave = (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); hoverTimer = setTimeout(() => close(b), 150) }
+      b.addEventListener('pointerenter', enter); b.addEventListener('pointerleave', leave)
+      t.addEventListener('pointerenter', enter); t.addEventListener('pointerleave', leave)
+      // Foco vindo de um toque/clique não abre: quem decide é o clique (senão abriria e fecharia no mesmo gesto).
+      b.addEventListener('pointerdown', () => { b._press = true })
+      b.addEventListener('focus', () => { if (!b._press) open(b) })
+      b.addEventListener('blur', () => close(b))
+      b.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation()
+        const wasOpen = b.dataset.state === 'open' && !(e.detail && b._hoverOpened)
+        b._press = false; b._hoverOpened = false
+        wasOpen ? close(b) : open(b)
+      })
+    })
+    document.addEventListener('pointerdown', (e) => {
+      if (current && !current.contains(e.target) && !tipOf(current).contains(e.target)) close(current)
+    })
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && current) { e.stopPropagation(); close(current) } })
+    const reflow = () => current && place(current)
+    addEventListener('scroll', reflow, true); addEventListener('resize', reflow)
+    const first = root.querySelector('[data-open-on-load]')
+    if (first) requestAnimationFrame(() => requestAnimationFrame(() => open(first)))
+  }
+
+  /* ---------- Galeria / embed (mesmo esquema da feature 032) ---------- */
+  const params = new URLSearchParams(location.search)
+  const embed = params.get('embed')
+
+  const mount = (screen, target) => {
+    const shell = document.getElementById('shell').content.cloneNode(true)
+    shell.querySelectorAll('[data-only]').forEach((el) => { if (el.dataset.only !== screen) el.remove() })
+    const nav = shell.querySelector(`[data-nav="${screen === 'dono' ? 'plano' : 'tokens'}"]`)
+    nav.setAttribute('aria-current', 'page'); nav.classList.add('bg-ava-600', 'font-medium', 'text-white')
+    shell.querySelector('[data-slot]').append(document.getElementById('screen-' + screen).content.cloneNode(true))
+    target.append(shell)
+  }
+
+  if (embed) {
+    document.body.classList.add('embed')
+    document.body.classList.remove('bg-[#e9ecf3]')
+    const root = document.getElementById('embed-root')
+    mount(embed, root)
+    setupTips(root)
+    const report = () => parent.postMessage({ mockupHeight: document.documentElement.scrollHeight }, '*')
+    addEventListener('load', report)
+    new ResizeObserver(report).observe(document.body)
+    return
+  }
+
+  setupTips(document.getElementById('s-dica'))
+
+  const frames = []
+  const build = (selector, desktop) => document.querySelectorAll(selector).forEach((box) => {
+    const screen = desktop ? box.dataset.desktop : box.dataset.mobile
+    const f = document.createElement('iframe')
+    f.src = '?embed=' + screen
+    f.title = (desktop ? 'Desktop: ' : 'Celular: ') + screen
+    f.style.width = desktop ? '1280px' : ''
+    f.style.height = '900px'
+    box.append(f)
+    frames.push({ box, f, desktop })
+  })
+  build('[data-desktop]', true)
+  build('[data-mobile]', false)
+
+  const fit = () => frames.forEach(({ box, f, desktop }) => {
+    const h = Number(f.dataset.h || 900)
+    f.style.height = h + 'px'
+    if (desktop) {
+      const scale = Math.min(1, box.clientWidth / 1280)
+      f.style.transform = `scale(${scale})`
+      box.style.height = Math.ceil(h * scale) + 'px'
+    }
+  })
+  addEventListener('message', (e) => {
+    if (!e.data || !e.data.mockupHeight) return
+    const item = frames.find(({ f }) => f.contentWindow === e.source)
+    if (item) { item.f.dataset.h = e.data.mockupHeight; fit() }
+  })
+  addEventListener('resize', fit)
+  fit()
+})()
+</script>
+</body>
+</html>

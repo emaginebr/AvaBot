@@ -47,7 +47,7 @@ const TelegramDemo = () => {
   useEffect(() => {
     if (!started) return
     let cancelled = false
-    let timers: ReturnType<typeof setTimeout>[] = []
+    const timers: ReturnType<typeof setTimeout>[] = []
 
     const run = async (loop: number) => {
       if (cancelled) return

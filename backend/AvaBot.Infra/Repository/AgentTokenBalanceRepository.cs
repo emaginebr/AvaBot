@@ -6,9 +6,8 @@ using AvaBot.Infra.Interfaces.Repository;
 namespace AvaBot.Infra.Repository;
 
 /// <summary>
-/// Saldo mensal de tokens (feature 027, research R5) e saldo avulso (feature 028, research R8).
-/// Criacao com ON CONFLICT DO NOTHING e debitos com UPDATE atomico: duas respostas simultaneas nunca
-/// perdem um debito.
+/// Estatistica do mes (feature 027; feature 033, research R7): consumo e mensagens bloqueadas. Criacao com ON
+/// CONFLICT DO NOTHING e soma com UPDATE atomico: duas respostas simultaneas nunca perdem um registro.
 /// </summary>
 public class AgentTokenBalanceRepository : IAgentTokenBalanceRepository<AgentTokenBalance>
 {
@@ -54,40 +53,6 @@ public class AgentTokenBalanceRepository : IAgentTokenBalanceRepository<AgentTok
             .ExecuteUpdateAsync(s => s
                 .SetProperty(b => b.BlockedMessages, b => b.BlockedMessages + 1)
                 .SetProperty(b => b.UpdatedAt, now));
-    }
-
-    public async Task SetQuotaAsync(long agentId, DateOnly periodStart, long quotaTokens)
-    {
-        await EnsurePeriodAsync(agentId, periodStart, quotaTokens);
-        var now = DateTime.UtcNow;
-        await _context.AgentTokenBalances
-            .Where(b => b.AgentId == agentId && b.PeriodStart == periodStart)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(b => b.QuotaTokens, quotaTokens)
-                .SetProperty(b => b.UpdatedAt, now));
-    }
-
-    public async Task<AgentQuotaState?> GetAgentQuotaStateAsync(long agentId)
-    {
-        var row = await _context.Agents.AsNoTracking()
-            .Where(a => a.AgentId == agentId)
-            .Select(a => new { a.PlanKey, a.ExtraTokenBalance })
-            .FirstOrDefaultAsync();
-        return row == null ? null : new AgentQuotaState(row.PlanKey, row.ExtraTokenBalance);
-    }
-
-    public async Task AddExtraAsync(long agentId, long tokens)
-    {
-        await _context.Agents
-            .Where(a => a.AgentId == agentId)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ExtraTokenBalance, a => a.ExtraTokenBalance + tokens));
-    }
-
-    public async Task DebitExtraAsync(long agentId, long tokens)
-    {
-        await _context.Agents
-            .Where(a => a.AgentId == agentId)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ExtraTokenBalance, a => a.ExtraTokenBalance - tokens));
     }
 
     private sealed class DebitRow

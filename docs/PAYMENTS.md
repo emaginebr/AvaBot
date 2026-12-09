@@ -1,11 +1,11 @@
 # Pagamentos (Asaas)
 
 > Cobrança dos planos e dos pacotes de tokens pelo Asaas: formas de pagamento, preço dos tokens,
-> assinatura recorrente, avisos (webhook) e conciliação, dados sensíveis, configuração e testes no
-> Sandbox (feature 032).
+> assinatura recorrente com períodos de 30 dias, conta congelada no atraso, avisos (webhook) e
+> conciliação, dados sensíveis, configuração e testes no Sandbox (features 032 e 033).
 
 **Created:** 2026-12-08
-**Last Updated:** 2026-12-08
+**Last Updated:** 2026-12-09
 
 ---
 
@@ -15,7 +15,8 @@ Até a feature 031, a troca de plano e a compra de tokens valiam na hora, com a 
 cobrança". Desde a feature 032, as duas são **cobradas de verdade** pelo [Asaas](https://www.asaas.com),
 pela API REST v3 (skill `dotnet-asaas`):
 
-- **Tokens avulsos**: uma cobrança avulsa por pacote.
+- **Pacotes de tokens**: uma cobrança avulsa por pacote. Desde a feature 033, cada pacote pago vira
+  um lote válido por 30 dias.
 - **Planos pagos**: uma **assinatura recorrente**, mensal ou anual conforme o ciclo, que cobra sozinha
   a cada período.
 - **Nada é liberado antes do pagamento**: o plano ou os tokens só entram depois da confirmação do
@@ -23,7 +24,12 @@ pela API REST v3 (skill `dotnet-asaas`):
 - **Só o dono** do agente inicia ou cancela um pagamento ou uma assinatura e troca o cartão. Os membros
   veem o histórico, a assinatura e as situações, sem os botões.
 
-Regras de plano, cota e histórico de compras em [PLANS.md](PLANS.md). Emails em [EMAILS.md](EMAILS.md).
+Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails em [EMAILS.md](EMAILS.md).
+
+> **Feature 033.** Cada pagamento confirmado abre um **período de 30 dias** do plano (o anual, 12
+> períodos), e a próxima cobrança do Asaas é reposicionada para o vencimento. O atraso não leva mais
+> ao Gratuito: a **conta fica congelada** até o pagamento. Os tokens comprados viram um **lote válido
+> por 30 dias**. Preços novos dos planos em [PLANS.md](PLANS.md#catálogo-e-preços).
 
 ---
 
@@ -85,8 +91,13 @@ O pacote de 1 milhão volta a ficar disponível quando a cotação ou os pacotes
 de R$ 5,00. No diálogo, o resumo mostra o valor em R$ e a conta, por exemplo "US$ 4,50 × cotação
 R$ 5,50".
 
+Os tokens comprados valem **30 dias a partir da confirmação do pagamento**
+(`PurchasedTokenValidityHours`, padrão 720 horas). Na confirmação, o pacote vira um lote com essa
+validade, em vez de somar a um saldo avulso (veja [PLANS.md](PLANS.md#tokens-comprados)).
+
 O preço dos **planos** continua o do catálogo (`Plans`): `MonthlyPrice` no mensal e o total anual com
-desconto no anual. Veja [PLANS.md](PLANS.md#catálogo-e-preços).
+desconto no anual. Desde a feature 033: Pro R$ 199, Business R$ 399, Business + BI R$ 990 (Basic R$
+120 e Max R$ 2.500 não mudaram). Veja [PLANS.md](PLANS.md#catálogo-e-preços).
 
 ---
 
@@ -138,9 +149,10 @@ stateDiagram-v2
 
 - Uma compra `paid` tem sempre `applied_at` preenchido: é ele que garante que o crédito ou o plano é
   aplicado **uma única vez**, mesmo com avisos repetidos.
-- **Estorno de tokens**: debita do saldo avulso o menor valor entre os tokens do pacote e o saldo
-  atual (o saldo não fica negativo por causa do estorno).
-- **Estorno de plano**: a assinatura é apagada no Asaas e cancelada com `ends_at = plan_renews_at`.
+- **Estorno de tokens**: o que resta do lote do pacote é retirado, e o lote aparece como "Estornado".
+  O que já foi consumido não é cobrado de volta.
+- **Estorno de plano**: os lotes do plano daquela compra, ativos ou a liberar, são retirados
+  ("Estornado"). A assinatura é apagada no Asaas e cancelada com `ends_at = plan_renews_at`.
   Nessa data, a rotina diária passa o agente para o Gratuito, com as configurações guardadas, e envia
   o email `plan-expired`.
 - **Cancelar uma compra pendente** (`POST purchases/{id}/cancel`, só o dono): apaga a cobrança no
@@ -166,27 +178,28 @@ Cada agente tem **no máximo uma assinatura ativa ou em atraso** (`avabot_agent_
 |---|---|---|
 | 1 | `Pending` | assinatura criada, esperando o primeiro pagamento |
 | 2 | `Active` | primeiro pagamento confirmado; renova a cada período |
-| 3 | `Overdue` | renovação vencida sem pagamento |
-| 4 | `Canceled` | cancelada pelo dono, troca para o Gratuito, 7 dias de atraso ou estorno |
+| 3 | `Overdue` | renovação vencida sem pagamento; desde a feature 033, o agente fica congelado |
+| 4 | `Canceled` | cancelada pelo dono, troca para o Gratuito ou estorno |
 | 5 | `Replaced` | substituída por uma assinatura nova (upgrade ou troca de mensal para anual) |
 | 6 | `Failed` | o primeiro pagamento foi recusado, expirou ou foi cancelado, a criação no Asaas falhou, ou o dono cancelou a assinatura ainda pendente |
 
 `GET agents/{id}/subscription` mostra a assinatura atual (ativa, em atraso ou cancelada ainda no
 período pago) ou, sem ela, a pendente; sem nenhuma, `status = "none"`. A resposta traz plano, ciclo,
-valor, forma, `card { brand, last4 }`, `nextDueDate`, `endsAt`, a troca agendada
-(`scheduledPlanKey`, `scheduledPlanName`, `scheduledBillingCycle`), o `pendingPurchaseId` (primeira
-cobrança de um upgrade em andamento ou renovação em aberto) e, só em atraso, `overdueSince` e
-`graceEndsAt` (`overdueSince` + `OverdueGraceDays`, a data em que o agente volta ao Gratuito).
+valor, forma, `card { brand, last4 }`, `nextDueDate` (vencimento do período em vigor e data da
+próxima cobrança), `endsAt`, a troca agendada (`scheduledPlanKey`, `scheduledPlanName`,
+`scheduledBillingCycle`), o `pendingPurchaseId` (primeira cobrança de um upgrade em andamento ou
+renovação em aberto), `frozen` (feature 033) e, só em atraso, `overdueSince`. O campo `graceEndsAt`
+**foi removido** na feature 033, junto com a tolerância.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: dono assina (upgrade, troca para anual ou primeira assinatura)
-    Pending --> Active: primeiro pagamento confirmado, plano aplicado
+    Pending --> Active: primeiro pagamento confirmado, período de 30 dias e lotes do plano
     Pending --> Failed: recusa, expiração ou cancelamento da primeira cobrança, ou falha no Asaas
-    Active --> Active: renovação paga (período e cota renovados)
-    Active --> Overdue: renovação vencida (PAYMENT_OVERDUE)
-    Overdue --> Active: renovação paga em até 7 dias
-    Overdue --> Canceled: 7 dias de atraso, agente vai para o Gratuito
+    Active --> Active: renovação paga até o vencimento (período colado ao anterior)
+    Active --> Overdue: vencimento sem pagamento (agente congelado)
+    Overdue --> Active: pagamento confirmado (período a partir da confirmação)
+    Overdue --> Canceled: dono cancela ou troca para o Gratuito (Gratuito na hora)
     Active --> Canceled: dono cancela ou troca para o Gratuito
     Active --> Replaced: nova assinatura confirmada (upgrade)
     Overdue --> Replaced: nova assinatura confirmada (upgrade)
@@ -212,8 +225,11 @@ stateDiagram-v2
   processar o cartão. Confira os dados." ou "Não foi possível gerar a cobrança. Confira o CPF ou CNPJ
   e os dados do pagador."); demais erros respondem `503`. Nos dois casos, a compra fica "Cancelada" e
   a assinatura `Failed`.
-- **O plano muda só na confirmação**, pela mesma rotina da feature 031 (agente, cota do mês e
-  histórico, numa transação), e o email `plan-changed` sai com a `paymentNote`.
+- **O plano muda só na confirmação**, pela mesma rotina da feature 031 (agente e histórico, numa
+  transação). Desde a feature 033, a confirmação abre o período de 30 dias (anual: 12 períodos), cria
+  os lotes do plano e reposiciona a próxima cobrança (veja
+  [Período de 30 dias e próxima cobrança](#período-de-30-dias-e-próxima-cobrança)). O email
+  `plan-changed` sai com a `paymentNote` e o vencimento.
 - Recursos em uso que seriam desligados seguem a regra da feature 028: sem `confirm: true`, `409`
   `plan_change_confirmation_required` com `{ pendingPurchaseId: null, lostFeatures }`.
 
@@ -221,7 +237,9 @@ stateDiagram-v2
 
 - Cria uma **assinatura nova** em `Pending`, com o valor cheio do novo período, **sem proporcional**.
 - No 1º pagamento confirmado: a nova fica `Active`, o plano muda, e a antiga é apagada no Asaas e
-  marcada `Replaced`.
+  marcada `Replaced`. Os lotes do plano anterior, ativos ou a liberar, são encerrados ("Substituído"),
+  e o período novo começa na confirmação, com a cota cheia do plano novo. Os lotes comprados não
+  mudam.
 - Sem pagamento, a antiga segue intacta e o agente continua no plano atual.
 - Pela troca de plano (`PUT agents/{id}/plan`), upgrade, troca de mensal para anual e plano pago sem
   assinatura respondem **`402` `payment_required`** ("Esta troca precisa de pagamento. Assine o plano
@@ -257,6 +275,10 @@ stateDiagram-v2
   será feita.".
 - Em `ends_at`, a rotina diária passa o agente para o Gratuito (configurações guardadas) e envia o
   email `plan-expired`. Uma assinatura nova confirmada antes disso anula essa volta ao Gratuito.
+- O lote do plano em vigor continua até a própria expiração. Não entra lote novo do plano.
+- **Com a conta congelada**, a cobertura já acabou: cancelar (ou trocar para o Gratuito) leva o agente
+  **na hora** ao Gratuito, as compras pendentes da assinatura ficam "Canceladas" e sai o email
+  `plan-expired`.
 - `DELETE agents/{id}/subscription` sem assinatura atual cancela a assinatura **pendente** (upgrade em
   andamento), que vira `Failed`; sem nenhuma, responde `400` "O agente não tem assinatura para
   cancelar.".
@@ -271,28 +293,66 @@ stateDiagram-v2
 - **PIX e boleto**: o Asaas gera a cobrança do período antes do vencimento, e o AvaBot envia o email
   `payment-pending`, com link para a página de plano do painel (`/admin/plan`), onde o QR Code e a
   linha digitável aparecem. O email nunca leva a uma página do Asaas.
-- **Renovação paga**: estende `plan_started_at` e `plan_renews_at` por um ciclo (um período vencido há
-  mais de um ciclo recomeça na data do pagamento), aplica a troca agendada, ajusta a cota do mês, tira
-  a assinatura do atraso, marca a compra **Renovação** como "Paga" e envia o email `plan-changed` com o
-  rótulo "Renovação do plano" e a `paymentNote`.
+- **Renovação paga**: abre o período seguinte pela regra de 30 dias (paga até o vencimento, começa no
+  dia do vencimento; paga com atraso, começa na confirmação), cria os lotes do plano, aplica a troca
+  agendada, reposiciona a próxima cobrança, tira a assinatura do atraso, marca a compra **Renovação**
+  como "Paga" e envia o email `plan-changed` com o rótulo "Renovação do plano", a `paymentNote` e o
+  vencimento.
 - **Valor da renovação**: se o valor cobrado bater com o do plano agendado, a renovação aplica o
   agendamento; se bater com o do plano atual (cobrança gerada antes do agendamento), mantém o plano
   atual; se não bater com nenhum, a compra fica "Em revisão".
 - A compra de renovação não pode ser cancelada por `POST purchases/{id}/cancel` (`400`); quem não
   quer renovar cancela a assinatura.
 
-### Atraso
+### Período de 30 dias e próxima cobrança
+
+Feature 033 (research R2 e R3). O Asaas não tem ciclo de 30 dias, então a assinatura continua
+`MONTHLY` ou `YEARLY`, e a API reposiciona a próxima cobrança a cada pagamento confirmado.
+
+- **Período**: começa na data da confirmação (Brasília) e vence 30 dias depois
+  (`PlanPeriodDays`). O plano vale até o fim do dia do vencimento. Exemplos: pago em 09/12 → vence
+  08/01; pago atrasado em 12/01 → vence 11/02.
+- **Renovação em dia**: paga até o vencimento, o período seguinte começa no dia do vencimento (08/01 →
+  vence 07/02), sem perder dias. O lote novo do plano libera quando o anterior expira.
+- **Upgrade e troca de mensal para anual**: o período começa na confirmação, mesmo antes do fim do
+  anterior.
+- **Anual**: um pagamento cobre 12 períodos (`AnnualPeriods`, 360 dias), com um lote do plano a cada
+  30 dias. A próxima cobrança anual vence no fim do 12º período.
+- **`nextDueDate`**: a cada confirmação, a API chama `UpdateSubscriptionAsync` com
+  `nextDueDate` = vencimento do período novo (o último dia coberto, não o dia seguinte) e
+  `updatePendingPayments: true`, para a cobrança já gerada também mudar. Sem esse ajuste, o ciclo
+  `MONTHLY` iria para o mesmo dia do mês seguinte (08/01 → 08/02, 31 dias).
+- **Falha no reposicionamento**: não desfaz a confirmação. Ela é só logada, e a rotina diária da
+  conciliação confere o vencimento no Asaas das assinaturas ativas e o reaplica se divergir.
+- `avabot_agents.plan_renews_at` é o fim da cobertura paga (00:00 de Brasília do dia seguinte ao
+  vencimento), e `avabot_agent_subscriptions.next_due_date` é o vencimento do período em vigor.
+
+A função pura `PlanPeriod.Compute` (`backend/AvaBot.Application/Services/Plans/PlanPeriod.cs`)
+concentra a regra, e o `TokenLotService` cria os lotes de cada subperíodo.
+
+### Atraso: conta congelada
+
+Desde a feature 033, o atraso **não leva mais ao Gratuito**. Um plano pago vencido sem pagamento
+**congela** o agente: ele para em todos os canais (site, widget, chat do painel, Telegram, WhatsApp e
+MCP), e o painel mostra o aviso com **"Pagar agora"** (só o dono). O congelamento é derivado da data
+(`plan_renews_at` passado, plano pago e assinatura não cancelada), sem job. Regras completas em
+[PLANS.md](PLANS.md#conta-congelada).
 
 | Momento | O que acontece |
 |---|---|
-| Vencimento (aviso `PAYMENT_OVERDUE` ou conciliação da compra pendente) | assinatura `Overdue`, `overdue_since` = vencimento, 1º email `payment-overdue`; o painel mostra "Pagamento em atraso desde 08/01. Pague até 15/01 para manter o plano." com "Pagar agora" (`overdueSince` e `graceEndsAt`) |
-| Vencimento + 3 dias (`OverdueSecondNoticeDays`) | 2º email `payment-overdue`, pela rotina diária |
-| Vencimento + 7 dias (`OverdueGraceDays`) | rotina diária: o agente volta para o **Gratuito**, com as configurações guardadas; a assinatura é apagada no Asaas e fica `Canceled` (sem `ends_at`); as compras pendentes dela ficam "Canceladas"; email `plan-expired` |
+| Fim do dia do vencimento | o agente fica **congelado**, na hora; nenhum lote novo do plano entra |
+| Aviso `PAYMENT_OVERDUE` (ou conciliação da compra pendente) | assinatura `Overdue`, `overdue_since` preenchido, email `payment-overdue` ("agente congelado"); **não** muda o plano |
+| Congelado há `OverdueSecondNoticeDays` dias (padrão 3) | lembrete `payment-overdue`, pela rotina diária |
+| Pagamento confirmado | período novo de 30 dias a partir da confirmação, lote novo do plano, próxima cobrança reposicionada; a assinatura volta a `Active` e os avisos são zerados |
+| Dono cancela ou troca para o Gratuito | Gratuito **na hora**, compras pendentes "Canceladas", email `plan-expired` |
 
 - Os dias contam pela data de Brasília.
-- Cada aviso de atraso sai uma única vez: `overdue_notices` guarda quantos já foram (0, 1 ou 2).
-- Uma renovação paga durante o atraso volta a assinatura para `Active` e zera os avisos.
+- Cada aviso sai uma única vez: `overdue_notices` guarda quantos já foram (0, 1 ou 2).
+- Configuração, base de conhecimento, integrações e tokens comprados ficam guardados. Os lotes
+  comprados continuam vencendo nas próprias datas.
 - O cartão recusado na renovação segue a mesma regra.
+- A tolerância de 7 dias (`OverdueGraceDays`) e a queda automática para o Gratuito da feature 032
+  **foram removidas**.
 
 ### Agentes antigos sem assinatura
 
@@ -342,8 +402,8 @@ A ação depende da situação da cobrança **relida no Asaas**, não só do nom
 | Evento típico | Situação no Asaas | Ação |
 |---|---|---|
 | `PAYMENT_CREATED` | pendente, cobrança de assinatura sem compra | grava a compra (primeira cobrança ou renovação "Aguardando pagamento") e, na renovação por PIX ou boleto, envia `payment-pending` |
-| `PAYMENT_CONFIRMED` / `PAYMENT_RECEIVED` | `CONFIRMED` / `RECEIVED` | libera: credita os tokens, aplica o plano ou renova |
-| `PAYMENT_OVERDUE` | `OVERDUE` | PIX ou boleto avulso: "Expirada". Renovação: assinatura "Em atraso" e email |
+| `PAYMENT_CONFIRMED` / `PAYMENT_RECEIVED` | `CONFIRMED` / `RECEIVED` | libera: cria o lote de tokens comprados, ou aplica o plano ou renova (período de 30 dias, lotes do plano e `nextDueDate` reposicionado) |
+| `PAYMENT_OVERDUE` | `OVERDUE` | PIX ou boleto avulso: "Expirada". Renovação: assinatura "Em atraso" e email `payment-overdue` (agente congelado); o plano não muda |
 | `PAYMENT_DELETED` | apagada ou não encontrada | "Cancelada" |
 | `PAYMENT_REFUNDED` / `PAYMENT_CHARGEBACK_REQUESTED` | estornada | "Estornada" e reversão |
 | `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` / `PAYMENT_REPROVED_BY_RISK_ANALYSIS` | (a recusa só chega pelo evento) | "Recusada" |
@@ -380,12 +440,12 @@ sequenceDiagram
     API->>API: confere o token em tempo constante
     API->>DB: grava o evento em avabot_payment_events (índice único)
     API->>Asaas: GET payments/{id} (confere situação e valor)
-    API->>DB: credita o saldo avulso, applied_at, compra "Paga" (uma transação)
-    API->>Fila: tokens-purchased com a paymentNote
+    API->>DB: cria o lote de 30 dias, applied_at, compra "Paga" (uma transação)
+    API->>Fila: tokens-purchased com a paymentNote e a validade
     API-->>Asaas: 200
     Painel->>API: GET purchases/{id}/payment
     API-->>Painel: status paid
-    Painel-->>Dono: "Pagamento confirmado" e tokens no saldo avulso
+    Painel-->>Dono: "Pagamento confirmado" e o lote em Tokens de IA
 ```
 
 ### Conciliação
@@ -397,8 +457,10 @@ primeira rodada é 1 minuto depois da subida da API; depois, uma a cada 10 minut
   são consultadas no Asaas (`GET payments/{id}`) e passam pela mesma rotina dos avisos. Um aviso
   perdido é recuperado em até 30 minutos.
 - **Uma vez por dia, na primeira rodada a partir das 06:00 UTC**:
-  - cobranças das assinaturas ativas ou em atraso que ainda não têm compra (renovações sem aviso);
-  - assinaturas em atraso: 2º aviso com 3 dias e Gratuito com 7 dias;
+  - cobranças das assinaturas ativas ou em atraso que ainda não têm compra (renovações sem aviso) e,
+    nas ativas, o `nextDueDate` no Asaas, reaplicado se divergir do vencimento esperado (feature 033);
+  - assinaturas em atraso: aviso de agente congelado (se o do `PAYMENT_OVERDUE` não saiu) e lembrete
+    com 3 dias congelado; sem volta ao Gratuito;
   - assinaturas canceladas com `ends_at` passado: Gratuito e email `plan-expired`;
   - agentes em plano pago sem assinatura: convite 7 dias antes de `plan_renews_at` e Gratuito na data.
 - Cada item roda no próprio escopo e é tratado isoladamente: um erro não para os outros.
@@ -508,11 +570,15 @@ instantes.". Contrato completo em
 | `Payments:MinimumChargeBrl` | `Payments__MinimumChargeBrl` | `5.00` | mínimo do Asaas por cobrança |
 | `Payments:PixExpirationHours` | `Payments__PixExpirationHours` | `24` | validade do PIX avulso |
 | `Payments:BoletoDueDays` | `Payments__BoletoDueDays` | `3` | vencimento do boleto, em dias corridos |
-| `Payments:OverdueGraceDays` | `Payments__OverdueGraceDays` | `7` | dias de atraso até o Gratuito |
-| `Payments:OverdueSecondNoticeDays` | `Payments__OverdueSecondNoticeDays` | `3` | dias de atraso do 2º aviso |
+| `Payments:OverdueSecondNoticeDays` | `Payments__OverdueSecondNoticeDays` | `3` | dias congelado até o lembrete `payment-overdue` |
 | `Payments:SubscriptionInviteDays` | `Payments__SubscriptionInviteDays` | `7` | antecedência do convite aos agentes antigos sem assinatura |
+| `Payments:PlanPeriodDays` | `Payments__PlanPeriodDays` | `30` | duração de cada período do plano, em dias (feature 033) |
+| `Payments:AnnualPeriods` | `Payments__AnnualPeriods` | `12` | períodos cobertos por um pagamento anual (feature 033) |
+| `Payments:PurchasedTokenValidityHours` | `Payments__PurchasedTokenValidityHours` | `720` | validade dos tokens comprados, a partir da confirmação (feature 033) |
 
-A cotação só muda por deploy. As compras já feitas mantêm o valor gravado.
+- `Payments:OverdueGraceDays` **foi removida** na feature 033: o atraso congela o agente em vez de
+  levá-lo ao Gratuito. Se ainda estiver em algum `appsettings` ou variável de ambiente, é ignorada.
+- A cotação só muda por deploy. As compras já feitas mantêm o valor gravado.
 
 ### Validação na subida e pagamento desligado
 
@@ -557,7 +623,7 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | # | Cenário | Resultado esperado |
 |---|---|---|
 | 1 | Preços | 5 milhões a R$ 24,75 e 10 milhões a R$ 49,50; 1 milhão indisponível (R$ 4,95) |
-| 2 | Tokens com PIX | QR Code e código; confirmar no Sandbox; em até 10 s "Pagamento confirmado", saldo avulso +5 milhões, "Paga · PIX" e email |
+| 2 | Tokens com PIX | QR Code e código; confirmar no Sandbox; em até 10 s "Pagamento confirmado", lote "Compra" de 5 milhões em Tokens de IA com validade de 30 dias, "Paga · PIX" e email |
 | 3 | Aviso repetido | reenviar o aviso pelo Sandbox não muda o saldo |
 | 4 | Cartão aprovado | crédito na hora, sem página do Asaas, "Cartão •••• final" no histórico |
 | 5 | Cartão recusado | mensagem de recusa, nada creditado, compra "Recusada" |
@@ -566,7 +632,7 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | 8 | Assinatura com PIX | Pro com PIX: o plano só muda depois da confirmação |
 | 9 | Downgrade | Business → Pro: "Muda para Pro na renovação de ...", plano continua Business |
 | 10 | Cancelamento | "Cancelada — vale até ...", sem cobranças pendentes no Sandbox |
-| 11 | Atraso | email de atraso; com 7 dias (ajustando a data da cobrança), Gratuito e email |
+| 11 | Atraso | depois do vencimento, agente congelado em todos os canais, aviso "Pagar agora" e email `payment-overdue`; pagar reativa com um período novo a partir da confirmação (cenários da feature 033 em [`quickstart.md`](../specs/033-plan-prices-token-expiry/quickstart.md)) |
 | 12 | Webhook sem token | `POST /api/webhooks/asaas` sem o header responde `401` |
 | 13 | Dados sensíveis | o número e o CVV do cartão de teste não aparecem nos logs nem no banco; só bandeira e final |
 | 14 | Membro | vê assinatura e histórico, sem botões de pagar ou cancelar |
@@ -606,7 +672,7 @@ LIMIT 50;
   compra ou assinatura pendente no banco reduz, mas não elimina, essa janela.
 - **Rotina diária sem marca persistente.** A marca "já rodou hoje" fica na memória do processo. Se a
   API reiniciar depois das 06:00 UTC, ou se houver mais de uma réplica, a rotina diária roda de novo
-  no mesmo dia. Os atrasos, os fins de assinatura e a volta ao Gratuito são protegidos pelo banco
+  no mesmo dia. Os avisos de congelamento, os fins de assinatura e a volta ao Gratuito são protegidos pelo banco
   (`overdue_notices`, situação da assinatura), mas o email **`subscription-required` pode sair
   repetido** nesse dia.
 - **Estorno de plano**: o agente vai para o Gratuito em `plan_renews_at`, e não para o plano anterior,
@@ -622,5 +688,9 @@ LIMIT 50;
 - Modelo de dados: [`data-model.md`](../specs/032-asaas-payments/data-model.md)
 - Contratos: [API](../specs/032-asaas-payments/contracts/api.md) e [UI](../specs/032-asaas-payments/contracts/ui.md)
 - Validação: [`quickstart.md`](../specs/032-asaas-payments/quickstart.md)
+- Período de 30 dias, conta congelada e lotes de tokens:
+  [`specs/033-plan-prices-token-expiry/spec.md`](../specs/033-plan-prices-token-expiry/spec.md)
+  ([`research.md`](../specs/033-plan-prices-token-expiry/research.md),
+  [`contracts/api.md`](../specs/033-plan-prices-token-expiry/contracts/api.md))
 - Planos e histórico de compras: [PLANS.md](PLANS.md)
 - Emails: [EMAILS.md](EMAILS.md)

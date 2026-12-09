@@ -135,10 +135,10 @@ export interface AgentSubscriptionInfo {
   scheduledBillingCycle: BillingCycle | null
   /** Compra pendente da assinatura (primeira cobrança ou renovação a pagar); mesmo id de `GET /purchases/{id}/payment`. */
   pendingPurchaseId: number | null
-  /** "2027-01-08": vencimento da cobrança em atraso (só com status `overdue`). */
+  /** "2027-01-08": data em que a conta congelou (só com status `overdue`). */
   overdueSince?: string | null
-  /** "2027-01-15": depois dessa data o agente volta ao Gratuito (só com status `overdue`). */
-  graceEndsAt?: string | null
+  /** Feature 033: plano vencido sem pagamento (substitui a tolerância `graceEndsAt` da 032). */
+  frozen: boolean
 }
 
 export interface SubscriptionCheckoutInfo {

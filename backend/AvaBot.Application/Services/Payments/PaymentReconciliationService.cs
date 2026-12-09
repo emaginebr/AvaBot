@@ -16,8 +16,9 @@ namespace AvaBot.Application.Services.Payments;
 /// Conciliacao dos pagamentos (feature 032, T044, research R6/R7/R9). Cobre avisos perdidos do Asaas:
 /// - a cada 10 minutos: compras Pending com mais de 5 minutos sao relidas no Asaas e aplicadas ou marcadas pela
 ///   mesma rotina dos avisos (PaymentApplyService);
-/// - uma vez por dia, a partir das 06:00 UTC: cobrancas das assinaturas sem compra (renovacoes), atrasos (avisos e
-///   volta ao Gratuito), fins de assinatura cancelada e agentes em plano pago sem assinatura.
+/// - uma vez por dia, a partir das 06:00 UTC: cobrancas das assinaturas sem compra (renovacoes) e o nextDueDate no
+///   Asaas (feature 033), avisos de agente congelado (o atraso nao leva mais ao Gratuito), fins de assinatura
+///   cancelada e agentes em plano pago sem assinatura.
 /// Cada item roda no proprio escopo e e tratado isoladamente: um erro nao para os outros. Sem Asaas:ApiKey, so a
 /// parte que nao fala com o Asaas roda (fins de assinatura e agentes sem assinatura).
 /// </summary>
@@ -166,7 +167,7 @@ public class PaymentReconciliationService : BackgroundService
         foreach (var id in current)
             await IsolatedAsync("cobrancas da assinatura", id, sp => SyncSubscriptionPaymentsAsync(sp, id, cancellationToken), cancellationToken);
 
-        // (a) atrasos: segundo aviso e volta ao Gratuito.
+        // (a) atrasos (feature 033): aviso de agente congelado e lembrete; sem volta ao Gratuito.
         foreach (var id in overdue)
             await IsolatedAsync("atraso da assinatura", id, async sp =>
             {
@@ -218,6 +219,11 @@ public class PaymentReconciliationService : BackgroundService
             var remote = await asaas.GetPaymentAsync(payment.Id, cancellationToken);
             await apply.SyncAsync(purchase, remote);
         }
+
+        // Feature 033 (T028): a proxima cobranca no Asaas acompanha o fim do periodo (reaplica se divergir).
+        var refreshed = await subscriptions.GetByIdAsync(subscriptionId);
+        if (refreshed != null)
+            await hook.ReconcileNextDueDateAsync(refreshed, list.Data, cancellationToken);
     }
 
     private async Task IsolatedAsync(string what, long id, Func<IServiceProvider, Task> work, CancellationToken cancellationToken)

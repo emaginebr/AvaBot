@@ -15,13 +15,13 @@ public interface IAiConnectionResolver
     AiConnection Own(AiProvider provider, AiApiFormat? format, string? baseUrl, string model, string apiKey);
 }
 
-/// <summary>Cota mensal de tokens dos modelos da AvaBot (feature 027, research R5).</summary>
+/// <summary>Saldo de tokens dos modelos da AvaBot (feature 027; feature 033: lotes com validade).</summary>
 public interface ITokenQuotaService
 {
     /// <summary>Lanca TokenQuotaExceededException (e conta a mensagem bloqueada) quando nao ha saldo.</summary>
     Task EnsureAvailableAsync(long agentId, CancellationToken cancellationToken = default);
 
-    /// <summary>Debita tokens do mes; nunca lanca (falha vira aviso no log).</summary>
+    /// <summary>Debita dos lotes pela expiracao mais proxima; nunca lanca (falha vira aviso no log).</summary>
     Task DebitAsync(long agentId, long tokens);
 
     Task<DTO.TokenQuotaInfo> GetStatusAsync(long agentId, bool appliesToAgent);

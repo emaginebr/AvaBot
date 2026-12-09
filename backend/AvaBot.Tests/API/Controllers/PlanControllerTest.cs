@@ -61,6 +61,39 @@ public class PlanControllerTest
     }
 
     [Fact]
+    public void GetCatalog_ShouldFlagConsultingOnlyOnMax_AsAJsonField()
+    {
+        var ok = Assert.IsType<OkObjectResult>(Create(_ctx).GetCatalog());
+        var plans = Assert.IsType<Result<PlanCatalogInfo>>(ok.Value).Dados!.Plans;
+
+        // Feature 033 (T021): "consulting" so no Max; nos demais vem false.
+        Assert.Equal(new[] { PlanKeys.Max }, plans.Where(p => p.Consulting).Select(p => p.Key));
+        Assert.Equal(PlanKeys.All.Count, plans.Count);
+        using var json = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(plans.Single(p => p.Key == PlanKeys.Max)));
+        Assert.True(json.RootElement.GetProperty("consulting").GetBoolean());
+    }
+
+    [Fact]
+    public void GetCatalog_ShouldShowTheNewPrices_WithTheAnnualDerivedFromTheMonthly()
+    {
+        // O contexto de pagamento usa precos fixos de cenario; aqui volta aos da feature 033.
+        foreach (var plan in PlansSettings.CreateDefault().Items)
+            _ctx.Plans.Find(plan.Key)!.MonthlyPrice = plan.MonthlyPrice;
+
+        var ok = Assert.IsType<OkObjectResult>(Create(_ctx).GetCatalog());
+        var plans = Assert.IsType<Result<PlanCatalogInfo>>(ok.Value).Dados!.Plans.ToDictionary(p => p.Key);
+
+        Assert.Equal(199m, plans[PlanKeys.Pro].MonthlyPrice);
+        Assert.Equal(399m, plans[PlanKeys.Business].MonthlyPrice);
+        Assert.Equal(990m, plans[PlanKeys.BusinessBI].MonthlyPrice);
+        Assert.Equal(159.20m, plans[PlanKeys.Pro].AnnualMonthlyPrice);
+        Assert.Equal(1910.40m, plans[PlanKeys.Pro].AnnualTotalPrice);
+        Assert.Equal(3830.40m, plans[PlanKeys.Business].AnnualTotalPrice);
+        Assert.Equal(9504m, plans[PlanKeys.BusinessBI].AnnualTotalPrice);
+        Assert.All(plans.Values, p => Assert.Equal(p.AnnualMonthlyPrice * 12, p.AnnualTotalPrice));
+    }
+
+    [Fact]
     public void GetCatalog_ShouldShowPaymentOff_WithoutTheKey()
     {
         _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
@@ -157,7 +190,7 @@ public class PlanControllerTest
         var body = Assert.IsType<Result<PaymentCheckoutInfo>>(result.Value);
         Assert.Equal("Pagamento criado", body.Mensagem);
         Assert.Equal("000201", body.Dados!.Pix!.Payload);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.Empty(_ctx.TokenLotRepo.Items);
     }
 
     [Fact]
@@ -170,7 +203,7 @@ public class PlanControllerTest
 
         Assert.Equal(201, result.StatusCode);
         Assert.Equal("Pagamento confirmado", Assert.IsType<Result<PaymentCheckoutInfo>>(result.Value).Mensagem);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase && l.TokensGranted == 5_000_000);
     }
 
     [Fact]

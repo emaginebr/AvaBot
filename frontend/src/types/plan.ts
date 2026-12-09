@@ -24,7 +24,13 @@ export interface PlanInfo extends PlanFeatures {
   annualDiscountPercent: number
   annualMonthlyPrice: number
   annualTotalPrice: number
+  /** Tokens de cada período de 30 dias (o nome do campo ficou da feature 028). */
   monthlyTokens: number
+  /**
+   * Feature 033: consultoria personalizada (só no Max). Informativo: não é um `PlanFeature`, não
+   * entra em `lostFeatures` nem trava recursos.
+   */
+  consulting: boolean
 }
 
 export interface PlanCatalogInfo {
@@ -64,6 +70,12 @@ export interface AgentPlanInfo {
   history: AgentPlanHistoryInfo[]
   /** Feature 032: troca agendada para a próxima renovação (downgrade pago ou anual → mensal); nula sem agendamento. */
   scheduled?: AgentPlanScheduledInfo | null
+  /** Feature 033: "2027-01-08", vencimento do período pago em vigor (data de Brasília); nulo no Gratuito. */
+  expiresOn: string | null
+  /** Feature 033: plano pago vencido sem pagamento (agente pausado em todos os canais). */
+  frozen: boolean
+  /** Feature 033: compra em aberto para o "Pagar agora" da conta congelada. */
+  pendingPurchaseId: number | null
 }
 
 export interface AgentPlanScheduledInfo {

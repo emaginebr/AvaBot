@@ -1,1 +1,1 @@
-Pagamento em atraso: plano do agente {{agentName}}
+Agente congelado: o plano do agente {{agentName}} venceu

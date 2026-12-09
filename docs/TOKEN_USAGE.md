@@ -1,9 +1,9 @@
 # Consumo de tokens
 
 > Registro do consumo de tokens de cada consulta ao provedor de IA (feature 026, ajustado pelas
-> features 027 e 028).
+> features 027, 028 e 033).
 
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-09
 
 ---
 
@@ -12,15 +12,15 @@ feature 027, o provedor pode ser OpenAI, Qwen ou Claude, nos modelos da AvaBot o
 agente (veja [AI_MODELS.md](AI_MODELS.md)). No painel, o consumo aparece no cartão **Consumo de
 tokens** do dashboard.
 
-Este registro é a medição; a **cota mensal** dos modelos da AvaBot é outra tabela
-(`avabot_agent_token_balances`), debitada na hora pelas mesmas rodadas. Veja
-[AI_MODELS.md](AI_MODELS.md#cota-mensal-de-tokens).
+Este registro é a medição; o **saldo** dos modelos da AvaBot fica em outra tabela
+(`avabot_agent_token_lots`), debitada na hora pelas mesmas rodadas. Veja
+[AI_MODELS.md](AI_MODELS.md#saldo-de-tokens).
 
-Desde a feature 028, a cota mensal não vem mais de `AvaBotModels:MonthlyTokenQuota` (removida): ela
-é a do **plano** do agente (0 a 10 milhões de tokens por mês). Quando o saldo mensal acaba, o
-consumo sai dos **tokens avulsos** do agente (`avabot_agents.extra_token_balance`), que não expiram.
-A medição desta página não muda: toda rodada é registrada, venha o débito do saldo mensal, do
-avulso ou de nenhum dos dois (modelos próprios). Veja [PLANS.md](PLANS.md#tokens).
+Desde a feature 033, o saldo é feito de **lotes com validade**: os do plano (a cota do plano a cada
+período de 30 dias) e os comprados (válidos por 30 dias). O consumo sai do lote que expira primeiro, e
+o saldo avulso sem validade (`avabot_agents.extra_token_balance`) deixou de existir. A medição desta
+página não muda: toda rodada é registrada, venha o débito de um lote ou de nenhum (modelos próprios).
+Veja [PLANS.md](PLANS.md#tokens).
 
 ## O que é registrado
 
@@ -148,4 +148,4 @@ A feature 027 desligou essa geração: os trechos são gravados com o vetor vazi
 não chama nenhum provedor de IA. Por isso:
 - o tipo **Base de conhecimento** (`usage_type = 4`, `operation = 'embedding'`) não recebe
   registros novos; os antigos continuam na tabela e no cartão, nos períodos em que existiram;
-- enviar documentos não consome a cota dos modelos da AvaBot nem os tokens avulsos.
+- enviar documentos não consome os tokens dos modelos da AvaBot (nem do plano, nem comprados).

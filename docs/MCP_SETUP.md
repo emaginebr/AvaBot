@@ -3,7 +3,7 @@
 > Como conectar o Claude, o Cursor, o VS Code ou outro assistente compatível com MCP (Model Context Protocol) a um agente do AvaBot, para que ele configure e inspecione o agente por conversa. E como o próprio agente usa as mesmas funções no chat do painel.
 
 **Created:** 2026-10-12
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-09
 
 ---
 
@@ -211,7 +211,8 @@ Listas são paginadas (`page`, `pageSize`); o assistente pede as próximas pági
 | Informar o token do bot do Telegram ou regenerar o segredo do webhook | Painel, Agentes > (agente) > Telegram |
 | Parear o WhatsApp (QR code) ou desconectar | Painel, Agentes > (agente) > WhatsApp |
 | Enviar arquivos binários para a base | Painel, Base de conhecimento (só `.md`) |
-| Trocar de plano ou comprar tokens avulsos | Painel, Plano (dono) |
+| Trocar de plano ou pagar o plano vencido | Painel, Plano (dono) |
+| Comprar tokens | Painel, Tokens de IA (dono) |
 | Gerenciar membros, convites e tokens | Painel |
 
 Quando o assistente precisa de uma credencial, ele responde com a orientação de onde informá-la no painel.

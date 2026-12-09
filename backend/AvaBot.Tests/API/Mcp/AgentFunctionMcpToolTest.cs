@@ -207,4 +207,42 @@ public class AgentFunctionMcpToolTest
         Assert.Equal(2, result.Content.Count);
         Assert.Contains("parcial", McpTestContext.Text(result));
     }
+
+    // ---------- Conta congelada (feature 033, T038) ----------
+
+    [Fact]
+    public async Task Invoke_ShouldRefuseEveryTool_WithThePlanExpiredMessage_WhenFrozen()
+    {
+        _ctx.Arrange(PlanKeys.Business);
+        var freeze = new Mock<AvaBot.Application.Services.Plans.IAgentFreezeService>();
+        freeze.Setup(f => f.GetAsync(It.IsAny<Agent>()))
+            .ReturnsAsync(new AvaBot.Application.Services.Plans.AgentFreezeState(true, new DateOnly(2026, 12, 4)));
+        _ctx.Services.AddSingleton(freeze.Object);
+
+        foreach (var name in new[] { "quem_sou_eu", "obter_agente", "atualizar_agente" })
+        {
+            var result = await Tool(name).InvokeAsync(McpTestContext.Context(name,
+                McpTestContext.Arguments(("description", "nova")), services: _ctx.Provider));
+
+            Assert.True(result.IsError);
+            Assert.Equal("O plano do agente venceu em 04/12/2026. O dono precisa pagar para reativar.", McpTestContext.Text(result));
+        }
+
+        Assert.Empty(_ctx.WrittenLogs);
+        _ctx.Agents.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Invoke_ShouldRun_WhenTheFreezeServiceSaysNotFrozen()
+    {
+        _ctx.Arrange(PlanKeys.Business);
+        var freeze = new Mock<AvaBot.Application.Services.Plans.IAgentFreezeService>();
+        freeze.Setup(f => f.GetAsync(It.IsAny<Agent>())).ReturnsAsync(AvaBot.Application.Services.Plans.AgentFreezeState.NotFrozen);
+        _ctx.Services.AddSingleton(freeze.Object);
+
+        var result = await Tool("quem_sou_eu").InvokeAsync(McpTestContext.Context("quem_sou_eu", services: _ctx.Provider));
+
+        Assert.NotEqual(true, result.IsError);
+        freeze.Verify(f => f.GetAsync(It.Is<Agent>(a => a.AgentId == McpTestContext.AgentId)), Times.Once);
+    }
 }

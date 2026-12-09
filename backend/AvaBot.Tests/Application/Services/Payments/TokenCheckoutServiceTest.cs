@@ -81,7 +81,7 @@ public class TokenCheckoutServiceTest
         Assert.Equal(new DateTime(2026, 12, 9, 15, 0, 0, DateTimeKind.Utc), checkout.Pix.ExpiresAt);
         Assert.Null(checkout.Boleto);
         Assert.Equal(PaymentCheckoutFactory.PixPendingMessage, checkout.Message);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class TokenCheckoutServiceTest
         Assert.Equal("8829", checkout.Card!.Last4);
         Assert.Equal("MASTERCARD", checkout.Card.Brand);
         Assert.Equal(PaymentCheckoutFactory.PaidMessage, checkout.Message);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase && l.TokensGranted == 5_000_000);
         var purchase = Assert.Single(_ctx.Purchases.Items);
         Assert.Equal(PurchasePaymentStatus.Paid, purchase.PaymentStatus);
         Assert.Equal("8829", purchase.CardLast4);
@@ -162,7 +162,7 @@ public class TokenCheckoutServiceTest
         Assert.Equal("pending", checkout.Status);
         Assert.Equal(PaymentCheckoutFactory.CardPendingMessage, checkout.Message);
         Assert.Null(checkout.Pix);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class TokenCheckoutServiceTest
         var purchase = Assert.Single(_ctx.Purchases.Items);
         Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
         Assert.Null(purchase.AsaasPaymentId);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class TokenCheckoutServiceTest
     public async Task Start_WithApprovedCard_ShouldAnswerPendingApply_WhenTheCreditFails()
     {
         CreatedIs(r => Payment("pay_3", AsaasPaymentStatus.CONFIRMED, r.Value, AsaasBillingType.CREDIT_CARD));
-        _ctx.Balances.Setup(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>())).ThrowsAsync(new InvalidOperationException("banco"));
+        _ctx.TokenPackRepo.Setup(r => r.AddAsync(It.IsAny<AgentTokenPack>())).ThrowsAsync(new InvalidOperationException("banco"));
 
         var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, Card(), RemoteIp);
 
@@ -304,7 +304,7 @@ public class TokenCheckoutServiceTest
 
         Assert.Equal(PurchasePaymentStatus.Paid, pending.PaymentStatus);
         Assert.Equal(2, _ctx.Purchases.Items.Count);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase && l.TokensGranted == 5_000_000);
     }
 
     [Fact]

@@ -286,7 +286,7 @@ public class PlanControllerTest : TestBase
         }
 
         var quota = (await Api($"agents/{created.AgentId}/token-quota").GetJsonAsync<ApiResult<TokenQuotaPlanResponse>>()).Dados!;
-        quota.ExtraTokens.Should().Be(0);
+        quota.PurchasedTokens.Should().Be(0);
         var packs = (await Api($"agents/{created.AgentId}/token-packs").GetJsonAsync<ApiResult<TokenPackListResponse>>()).Dados!;
         packs.Packs.Should().BeEmpty();
     }
@@ -304,7 +304,7 @@ public class PlanControllerTest : TestBase
 
         body.Mensagem.Should().Be("Escolha um pacote da lista.");
         var quota = (await Api($"agents/{created.AgentId}/token-quota").GetJsonAsync<ApiResult<TokenQuotaPlanResponse>>()).Dados!;
-        quota.ExtraTokens.Should().Be(0);
+        quota.PurchasedTokens.Should().Be(0);
     }
 
     [Fact]
@@ -446,11 +446,10 @@ public class PlanPreviewResponse
 
 public class TokenQuotaPlanResponse
 {
-    public long MonthlyQuotaTokens { get; set; }
-    public long MonthlyUsedTokens { get; set; }
-    public long MonthlyRemainingTokens { get; set; }
-    public long ExtraTokens { get; set; }
-    public long RemainingTokens { get; set; }
+    // Feature 033: saldo por lotes.
+    public long AvailableTokens { get; set; }
+    public long PlanTokens { get; set; }
+    public long PurchasedTokens { get; set; }
     public string Status { get; set; } = string.Empty;
 }
 

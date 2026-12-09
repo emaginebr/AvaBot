@@ -21,10 +21,19 @@ import {
 } from '../../components/admin/payments/checkout/checkoutParams'
 import type { CheckoutParams, CheckoutUrlOptions, CheckoutUrlStep } from '../../components/admin/payments/checkout/checkoutParams'
 import { formatBrl, formatCardSummary, formatDateOnly, formatInteger, formatUsd } from '../../components/admin/payments/paymentFormat'
-import { CYCLE_LABELS, annualDiscountOf, formatTokenAmount, gainedFeatures } from '../../components/admin/plans/planFormat'
+import {
+  CONSULTING_SHORT_LABEL,
+  CONSULTING_TIP,
+  CYCLE_LABELS,
+  PLAN_TOKENS_LABEL,
+  annualDiscountOf,
+  formatTokenAmount,
+  gainedFeatures,
+} from '../../components/admin/plans/planFormat'
 import { purchaseTitleOf } from '../../components/admin/plans/purchaseFormat'
 import Alert from '../../components/admin/ui/Alert'
 import Button, { ButtonLink } from '../../components/admin/ui/Button'
+import InfoTooltip from '../../components/admin/ui/InfoTooltip'
 import type { KeyValueItem } from '../../components/admin/ui/KeyValueList'
 import PageHeader from '../../components/admin/ui/PageHeader'
 import Skeleton from '../../components/admin/ui/Skeleton'
@@ -341,9 +350,20 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
     summaryLines.push({ label: 'Ciclo', value: CYCLE_LABELS[cycle] })
     if (targetPlan) {
       summaryLines.push({
-        label: 'Tokens do mês',
+        label: PLAN_TOKENS_LABEL,
         value: targetPlan.monthlyTokens > 0 ? formatTokenAmount(targetPlan.monthlyTokens) : 'Sem tokens incluídos',
       })
+      if (targetPlan.consulting) {
+        summaryLines.push({
+          label: 'Consultoria',
+          value: (
+            <span className="inline-flex items-center gap-1">
+              {CONSULTING_SHORT_LABEL}
+              <InfoTooltip label={CONSULTING_SHORT_LABEL}>{CONSULTING_TIP}</InfoTooltip>
+            </span>
+          ),
+        })
+      }
     }
     if (purchaseId == null) summaryLines.push({ label: 'Vale a partir de', value: 'Confirmação do pagamento' })
   } else if (isTokens) {
@@ -363,7 +383,7 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
       : isSubscription && targetPlan
         ? cycle === 'annual'
           ? `Equivale a ${formatBrl(targetPlan.annualMonthlyPrice)} por mês`
-          : 'Renova todo mês até você cancelar.'
+          : 'Renova a cada 30 dias até você cancelar.'
         : null,
   }
 
@@ -447,7 +467,7 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
       return frame(<GuardError title="Este plano não está disponível para assinatura." back={backToPlan} />)
     }
     if (isTokens && !packInCatalog) {
-      return frame(<GuardError title="Este pacote não está disponível." back={{ to: '/admin/ai-models', label: 'Voltar para Modelos de IA' }} />)
+      return frame(<GuardError title="Este pacote não está disponível." back={originTarget.done} />)
     }
   }
 
@@ -607,7 +627,7 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         historyTo={origin === 'compras' ? '/admin/purchases' : '/admin/plan#plano-historico'}
         paidMessage={
           isTokens
-            ? `${tokens != null ? formatInteger(tokens) : 'Os'} tokens adicionados ao saldo avulso.`
+            ? `${tokens != null ? formatInteger(tokens) : 'Os'} tokens adicionados ao saldo, válidos por 30 dias.`
             : `O agente agora está no plano ${planName}.`
         }
         paidDetails={paidDetails}

@@ -10,7 +10,10 @@ interface LoadedState {
 
 const FAILURE_MESSAGE = 'Não foi possível carregar o saldo de tokens'
 
-/** Saldo de tokens do mês do agente (feature 027). Resposta presa ao agente + recarga. */
+/**
+ * Saldo de tokens do agente (features 027 e 033): soma dos lotes ativos, próxima expiração e
+ * consumo do mês. Resposta presa ao agente + recarga.
+ */
 export const useTokenQuota = (agentId: number | null) => {
   const [reloadToken, setReloadToken] = useState(0)
   const [state, setState] = useState<LoadedState | null>(null)

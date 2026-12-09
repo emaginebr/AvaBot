@@ -68,11 +68,11 @@ public class AgentProfile : Profile
             .ForMember(d => d.BillingCycle, opt => opt.Ignore())
             .ForMember(d => d.PlanStartedAt, opt => opt.Ignore())
             .ForMember(d => d.PlanRenewsAt, opt => opt.Ignore())
-            .ForMember(d => d.ExtraTokenBalance, opt => opt.Ignore())
             .ForMember(d => d.Image, opt => opt.Ignore())
             // Feature 030: a imagem pronta so muda pelo AgentImageService.
             .ForMember(d => d.ImagePreset, opt => opt.Ignore())
             .ForMember(d => d.PlanChanges, opt => opt.Ignore())
-            .ForMember(d => d.TokenPacks, opt => opt.Ignore());
+            .ForMember(d => d.TokenPacks, opt => opt.Ignore())
+            .ForMember(d => d.TokenLots, opt => opt.Ignore());
     }
 }

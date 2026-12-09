@@ -30,9 +30,31 @@ export const formatTokenAmount = (tokens: number) => {
   return integerFormat.format(tokens)
 }
 
-/** "1 milhão de tokens/mês" ou "Sem tokens incluídos". */
+/** Feature 033: os tokens do plano valem por períodos de 30 dias a partir do pagamento. */
+export const PLAN_TOKENS_PERIOD = 'a cada 30 dias'
+
+/** "1 milhão" / "500 mil" (rótulo de tokens dos planos). */
+const formatPlanTokenAmount = (tokens: number) =>
+  tokens >= 1_000_000 ? formatTokenAmount(tokens) : `${decimalFormat.format(tokens / 1_000)} mil`
+
+/** "3 milhões de tokens a cada 30 dias", "500 mil tokens a cada 30 dias" ou "Sem tokens incluídos". */
 export const formatPlanTokens = (tokens: number) =>
-  tokens > 0 ? `${formatTokenAmount(tokens)}${tokens >= 1_000_000 ? ' de' : ''} tokens/mês` : 'Sem tokens incluídos'
+  tokens > 0
+    ? `${formatPlanTokenAmount(tokens)}${tokens >= 1_000_000 ? ' de' : ''} tokens ${PLAN_TOKENS_PERIOD}`
+    : 'Sem tokens incluídos'
+
+/** Rótulo do bloco de tokens no resumo do plano atual e no checkout. */
+export const PLAN_TOKENS_LABEL = 'Tokens a cada 30 dias'
+
+/** Feature 033: item informativo do Max (não é um `PlanFeature`). */
+export const CONSULTING_LABEL = 'Consultoria personalizada'
+
+/** Rótulo curto da consultoria onde falta espaço (resumo compacto do checkout). */
+export const CONSULTING_SHORT_LABEL = 'Personalizável'
+
+/** Texto da dica da consultoria (contracts/ui.md). */
+export const CONSULTING_TIP =
+  'Um consultor da AvaBot acompanha a sua conta e adapta o agente às necessidades do seu negócio: configuração, base de conhecimento, integrações e ajustes ao longo do uso.'
 
 /** Economia do anual em reais (0 no Gratuito). */
 export const annualSavings = (plan: PlanInfo) => Math.max(0, plan.monthlyPrice * 12 - plan.annualTotalPrice)

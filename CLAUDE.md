@@ -1,6 +1,6 @@
 # AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-12-08 (unified 2026-12-08)
+Auto-generated from all feature plans. Last updated: 2026-12-09 (unified 2026-12-09)
 
 ## Constitution
 
@@ -49,6 +49,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `AddAgentPurchases`: tabela `avabot_agent_purchases` (ligada ao agente, índice `(agent_id, created_at desc)`) com carga inicial das trocas de plano e dos pacotes de tokens. (031-plan-purchase-emails)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `IHttpClientFactory` (Asaas REST v3, skill `dotnet-asaas`: PIX, boleto, cartão de crédito sem redirecionar e assinaturas), `BackgroundService` (conciliação), emails da feature 025. **Nenhuma dependência nova.** (032-asaas-payments)
 - PostgreSQL. Migração `AddAsaasPayments`: colunas de pagamento em `avabot_agent_purchases` e de pagador em `avabot_users`, tabelas `avabot_agent_subscriptions` e `avabot_payment_events`. Nenhum dado de cartão é gravado. (032-asaas-payments)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, Asaas REST v3 já integrado (`nextDueDate` reposicionado a cada pagamento), `BackgroundService` de conciliação. **Nenhuma dependência nova.** (033-plan-prices-token-expiry)
+- PostgreSQL. Migração `PlanPeriodsAndTokenLots`: tabela `avabot_agent_token_lots` (lotes de tokens com início e expiração) e remoção de `avabot_agents.extra_token_balance`, sem conversão de dados. (033-plan-prices-token-expiry)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -113,9 +115,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 033-plan-prices-token-expiry: Added preços novos (Pro R$ 199, Business R$ 399, Business + BI R$ 990), "Consultoria personalizada" no Max, plano em períodos de 30 dias a partir do pagamento com conta congelada no vencimento, tokens em lotes com validade (plano: o período; compra: 30 dias) consumidos pela expiração mais próxima, e página "Tokens de IA". **Nenhuma dependência nova.**
 - 032-asaas-payments: Added pagamento pelo Asaas (PIX, boleto e cartão de crédito no próprio painel, sem dados de cartão guardados), pacotes de tokens a US$ 0,90 por milhão convertidos por cotação fixa, assinatura recorrente dos planos (upgrade na confirmação, downgrade agendado, Gratuito após 7 dias de atraso), webhook idempotente e conciliação. **Nenhuma dependência nova.**
 - 031-plan-purchase-emails: Added emails de troca de plano (upgrade, downgrade, ciclo) e de compra de tokens para o dono, e histórico de compras por agente (página de plano) e da conta (`/admin/purchases`), sem cobrança. **Nenhuma dependência nova.**
-- 030-agent-preset-images: Added galeria de imagens prontas para o agente (Ava e Bia), escolhida pelo dono no cartão "Imagem do agente", com a mesma regra de plano da imagem própria (personalização). **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

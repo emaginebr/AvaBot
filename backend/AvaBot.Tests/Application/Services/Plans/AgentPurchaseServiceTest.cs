@@ -80,11 +80,11 @@ public class AgentPurchaseServiceTest
 
     [Theory]
     [InlineData(PlanKeys.Basic, BillingCycle.Monthly, 120)]
-    [InlineData(PlanKeys.Business, BillingCycle.Monthly, 990)]
+    [InlineData(PlanKeys.Business, BillingCycle.Monthly, 399)] // feature 033: novos precos
     [InlineData(PlanKeys.Basic, BillingCycle.Annual, 1152)]
-    [InlineData(PlanKeys.Business, BillingCycle.Annual, 9504)]
+    [InlineData(PlanKeys.Business, BillingCycle.Annual, 3830.4)]
     [InlineData(PlanKeys.Max, BillingCycle.Annual, 24000)]
-    public void Amount_ShouldUseTheMonthlyPriceOrTheAnnualTotal(string key, BillingCycle cycle, int expected)
+    public void Amount_ShouldUseTheMonthlyPriceOrTheAnnualTotal(string key, BillingCycle cycle, double expected)
     {
         Assert.Equal((decimal)expected, AgentPurchaseService.Amount(Plan(key), cycle));
     }
@@ -119,7 +119,7 @@ public class AgentPurchaseServiceTest
         Assert.Equal("Business", saved.ToPlanName);
         Assert.Equal(BillingCycle.Annual, saved.BillingCycle);
         Assert.Null(saved.Tokens);
-        Assert.Equal(9504m, saved.Amount);
+        Assert.Equal(3830.4m, saved.Amount); // Business 399 x 12 com 20% (feature 033)
         Assert.Equal("BRL", saved.Currency);
         Assert.Equal(PurchasePaymentStatus.NotCharged, saved.PaymentStatus);
         Assert.Equal(UserId, saved.UserId);

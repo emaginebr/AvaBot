@@ -86,6 +86,9 @@ const useChatWidget = (
 
   const chat = useChat(wsUrl)
 
+  // Os dois efeitos abaixo sincronizam com os cookies do navegador (estado externo ao React) ao abrir
+  // o widget e ao carregar a configuração; o setState neles é intencional.
+  /* eslint-disable react-hooks/set-state-in-effect */
   // Reset state when widget is closed and reopened (if no choice was made)
   useEffect(() => {
     if (widgetOpen && !choiceMadeRef.current && config) {
@@ -133,6 +136,7 @@ const useChatWidget = (
       setCollectState({ phase: 'collecting', pendingFields: remaining, currentField: firstField, collectedData: data })
     }
   }, [config, slug])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // When phase becomes 'starting', call start-session
   useEffect(() => {
@@ -180,6 +184,28 @@ const useChatWidget = (
       ])
     })
   }, [collectState.phase, collectState.collectedData, slug])
+
+  // Start fresh collection flow (when cookies are invalid)
+  const startFreshFlow = useCallback(() => {
+    if (!config) return
+    const fields: string[] = []
+    if (config.collectName) fields.push('name')
+    if (config.collectEmail) fields.push('email')
+    if (config.collectPhone) fields.push('phone')
+
+    if (fields.length === 0) {
+      setCollectState({ phase: 'starting', pendingFields: [], currentField: null, collectedData: {} })
+    } else {
+      const firstField = fields[0]
+      const remaining = fields.slice(1)
+      const data: ChatSessionStartInfo = {}
+      setCollectMessages(prev => [
+        ...prev,
+        { role: 'assistant', content: getPrompt(firstField, data) },
+      ])
+      setCollectState({ phase: 'collecting', pendingFields: remaining, currentField: firstField, collectedData: data })
+    }
+  }, [config])
 
   // Handle action button selection (returning user)
   const handleActionSelect = useCallback((optionText: string) => {
@@ -290,29 +316,7 @@ const useChatWidget = (
         startFreshFlow()
       })
     }
-  }, [slug, chat])
-
-  // Start fresh collection flow (when cookies are invalid)
-  const startFreshFlow = useCallback(() => {
-    if (!config) return
-    const fields: string[] = []
-    if (config.collectName) fields.push('name')
-    if (config.collectEmail) fields.push('email')
-    if (config.collectPhone) fields.push('phone')
-
-    if (fields.length === 0) {
-      setCollectState({ phase: 'starting', pendingFields: [], currentField: null, collectedData: {} })
-    } else {
-      const firstField = fields[0]
-      const remaining = fields.slice(1)
-      const data: ChatSessionStartInfo = {}
-      setCollectMessages(prev => [
-        ...prev,
-        { role: 'assistant', content: getPrompt(firstField, data) },
-      ])
-      setCollectState({ phase: 'collecting', pendingFields: remaining, currentField: firstField, collectedData: data })
-    }
-  }, [config])
+  }, [slug, chat, startFreshFlow])
 
   const handleCollectResponse = useCallback((content: string) => {
     const { currentField, pendingFields, collectedData } = collectState

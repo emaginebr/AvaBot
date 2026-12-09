@@ -1,12 +1,12 @@
 namespace AvaBot.Infra.Interfaces.Repository;
 
 /// <summary>
-/// Saldo mensal de tokens por agente (feature 027) e saldo avulso (feature 028). Debitos, creditos e
-/// bloqueios sao UPDATEs atomicos.
+/// Estatistica do mes do calendario (Brasilia) por agente: consumo e mensagens bloqueadas (feature 027). Feature 033
+/// (research R7): o saldo passou para os lotes de tokens; quota_tokens e gravado como 0 e nao e lido.
 /// </summary>
 public interface IAgentTokenBalanceRepository<T> where T : class
 {
-    /// <summary>Cria a linha do mes com a cota dada, se ainda nao existir (ON CONFLICT DO NOTHING).</summary>
+    /// <summary>Cria a linha do mes, se ainda nao existir (ON CONFLICT DO NOTHING). A cota e sempre 0 (feature 033).</summary>
     Task EnsurePeriodAsync(long agentId, DateOnly periodStart, long quotaTokens);
 
     Task<T?> GetAsync(long agentId, DateOnly periodStart);
@@ -15,22 +15,7 @@ public interface IAgentTokenBalanceRepository<T> where T : class
     Task<TokenBalanceAfterDebit?> AddUsedAsync(long agentId, DateOnly periodStart, long tokens);
 
     Task IncrementBlockedAsync(long agentId, DateOnly periodStart);
-
-    /// <summary>Feature 028: a cota do mes passa a ser a do plano (troca de plano); o consumo fica.</summary>
-    Task SetQuotaAsync(long agentId, DateOnly periodStart, long quotaTokens);
-
-    /// <summary>Feature 028: plano e saldo avulso do agente, lidos sem rastreamento.</summary>
-    Task<AgentQuotaState?> GetAgentQuotaStateAsync(long agentId);
-
-    /// <summary>Feature 028: soma ao saldo avulso (pacote).</summary>
-    Task AddExtraAsync(long agentId, long tokens);
-
-    /// <summary>Feature 028: tira do saldo avulso o que excedeu a cota mensal.</summary>
-    Task DebitExtraAsync(long agentId, long tokens);
 }
 
 /// <summary>Consumo e cota do mes logo depois de um debito.</summary>
 public sealed record TokenBalanceAfterDebit(long UsedTokens, long QuotaTokens);
-
-/// <summary>Plano e saldo avulso de um agente (feature 028).</summary>
-public sealed record AgentQuotaState(string PlanKey, long ExtraTokenBalance);

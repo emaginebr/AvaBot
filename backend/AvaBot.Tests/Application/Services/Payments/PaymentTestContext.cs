@@ -38,7 +38,19 @@ public sealed class PaymentTestContext
 
     public FixedTimeProvider Time { get; } = new() { Now = new DateTimeOffset(Now) };
     public LogSink Logs { get; } = new();
-    public PlansSettings Plans { get; } = PlansSettings.CreateDefault();
+    /// <summary>
+    /// Catalogo com os precos fixos dos cenarios de pagamento (Pro 490, Business 990, Business + BI 1990), para os
+    /// valores das cobrancas nao dependerem do preco de vitrine (feature 033 mudou os padroes para 199/399/990).
+    /// </summary>
+    public PlansSettings Plans { get; } = WithScenarioPrices(PlansSettings.CreateDefault());
+
+    private static PlansSettings WithScenarioPrices(PlansSettings plans)
+    {
+        plans.Find(PlanKeys.Pro)!.MonthlyPrice = 490;
+        plans.Find(PlanKeys.Business)!.MonthlyPrice = 990;
+        plans.Find(PlanKeys.BusinessBI)!.MonthlyPrice = 1990;
+        return plans;
+    }
     public PaymentsSettings Payments { get; } = new();
 
     public Mock<IAgentRepository<Agent>> Agents { get; } = new();
@@ -47,6 +59,8 @@ public sealed class PaymentTestContext
     public FakeSubscriptionRepository Subscriptions { get; } = new();
     public Mock<IAgentPlanChangeRepository<AgentPlanChange>> PlanChanges { get; } = new();
     public Mock<IAgentTokenBalanceRepository<AgentTokenBalance>> Balances { get; } = new();
+    /// <summary>Feature 033: lotes de tokens em memoria (a regra de consumo e coberta pelo TokenQuotaServiceTest).</summary>
+    public FakeTokenLotRepository TokenLotRepo { get; } = new();
     public Mock<IAgentImageRepository<AgentImage>> Images { get; } = new();
     public Mock<IAgentTokenPackRepository<AgentTokenPack>> TokenPackRepo { get; } = new();
     public Mock<IEmailNotificationService> Emails { get; } = new();
@@ -64,7 +78,10 @@ public sealed class PaymentTestContext
     public User Owner { get; }
     public User Member { get; }
 
-    /// <summary>Saldo avulso devolvido por GetAgentQuotaStateAsync.</summary>
+    /// <summary>
+    /// Saldo dos lotes ativos usado no email de compra de tokens (feature 033: substitui o saldo avulso). Antes de
+    /// cada compra os testes partem deste saldo, num lote comprado ja existente.
+    /// </summary>
     public long ExtraBalance { get; set; } = 7_000_000;
 
     public List<string> UserBillingUpdates { get; } = new();
@@ -102,7 +119,7 @@ public sealed class PaymentTestContext
         PlanChanges.Setup(r => r.AddAsync(It.IsAny<AgentPlanChange>())).ReturnsAsync((AgentPlanChange c) => c);
         Images.Setup(r => r.GetHashAsync(It.IsAny<long>())).ReturnsAsync((string?)null);
         TokenPackRepo.Setup(r => r.AddAsync(It.IsAny<AgentTokenPack>())).ReturnsAsync((AgentTokenPack p) => p);
-        Balances.Setup(r => r.GetAgentQuotaStateAsync(AgentId)).ReturnsAsync(() => new AgentQuotaState(Agent.PlanKey, ExtraBalance));
+        TokenLotRepo.BaseAvailable = () => ExtraBalance;
         UnitOfWork.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>())).Returns((Func<Task> work) => work());
         Events.Setup(e => e.TryAddAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<DateTime>()))
             .ReturnsAsync(true);
@@ -136,22 +153,29 @@ public sealed class PaymentTestContext
     private PaymentCheckoutFactory? _checkout;
     public PaymentCheckoutFactory Checkout => _checkout ??= new PaymentCheckoutFactory(Asaas, Logger<PaymentCheckoutFactory>());
 
+    private TokenLotService? _tokenLots;
+    public TokenLotService TokenLots => _tokenLots ??= new TokenLotService(
+        TokenLotRepo, Agents.Object, Options.Create(Payments), Time, Logger<TokenLotService>());
+
+    private AgentFreezeService? _freeze;
+    public AgentFreezeService Freeze => _freeze ??= new AgentFreezeService(Subscriptions, Policy, Time);
+
     private SubscriptionService? _subscriptionService;
     public SubscriptionService SubscriptionService => _subscriptionService ??= new SubscriptionService(
-        Agents.Object, Users.Object, Subscriptions, Purchases, PlanChanges.Object, Balances.Object, Policy, Asaas, Emails.Object,
+        Agents.Object, Users.Object, Subscriptions, Purchases, PlanChanges.Object, TokenLots, Policy, Asaas, Emails.Object,
         UnitOfWork.Object, Options.Create(Payments), Time, Logger<SubscriptionService>());
 
     private AgentPlanService? _plans;
     public AgentPlanService PlanService => _plans ??= new AgentPlanService(
         Agents.Object, PlanChanges.Object, Balances.Object, Images.Object, Policy, new AgentPurchaseService(Purchases, Agents.Object),
-        Users.Object, Emails.Object, Logger<AgentPlanService>(), () => Time.UtcNow, UnitOfWork.Object, SubscriptionService);
+        Users.Object, Emails.Object, Logger<AgentPlanService>(), () => Time.UtcNow, UnitOfWork.Object, SubscriptionService, TokenLots, Freeze);
 
     private TokenPackService? _tokenPacks;
-    public TokenPackService TokenPacks => _tokenPacks ??= new TokenPackService(Agents.Object, TokenPackRepo.Object, Balances.Object, Logger<TokenPackService>());
+    public TokenPackService TokenPacks => _tokenPacks ??= new TokenPackService(Agents.Object, TokenPackRepo.Object, Logger<TokenPackService>());
 
     private PaymentApplyService? _apply;
     public PaymentApplyService Apply => _apply ??= new PaymentApplyService(
-        Purchases, Agents.Object, Users.Object, Balances.Object, TokenPacks, PlanService,
+        Purchases, Agents.Object, Users.Object, TokenLots, TokenPacks, PlanService,
         HookMock?.Object ?? SubscriptionService, Emails.Object, UnitOfWork.Object, Time, Logger<PaymentApplyService>());
 
     private PaymentWebhookService? _webhook;
@@ -395,6 +419,90 @@ public sealed class FakePurchaseRepository : IAgentPurchaseRepository<AgentPurch
             return Task.FromResult(false);
         DbStatus[agentPurchaseId] = to;
         return Task.FromResult(true);
+    }
+}
+
+/// <summary>
+/// Lotes de tokens em memoria (feature 033), com a mesma idempotencia do indice unico (compra + inicio) e as mesmas
+/// regras de validade do repositorio real. BaseAvailable soma um saldo ja existente (lotes de antes do teste).
+/// </summary>
+public sealed class FakeTokenLotRepository : IAgentTokenLotRepository<AgentTokenLot>
+{
+    private long _nextId = 500;
+
+    public List<AgentTokenLot> Items { get; } = new();
+    public Func<long> BaseAvailable { get; set; } = () => 0;
+
+    public Task<int> AddRangeAsync(IReadOnlyCollection<AgentTokenLot> lots)
+    {
+        var inserted = 0;
+        foreach (var lot in lots)
+        {
+            if (lot.AgentPurchaseId != null && Items.Any(l => l.AgentPurchaseId == lot.AgentPurchaseId && l.StartsAt == lot.StartsAt))
+                continue;
+            lot.LotId = _nextId++;
+            Items.Add(lot);
+            inserted++;
+        }
+        return Task.FromResult(inserted);
+    }
+
+    public Task<TokenLotAvailability> GetAvailableAsync(long agentId, DateTime nowUtc)
+    {
+        var active = Items.Where(l => l.AgentId == agentId && l.IsActive(nowUtc)).OrderBy(l => l.ExpiresAt).ThenBy(l => l.Source).ToList();
+        var next = Items.Where(l => l.AgentId == agentId && l.Source == TokenLotSource.Plan && l.IsScheduled(nowUtc))
+            .OrderBy(l => l.StartsAt).FirstOrDefault();
+        var first = active.FirstOrDefault();
+        return Task.FromResult(new TokenLotAvailability(
+            active.Where(l => l.Source == TokenLotSource.Plan).Sum(l => l.Unused),
+            BaseAvailable() + active.Where(l => l.Source == TokenLotSource.Purchase).Sum(l => l.Unused),
+            first?.ExpiresAt,
+            first == null ? 0 : active.Where(l => l.ExpiresAt == first.ExpiresAt).Sum(l => l.Unused),
+            next?.StartsAt,
+            next?.TokensGranted ?? 0));
+    }
+
+    public Task<bool> HasAvailableAsync(long agentId, DateTime nowUtc) =>
+        Task.FromResult(BaseAvailable() > 0 || Items.Any(l => l.AgentId == agentId && l.IsActive(nowUtc)));
+
+    public Task<long> DebitAsync(long agentId, long tokens, DateTime nowUtc)
+    {
+        var remaining = tokens;
+        foreach (var lot in Items.Where(l => l.AgentId == agentId && l.IsActive(nowUtc))
+                     .OrderBy(l => l.ExpiresAt).ThenBy(l => l.Source).ThenBy(l => l.LotId))
+        {
+            var take = Math.Min(remaining, lot.Unused);
+            lot.TokensUsed += take;
+            remaining -= take;
+            if (remaining <= 0)
+                break;
+        }
+        return Task.FromResult(Math.Max(0, remaining));
+    }
+
+    public Task<(List<AgentTokenLot> Items, int Total)> ListAsync(long agentId, DateTime nowUtc, int page, int pageSize)
+    {
+        var all = Items.Where(l => l.AgentId == agentId && l.StartsAt <= (l.RevokedAt ?? nowUtc))
+            .OrderByDescending(l => l.StartsAt).ThenByDescending(l => l.LotId).ToList();
+        return Task.FromResult((all.Skip((page - 1) * pageSize).Take(pageSize).ToList(), all.Count));
+    }
+
+    public Task<int> RevokeByPurchaseAsync(long agentPurchaseId, TokenLotRevokeReason reason, DateTime nowUtc) =>
+        Task.FromResult(Revoke(Items.Where(l => l.AgentPurchaseId == agentPurchaseId), reason, nowUtc));
+
+    public Task<int> RevokePlanLotsAsync(long agentId, TokenLotRevokeReason reason, DateTime nowUtc) =>
+        Task.FromResult(Revoke(Items.Where(l => l.AgentId == agentId && l.Source == TokenLotSource.Plan), reason, nowUtc));
+
+    private static int Revoke(IEnumerable<AgentTokenLot> lots, TokenLotRevokeReason reason, DateTime nowUtc)
+    {
+        var count = 0;
+        foreach (var lot in lots.Where(l => l.RevokedAt == null && l.ExpiresAt > nowUtc).ToList())
+        {
+            lot.RevokedAt = nowUtc;
+            lot.RevokeReason = reason;
+            count++;
+        }
+        return count;
     }
 }
 

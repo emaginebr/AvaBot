@@ -43,7 +43,7 @@ public class PaymentWebhookServiceTest
 
         Assert.Equal(PaymentEventOutcomes.Duplicate, outcome);
         _ctx.AsaasMock.Verify(a => a.GetPaymentAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
         _ctx.Events.Verify(e => e.UpdateOutcomeAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
@@ -92,7 +92,7 @@ public class PaymentWebhookServiceTest
 
         Assert.Equal(PaymentEventOutcomes.UnknownPayment, outcome);
         _ctx.Events.Verify(e => e.UpdateOutcomeAsync("evt_1", PaymentEventOutcomes.UnknownPayment), Times.Once);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class PaymentWebhookServiceTest
 
         Assert.Equal(PaymentEventOutcomes.Ignored, outcome);
         Assert.Equal(PurchasePaymentStatus.Pending, purchase.PaymentStatus);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class PaymentWebhookServiceTest
 
         Assert.Equal(PaymentEventOutcomes.AmountMismatch, outcome);
         Assert.Equal(PurchasePaymentStatus.Review, purchase.PaymentStatus);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class PaymentWebhookServiceTest
         RemoteIs(Payment(id: "pay_outro"));
 
         Assert.Equal(PaymentEventOutcomes.UnknownPayment, await Sut.HandleAsync(Event(AsaasWebhookEvents.PAYMENT_CONFIRMED)));
-        _ctx.Balances.Verify(b => b.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class PaymentWebhookServiceTest
 
         Assert.Equal(PaymentEventOutcomes.Applied, await Sut.HandleAsync(Event(eventName, status: status)));
         Assert.Equal(PurchasePaymentStatus.Paid, purchase.PaymentStatus);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase && l.TokensGranted == 5_000_000);
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class PaymentWebhookServiceTest
         var second = await Sut.HandleAsync(Event(AsaasWebhookEvents.PAYMENT_RECEIVED, id: "evt_2"));
 
         Assert.Equal(PaymentEventOutcomes.Ignored, second);
-        _ctx.Balances.Verify(b => b.AddExtraAsync(AgentId, 5_000_000), Times.Once);
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase && l.TokensGranted == 5_000_000);
     }
 
     [Fact]
@@ -211,6 +211,9 @@ public class PaymentWebhookServiceTest
     [Fact]
     public async Task Handle_ShouldPutTheSubscriptionOverdue_OnARenewalOverdue()
     {
+        // Feature 033: o aviso so sai com a conta congelada (periodo vencido em 07/12 00:00 de Brasilia).
+        _ctx.Agent.PlanKey = PlanKeys.Business;
+        _ctx.Agent.PlanRenewsAt = new DateTime(2026, 12, 7, 3, 0, 0, DateTimeKind.Utc);
         var subscription = _ctx.SeedSubscription();
         var renewal = _ctx.Purchases.Seed(new AgentPurchase
         {
@@ -228,7 +231,7 @@ public class PaymentWebhookServiceTest
         Assert.Equal(new DateOnly(2026, 12, 7), subscription.OverdueSince);
         Assert.Equal(PurchasePaymentStatus.Pending, renewal.PaymentStatus);
         _ctx.Emails.Verify(e => e.EnqueuePaymentOverdue(_ctx.Owner, _ctx.Agent, "Business", 990m, BillingCycle.Monthly,
-            new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 14)), Times.Once);
+            new DateOnly(2026, 12, 6)), Times.Once);
     }
 
     [Fact]
@@ -246,13 +249,19 @@ public class PaymentWebhookServiceTest
     [InlineData(AsaasWebhookEvents.PAYMENT_CHARGEBACK_REQUESTED, AsaasPaymentStatus.CHARGEBACK_REQUESTED)]
     public async Task Handle_ShouldRefundAndDebit_OnRefundOrChargeback(string eventName, string status)
     {
-        _ctx.ExtraBalance = 3_000_000;
         var purchase = _ctx.SeedTokenPurchase(status: PurchasePaymentStatus.Paid);
+        var lot = new AgentTokenLot
+        {
+            AgentId = AgentId, Source = TokenLotSource.Purchase, AgentPurchaseId = purchase.AgentPurchaseId, TokensGranted = 5_000_000,
+            TokensUsed = 2_000_000, StartsAt = Now.AddDays(-1), ExpiresAt = Now.AddDays(29), CreatedAt = Now.AddDays(-1)
+        };
+        _ctx.TokenLotRepo.Items.Add(lot);
         RemoteIs(Payment(status: status));
 
         Assert.Equal(PaymentEventOutcomes.Applied, await Sut.HandleAsync(Event(eventName, status: status)));
         Assert.Equal(PurchasePaymentStatus.Refunded, purchase.PaymentStatus);
-        _ctx.Balances.Verify(b => b.DebitExtraAsync(AgentId, 3_000_000), Times.Once);
+        // Feature 033: o estorno retira o restante do lote do pacote.
+        Assert.Equal(TokenLotRevokeReason.Refund, lot.RevokeReason);
     }
 
     [Fact]

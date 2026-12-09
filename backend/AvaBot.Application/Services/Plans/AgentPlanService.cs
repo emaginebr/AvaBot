@@ -34,6 +34,10 @@ public class AgentPlanService
     private readonly IUnitOfWork? _unitOfWork;
     // Feature 032: sem assinaturas (testes antigos), todo agente e tratado como sem assinatura.
     private readonly IPlanSubscriptions? _subscriptions;
+    // Feature 033: lotes do plano e congelamento. Sem eles (testes antigos), nenhum lote e criado e o congelamento
+    // e calculado so com a assinatura atual.
+    private readonly ITokenLotService? _tokenLots;
+    private readonly IAgentFreezeService? _freeze;
 
     public AgentPlanService(
         IAgentRepository<Agent> agents,
@@ -46,8 +50,11 @@ public class AgentPlanService
         IEmailNotificationService emails,
         ILogger<AgentPlanService> logger,
         IUnitOfWork? unitOfWork = null,
-        IPlanSubscriptions? subscriptions = null)
-        : this(agents, planChanges, balances, images, policy, purchases, users, emails, logger, () => DateTime.UtcNow, unitOfWork, subscriptions) { }
+        IPlanSubscriptions? subscriptions = null,
+        ITokenLotService? tokenLots = null,
+        IAgentFreezeService? freeze = null)
+        : this(agents, planChanges, balances, images, policy, purchases, users, emails, logger, () => DateTime.UtcNow, unitOfWork, subscriptions,
+            tokenLots, freeze) { }
 
     public AgentPlanService(
         IAgentRepository<Agent> agents,
@@ -61,7 +68,9 @@ public class AgentPlanService
         ILogger<AgentPlanService> logger,
         Func<DateTime> utcNow,
         IUnitOfWork? unitOfWork = null,
-        IPlanSubscriptions? subscriptions = null)
+        IPlanSubscriptions? subscriptions = null,
+        ITokenLotService? tokenLots = null,
+        IAgentFreezeService? freeze = null)
     {
         _agents = agents;
         _planChanges = planChanges;
@@ -75,6 +84,8 @@ public class AgentPlanService
         _utcNow = utcNow;
         _unitOfWork = unitOfWork;
         _subscriptions = subscriptions;
+        _tokenLots = tokenLots;
+        _freeze = freeze;
     }
 
     public PlanCatalogInfo GetCatalog() => new()
@@ -96,7 +107,8 @@ public class AgentPlanService
         Telegram = plan.Telegram,
         Whatsapp = plan.Whatsapp,
         PowerBI = plan.PowerBI,
-        Mcp = plan.Mcp
+        Mcp = plan.Mcp,
+        Consulting = plan.Consulting
     };
 
     /// <summary>Plano do agente para qualquer membro (FR-008: so o dono troca).</summary>
@@ -202,11 +214,14 @@ public class AgentPlanService
     }
 
     /// <summary>
-    /// Aplicacao da troca (feature 031): agente (plano, ciclo e datas), historico e cota do mes. Nao grava a compra
-    /// nem abre transacao: o chamador decide (ChangeAsync ou ApplyPaidChangeAsync).
+    /// Aplicacao da troca (feature 031): agente (plano, ciclo e datas) e historico. Nao grava a compra nem abre
+    /// transacao: o chamador decide (ChangeAsync ou ApplyPaidChangeAsync). Feature 033: o plano pago recebe o periodo
+    /// (inicio e fim) calculado pelo PlanPeriod; sem periodo (Gratuito), as datas de sempre.
     /// </summary>
-    private Task ApplyChangeCoreAsync(Agent agent, PlanDefinition target, BillingCycle cycle, long? userId, DateTime now) =>
-        PlanChangeApplier.ApplyAsync(_agents, _planChanges, _balances, agent, target, cycle, now, userId, now);
+    private Task ApplyChangeCoreAsync(Agent agent, PlanDefinition target, BillingCycle cycle, long? userId, DateTime now,
+        PlanPeriodResult? period = null) =>
+        PlanChangeApplier.ApplyAsync(_agents, _planChanges, agent, target, cycle, period?.StartUtc ?? now, userId, now,
+            renewsAt: period?.EndUtc);
 
     /// <summary>
     /// Feature 032 (T017/T042): aplica uma troca de plano ja paga, descrita pela compra (plano e ciclo de destino).
@@ -222,12 +237,36 @@ public class AgentPlanService
         var cycle = purchase.BillingCycle ?? agent.BillingCycle;
         var current = _policy.Get(agent);
 
-        await InTransactionAsync(() => ApplyChangeCoreAsync(agent, target, cycle, userId, now));
+        // Feature 033 (research R2/R5): o pagamento abre um periodo de 30 dias (anual: 12) e cria os lotes do plano.
+        // Upgrade, troca de mensal para anual e saida do Gratuito comecam na confirmacao e substituem os lotes do
+        // plano anterior; o mesmo plano pago antes do vencimento cola o periodo novo no atual.
+        var isReplacement = IsReplacement(agent, current, target, cycle);
+        var period = _tokenLots?.ComputePeriod(agent, cycle, isReplacement, now);
+
+        await InTransactionAsync(async () =>
+        {
+            await ApplyChangeCoreAsync(agent, target, cycle, userId, now, period);
+            if (_tokenLots != null && period != null)
+            {
+                if (isReplacement)
+                    await _tokenLots.ReplacePlanLotsAsync(agent.AgentId, now);
+                await _tokenLots.CreatePlanLotsAsync(agent, purchase, target, period, now);
+            }
+        });
 
         _logger.LogInformation("Plano pago aplicado ao agente {AgentId}: {From} para {To} ({Cycle}), compra {PurchaseId}.",
             agent.AgentId, current.Key, target.Key, cycle.ToKey(), purchase.AgentPurchaseId);
         return (current, target);
     }
+
+    /// <summary>
+    /// Feature 033: o pagamento substitui o periodo em vigor (comeca na confirmacao) quando sai de um plano sem periodo
+    /// pago (Gratuito), troca de plano ou passa de mensal para anual. Senao, e uma renovacao antecipada ou atrasada.
+    /// </summary>
+    public static bool IsReplacement(Agent agent, PlanDefinition current, PlanDefinition target, BillingCycle cycle) =>
+        !AgentPlanPolicy.IsPaidPlan(agent.PlanKey)
+        || current.Key != target.Key
+        || (cycle == BillingCycle.Annual && agent.BillingCycle != BillingCycle.Annual);
 
     /// <summary>Feature 032: email de troca de plano paga, com a frase do pagamento. Chamar depois do commit. Nunca lanca.</summary>
     public Task NotifyPaidPlanChangedAsync(Agent agent, AgentPurchase purchase, PlanDefinition from, PlanDefinition to,
@@ -337,6 +376,14 @@ public class AgentPlanService
         var catalogPlan = _policy.Catalog.Find(agent.PlanKey);
         var history = await _planChanges.ListByAgentAsync(agent.AgentId, HistoryLimit);
 
+        var paid = AgentPlanPolicy.IsPaidPlan(agent.PlanKey);
+        var frozen = _freeze != null
+            ? (await _freeze.GetAsync(agent)).Frozen
+            : _policy.IsFrozen(agent, subscription, _utcNow());
+        var pendingPurchaseId = frozen && _subscriptions != null
+            ? await _subscriptions.GetPendingPurchaseIdAsync(agent.AgentId)
+            : null;
+
         return new AgentPlanInfo
         {
             PlanKey = agent.PlanKey,
@@ -344,6 +391,9 @@ public class AgentPlanService
             BillingCycle = agent.BillingCycle.ToKey(),
             StartedAt = agent.PlanStartedAt,
             RenewsAt = agent.PlanRenewsAt,
+            ExpiresOn = paid ? PlanPeriod.ExpiresOn(agent.PlanRenewsAt) : null,
+            Frozen = frozen,
+            PendingPurchaseId = pendingPurchaseId,
             CanChange = agent.OwnerUserId == userId,
             PlanActive = catalogPlan?.Active == true,
             Plan = catalogPlan != null ? ToPlanInfo(catalogPlan) : null,

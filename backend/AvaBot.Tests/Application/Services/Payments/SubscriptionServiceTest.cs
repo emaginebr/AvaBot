@@ -3,6 +3,7 @@ using Moq;
 using AvaBot.Application.Services;
 using AvaBot.Application.Services.Email;
 using AvaBot.Application.Services.Payments;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.DTO.Asaas;
@@ -97,7 +98,7 @@ public class SubscriptionServiceTest
     }
 
     [Fact]
-    public async Task GetInfo_ShouldShowOverdueSince_AndGraceEnd()
+    public async Task GetInfo_ShouldShowOverdueSince_AndNotFrozenBeforeTheEnd()
     {
         var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
         subscription.OverdueSince = new DateOnly(2026, 12, 5);
@@ -106,7 +107,8 @@ public class SubscriptionServiceTest
 
         Assert.Equal("overdue", info.Status);
         Assert.Equal(new DateOnly(2026, 12, 5), info.OverdueSince);
-        Assert.Equal(new DateOnly(2026, 12, 12), info.GraceEndsAt);
+        // Feature 033: sem carencia; o periodo pago (PlanRenewsAt = Now + 20 dias) ainda nao venceu.
+        Assert.False(info.Frozen);
     }
 
     [Fact]
@@ -148,7 +150,8 @@ public class SubscriptionServiceTest
         await Sut.OnPlanPurchasePaidAsync(purchase, _ctx.Agent, payment, Now);
 
         Assert.Equal(AgentSubscriptionStatus.Active, next.Status);
-        Assert.Equal(new DateOnly(2027, 1, 8), next.NextDueDate);
+        // Feature 033: a proxima cobranca vence no ultimo dia do periodo pago (plan_renews_at - 1 dia, em Brasilia).
+        Assert.Equal(PlanPeriod.NextDueDate(_ctx.Agent.PlanRenewsAt), next.NextDueDate);
         Assert.Equal("8829", next.CardLast4);
         Assert.Equal("MASTERCARD", next.CardBrand);
         Assert.Equal(AgentSubscriptionStatus.Replaced, previous.Status);
@@ -181,7 +184,7 @@ public class SubscriptionServiceTest
 
         await Sut.OnPlanPurchasePaidAsync(purchase, _ctx.Agent, Payment("pay_200", value: next.Value, dueDate: "2026-12-08"), Now);
 
-        Assert.Equal(new DateOnly(2027, 12, 8), next.NextDueDate);
+        Assert.Equal(PlanPeriod.NextDueDate(_ctx.Agent.PlanRenewsAt), next.NextDueDate);
     }
 
     [Fact]
@@ -211,16 +214,18 @@ public class SubscriptionServiceTest
 
         await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, Payment("pay_200", value: 990m, dueDate: "2026-12-10"), Now);
 
-        Assert.Equal(renewsAt, _ctx.Agent.PlanStartedAt);
-        Assert.Equal(renewsAt.AddMonths(1), _ctx.Agent.PlanRenewsAt);
+        // Feature 033: renovado em dia, S = vencimento atual (10/12), V = S + 30 = 09/01 e plan_renews_at = V + 1 dia.
+        Assert.Equal(new DateTime(2026, 12, 10, 3, 0, 0, DateTimeKind.Utc), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(new DateTime(2027, 1, 10, 3, 0, 0, DateTimeKind.Utc), _ctx.Agent.PlanRenewsAt);
         Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
         Assert.Equal(AgentSubscriptionStatus.Active, subscription.Status);
         Assert.Null(subscription.OverdueSince);
         Assert.Equal(0, subscription.OverdueNotices);
-        Assert.Equal(new DateOnly(2027, 1, 10), subscription.NextDueDate);
+        // Feature 033: a proxima cobranca vence em V (09/01).
+        Assert.Equal(new DateOnly(2027, 1, 9), subscription.NextDueDate);
         // Mesmo plano e ciclo: sem historico nem troca de cota.
         _ctx.PlanChanges.Verify(r => r.AddAsync(It.IsAny<AgentPlanChange>()), Times.Never);
-        _ctx.Balances.Verify(b => b.SetQuotaAsync(It.IsAny<long>(), It.IsAny<DateOnly>(), It.IsAny<long>()), Times.Never);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.RevokeReason == TokenLotRevokeReason.Replaced);
     }
 
     [Fact]
@@ -232,8 +237,9 @@ public class SubscriptionServiceTest
 
         await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, Payment("pay_200", value: 990m), Now);
 
-        Assert.Equal(Now, _ctx.Agent.PlanStartedAt);
-        Assert.Equal(Now.AddMonths(1), _ctx.Agent.PlanRenewsAt);
+        // Feature 033: pago atrasado, S = confirmacao (08/12), V = 07/01 e plan_renews_at = 08/01 00:00 de Brasilia.
+        Assert.Equal(new DateTime(2026, 12, 8, 3, 0, 0, DateTimeKind.Utc), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(new DateTime(2027, 1, 8, 3, 0, 0, DateTimeKind.Utc), _ctx.Agent.PlanRenewsAt);
     }
 
     [Fact]
@@ -252,7 +258,7 @@ public class SubscriptionServiceTest
         Assert.Null(subscription.ScheduledPlanKey);
         Assert.Null(subscription.ScheduledBillingCycle);
         _ctx.PlanChanges.Verify(r => r.AddAsync(It.Is<AgentPlanChange>(c => c.FromPlanKey == "business" && c.ToPlanKey == "pro")), Times.Once);
-        _ctx.Balances.Verify(b => b.SetQuotaAsync(AgentId, new DateOnly(2026, 12, 1), 1_000_000), Times.Once);
+        Assert.Contains(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Plan && l.PlanKey == PlanKeys.Pro);
     }
 
     [Fact]
@@ -656,6 +662,8 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task ProcessOverdue_ShouldSendTheSecondNotice_AfterThreeDays_Once()
     {
+        // Feature 033: conta congelada desde 05/12 00:00 de Brasilia (o plano venceu em 04/12).
+        _ctx.Agent.PlanRenewsAt = new DateTime(2026, 12, 5, 3, 0, 0, DateTimeKind.Utc);
         var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
         subscription.OverdueSince = new DateOnly(2026, 12, 5);
         subscription.OverdueNotices = 1;
@@ -666,27 +674,26 @@ public class SubscriptionServiceTest
 
         Assert.Equal(2, subscription.OverdueNotices);
         Assert.Equal(AgentSubscriptionStatus.Overdue, subscription.Status);
-        _ctx.Emails.Verify(e => e.EnqueuePaymentOverdue(_ctx.Owner, _ctx.Agent, "Business", 990m, BillingCycle.Monthly,
-            new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 12)), Times.Once);
+        _ctx.Emails.Verify(e => e.EnqueuePaymentOverdue(_ctx.Owner, _ctx.Agent, "Business", It.IsAny<decimal>(), BillingCycle.Monthly,
+            new DateOnly(2026, 12, 4)), Times.Once);
     }
 
     [Fact]
-    public async Task ProcessOverdue_ShouldMoveToFree_AfterSevenDays()
+    public async Task ProcessOverdue_ShouldKeepTheAgentFrozen_InsteadOfMovingToFree()
     {
+        _ctx.Agent.PlanRenewsAt = new DateTime(2026, 12, 1, 3, 0, 0, DateTimeKind.Utc);
         var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
         subscription.OverdueSince = new DateOnly(2026, 12, 1);
         subscription.OverdueNotices = 2;
         var open = SeedPurchase(subscription, PurchaseType.Renewal);
 
-        Assert.True(await Sut.ProcessOverdueAsync(subscription));
+        await Sut.ProcessOverdueAsync(subscription);
 
-        Assert.Equal(AgentSubscriptionStatus.Canceled, subscription.Status);
-        Assert.Null(subscription.EndsAt);
-        Assert.Equal(PurchasePaymentStatus.Canceled, open.PaymentStatus);
-        Assert.Equal(PlanKeys.Free, _ctx.Agent.PlanKey);
-        _ctx.AsaasMock.Verify(a => a.DeleteSubscriptionAsync("sub_1", It.IsAny<CancellationToken>()), Times.Once);
-        _ctx.Emails.Verify(e => e.EnqueuePlanExpired(_ctx.Owner, _ctx.Agent, "Business", PlanExpiredReason.Overdue), Times.Once);
-        _ctx.Balances.Verify(b => b.SetQuotaAsync(AgentId, new DateOnly(2026, 12, 1), 0), Times.Once);
+        // Feature 033: sem queda para o Gratuito; a cobranca segue aberta e o plano continua, congelado.
+        Assert.Equal(AgentSubscriptionStatus.Overdue, subscription.Status);
+        Assert.Equal(PurchasePaymentStatus.Pending, open.PaymentStatus);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        _ctx.AsaasMock.Verify(a => a.DeleteSubscriptionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -776,5 +783,289 @@ public class SubscriptionServiceTest
         _ctx.Agent.PlanKey = PlanKeys.Free;
         Assert.False(await Sut.ProcessWithoutSubscriptionAsync(AgentId));
         _ctx.Emails.VerifyNoOtherCalls();
+    }
+
+    // ---------- Feature 033 (T037): periodo de 30 dias, lotes, nextDueDate no Asaas e congelamento ----------
+
+    private static DateTime Midnight(int year, int month, int day) => new(year, month, day, 3, 0, 0, DateTimeKind.Utc);
+
+    private void VerifyRepositioned(string asaasId, string nextDueDate, Times times) =>
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(asaasId,
+            It.Is<AsaasSubscriptionUpdateRequest>(r => r.NextDueDate == nextDueDate && r.UpdatePendingPayments == true
+                && r.Value == null && r.Cycle == null && r.BillingType == null),
+            It.IsAny<CancellationToken>()), times);
+
+    [Fact]
+    public async Task OnRenewalPaid_OnTime_ShouldGlueThePeriod_AndScheduleTheNewLotAtTheEndOfTheCoverage()
+    {
+        // Vence em 09/12 (cobertura ate 10/12 00:00); renovado hoje (08/12): S = 09/12, V = 08/01.
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 10);
+        var subscription = _ctx.SeedSubscription();
+        var renewal = SeedPurchase(subscription, PurchaseType.Renewal);
+
+        await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, Payment("pay_200", value: 990m, dueDate: "2026-12-09"), Now);
+
+        Assert.Equal(Midnight(2026, 12, 9), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(Midnight(2027, 1, 9), _ctx.Agent.PlanRenewsAt);
+        Assert.Equal(new DateOnly(2027, 1, 8), subscription.NextDueDate);
+        var lot = Assert.Single(_ctx.TokenLotRepo.Items);
+        Assert.Equal(TokenLotSource.Plan, lot.Source);
+        Assert.Equal(renewal.AgentPurchaseId, lot.AgentPurchaseId);
+        Assert.Equal(3_000_000, lot.TokensGranted);
+        Assert.Equal(Midnight(2026, 12, 10), lot.StartsAt);
+        Assert.Equal(Midnight(2027, 1, 9), lot.ExpiresAt);
+        Assert.Equal(TokenLotEnumNames.Scheduled, lot.StatusAt(Now));
+    }
+
+    [Fact]
+    public async Task OnRenewalPaid_Late_ShouldStartOnTheConfirmation_AndUnfreeze()
+    {
+        // Venceu em 04/12 (congelado desde 05/12 00:00); pago hoje, 08/12: S = 08/12, V = 07/01.
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 5);
+        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
+        subscription.OverdueSince = new DateOnly(2026, 12, 4);
+        subscription.OverdueNotices = 2;
+        var renewal = SeedPurchase(subscription, PurchaseType.Renewal);
+        Assert.True((await _ctx.Freeze.GetAsync(_ctx.Agent)).Frozen);
+
+        await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, Payment("pay_200", value: 990m, dueDate: "2026-12-04"), Now);
+
+        Assert.Equal(Midnight(2026, 12, 8), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(Midnight(2027, 1, 8), _ctx.Agent.PlanRenewsAt);
+        Assert.Equal(new DateOnly(2027, 1, 7), subscription.NextDueDate);
+        Assert.Equal(AgentSubscriptionStatus.Active, subscription.Status);
+        Assert.Equal(0, subscription.OverdueNotices);
+        var lot = Assert.Single(_ctx.TokenLotRepo.Items);
+        Assert.Equal(Midnight(2026, 12, 8), lot.StartsAt);
+        Assert.Equal(TokenLotEnumNames.Active, lot.StatusAt(Now));
+        Assert.False((await _ctx.Freeze.GetAsync(_ctx.Agent)).Frozen);
+    }
+
+    [Fact]
+    public async Task OnRenewalPaid_Annual_ShouldCreateTwelveLots_AndDueIn360Days()
+    {
+        _ctx.Agent.BillingCycle = BillingCycle.Annual;
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 5);
+        var subscription = _ctx.SeedSubscription(cycle: BillingCycle.Annual);
+        var renewal = SeedPurchase(subscription, PurchaseType.Renewal, amount: subscription.Value);
+        renewal.BillingCycle = BillingCycle.Annual;
+
+        await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, Payment("pay_200", value: subscription.Value), Now);
+
+        // 08/12/2026 + 360 = 03/12/2027.
+        Assert.Equal(new DateOnly(2027, 12, 3), subscription.NextDueDate);
+        Assert.Equal(Midnight(2027, 12, 4), _ctx.Agent.PlanRenewsAt);
+        Assert.Equal(12, _ctx.TokenLotRepo.Items.Count);
+        Assert.All(_ctx.TokenLotRepo.Items, l => Assert.Equal(renewal.AgentPurchaseId, l.AgentPurchaseId));
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.StatusAt(Now) == TokenLotEnumNames.Active);
+    }
+
+    [Fact]
+    public async Task OnRenewalPaid_FromMonthlyToAnnual_ShouldReplaceTheMonthlyLots()
+    {
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 20);
+        var old = new AgentTokenLot
+        {
+            AgentId = AgentId, Source = TokenLotSource.Plan, AgentPurchaseId = 1, TokensGranted = 3_000_000,
+            StartsAt = Midnight(2026, 11, 20), ExpiresAt = Midnight(2026, 12, 20), CreatedAt = Midnight(2026, 11, 20)
+        };
+        _ctx.TokenLotRepo.Items.Add(old);
+        var subscription = _ctx.SeedSubscription();
+        subscription.ScheduledPlanKey = PlanKeys.Business;
+        subscription.ScheduledBillingCycle = BillingCycle.Annual;
+        var renewal = SeedPurchase(subscription, PurchaseType.Renewal, amount: 9504m);
+        renewal.BillingCycle = BillingCycle.Annual;
+
+        await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, Payment("pay_200", value: 9504m), Now);
+
+        // Troca para o anual: comeca na confirmacao (08/12) e substitui o lote mensal.
+        Assert.Equal(TokenLotRevokeReason.Replaced, old.RevokeReason);
+        Assert.Equal(Midnight(2026, 12, 8), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(BillingCycle.Annual, _ctx.Agent.BillingCycle);
+        Assert.Equal(12, _ctx.TokenLotRepo.Items.Count(l => l.AgentPurchaseId == renewal.AgentPurchaseId));
+    }
+
+    [Fact]
+    public async Task AfterSubscriptionPurchasePaid_ShouldMoveTheNextChargeToTheDueDate_WithUpdatePendingPayments()
+    {
+        var subscription = _ctx.SeedSubscription();
+        subscription.NextDueDate = new DateOnly(2027, 1, 7);
+        var renewal = SeedPurchase(subscription, PurchaseType.Renewal);
+
+        await Sut.AfterSubscriptionPurchasePaidAsync(renewal, _ctx.Agent, Now);
+
+        VerifyRepositioned("sub_1", "2027-01-07", Times.Once());
+    }
+
+    [Fact]
+    public async Task AfterSubscriptionPurchasePaid_ShouldNotThrow_WhenTheAsaasRefusesTheReposition()
+    {
+        var subscription = _ctx.SeedSubscription();
+        subscription.NextDueDate = new DateOnly(2027, 1, 7);
+        var renewal = SeedPurchase(subscription, PurchaseType.Renewal);
+        _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionUpdateRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: HTTP 500.", HttpStatusCode.InternalServerError));
+
+        var ex = await Record.ExceptionAsync(() => Sut.AfterSubscriptionPurchasePaidAsync(renewal, _ctx.Agent, Now));
+
+        Assert.Null(ex);
+        Assert.Equal(AgentSubscriptionStatus.Active, subscription.Status);
+        Assert.Equal(new DateOnly(2027, 1, 7), subscription.NextDueDate);
+        Assert.Contains(_ctx.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.Text.Contains("nao reposicionada"));
+        // O email da renovacao ainda sai.
+        _ctx.Emails.Verify(e => e.EnqueuePlanChanged(_ctx.Owner, _ctx.Agent, renewal, It.IsAny<PlanDefinition>(), It.IsAny<PlanDefinition>(),
+            It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task TryRepositionNextDueDate_ShouldSkip_WithoutDateId_OrKey()
+    {
+        var withoutDate = _ctx.SeedSubscription();
+        var withoutId = _ctx.SeedSubscription(asaasId: null);
+        withoutId.NextDueDate = new DateOnly(2027, 1, 7);
+
+        Assert.False(await Sut.TryRepositionNextDueDateAsync(withoutDate));
+        Assert.False(await Sut.TryRepositionNextDueDateAsync(withoutId));
+
+        _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
+        var configuredOff = _ctx.SeedSubscription(asaasId: "sub_x");
+        configuredOff.NextDueDate = new DateOnly(2027, 1, 7);
+        Assert.False(await Sut.TryRepositionNextDueDateAsync(configuredOff));
+
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionUpdateRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task TryRepositionNextDueDate_ShouldReturnTrue_WhenTheAsaasAccepts()
+    {
+        var subscription = _ctx.SeedSubscription();
+        subscription.NextDueDate = new DateOnly(2027, 2, 11);
+
+        Assert.True(await Sut.TryRepositionNextDueDateAsync(subscription));
+
+        VerifyRepositioned("sub_1", "2027-02-11", Times.Once());
+    }
+
+    [Fact]
+    public async Task OnRenewalOverdue_BeforeTheEndOfThePeriod_ShouldOnlyMarkOverdue_WithoutNotice()
+    {
+        // O Asaas avisou o atraso, mas o periodo pago ainda vale (PlanRenewsAt = Now + 20 dias).
+        var subscription = _ctx.SeedSubscription();
+
+        Assert.True(await Sut.OnRenewalOverdueAsync(SeedPurchase(subscription, PurchaseType.Renewal), Payment(value: 990m, dueDate: "2026-12-07"), Now));
+
+        Assert.Equal(AgentSubscriptionStatus.Overdue, subscription.Status);
+        Assert.Equal(new DateOnly(2026, 12, 7), subscription.OverdueSince);
+        Assert.Equal(0, subscription.OverdueNotices);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        _ctx.Emails.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task OnRenewalOverdue_WithThePeriodOver_ShouldNotifyTheFreeze_WithoutMovingToFree()
+    {
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 8);
+        var subscription = _ctx.SeedSubscription();
+
+        Assert.True(await Sut.OnRenewalOverdueAsync(SeedPurchase(subscription, PurchaseType.Renewal), Payment(value: 990m, dueDate: "2026-12-07"), Now));
+
+        Assert.Equal(1, subscription.OverdueNotices);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        _ctx.Emails.Verify(e => e.EnqueuePaymentOverdue(_ctx.Owner, _ctx.Agent, "Business", 990m, BillingCycle.Monthly,
+            new DateOnly(2026, 12, 7)), Times.Once);
+        _ctx.Emails.Verify(e => e.EnqueuePlanExpired(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<string>(), It.IsAny<PlanExpiredReason>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessOverdue_ShouldSendTheFirstNotice_WhenItFreezes()
+    {
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 8);
+        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
+        subscription.OverdueSince = new DateOnly(2026, 12, 7);
+
+        Assert.True(await Sut.ProcessOverdueAsync(subscription));
+        Assert.False(await Sut.ProcessOverdueAsync(subscription));
+
+        Assert.Equal(1, subscription.OverdueNotices);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        _ctx.Emails.Verify(e => e.EnqueuePaymentOverdue(_ctx.Owner, _ctx.Agent, "Business", It.IsAny<decimal>(), BillingCycle.Monthly,
+            new DateOnly(2026, 12, 7)), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessOverdue_ShouldWait_WhileThePaidPeriodLasts()
+    {
+        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
+        subscription.OverdueSince = new DateOnly(2026, 11, 20);
+
+        Assert.False(await Sut.ProcessOverdueAsync(subscription));
+
+        Assert.Equal(0, subscription.OverdueNotices);
+        _ctx.Emails.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ProcessOverdue_ShouldNeverMoveToFree_EvenLongAfterTheFreeze()
+    {
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 9, 1);
+        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
+        subscription.OverdueSince = new DateOnly(2026, 8, 31);
+        subscription.OverdueNotices = 2;
+
+        Assert.False(await Sut.ProcessOverdueAsync(subscription));
+
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        Assert.Equal(AgentSubscriptionStatus.Overdue, subscription.Status);
+        _ctx.PlanChanges.Verify(r => r.AddAsync(It.IsAny<AgentPlanChange>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Cancel_WhileFrozen_ShouldMoveToFreeAtOnce()
+    {
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 5);
+        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
+        var open = SeedPurchase(subscription, PurchaseType.Renewal);
+
+        await Sut.CancelAsync(_ctx.Agent, subscription, OwnerId);
+
+        _ctx.AsaasMock.Verify(a => a.DeleteSubscriptionAsync("sub_1", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(PlanKeys.Free, _ctx.Agent.PlanKey);
+        Assert.Equal(AgentSubscriptionStatus.Canceled, subscription.Status);
+        Assert.Null(subscription.EndsAt);
+        Assert.Equal(Now, subscription.CanceledAt);
+        Assert.Equal(PurchasePaymentStatus.Canceled, open.PaymentStatus);
+        Assert.False((await _ctx.Freeze.GetAsync(_ctx.Agent)).Frozen);
+        _ctx.Emails.Verify(e => e.EnqueuePlanExpired(_ctx.Owner, _ctx.Agent, "Business", PlanExpiredReason.SubscriptionCanceled), Times.Once);
+        _ctx.UnitOfWork.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>()), Times.AtLeastOnce);
+        // Ja processada: a rotina de fim de assinatura nao a pega de novo.
+        Assert.False(await Sut.ProcessCanceledEndingAsync(subscription));
+    }
+
+    [Fact]
+    public async Task CancelForOwner_WhileFrozen_ShouldReturnNoSubscription_AndLeaveTheAgentOnFree()
+    {
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 5);
+        _ctx.SeedSubscription();
+
+        var info = await Sut.CancelForOwnerAsync(AgentId, OwnerId);
+
+        Assert.Equal(PlanKeys.Free, _ctx.Agent.PlanKey);
+        Assert.False(info.Frozen);
+        Assert.NotEqual("active", info.Status);
+    }
+
+    [Fact]
+    public async Task GetInfo_ShouldReportFrozen_AfterTheEndOfThePeriod()
+    {
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 5);
+        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
+        subscription.OverdueSince = new DateOnly(2026, 12, 4);
+
+        var info = await Sut.GetInfoAsync(AgentId, OwnerId);
+
+        Assert.True(info.Frozen);
+        Assert.Equal("overdue", info.Status);
     }
 }

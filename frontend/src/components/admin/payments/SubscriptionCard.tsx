@@ -16,26 +16,10 @@ import StatusBadge from '../ui/StatusBadge'
 import type { StatusTone } from '../ui/StatusBadge'
 import { CYCLE_LABELS, SUBSCRIPTION_TITLE_ID, formatDate } from '../plans/planFormat'
 import { changeCardUrl, checkoutUrl } from './checkout/checkoutParams'
-import { formatBrl, formatCardSummary, formatDateOnly, formatDayMonth } from './paymentFormat'
-
-/**
- * Dias de atraso até o agente voltar ao Gratuito (`Payments:OverdueGraceDays`). Só é usado se a API
- * não trouxer `graceEndsAt`.
- */
-const OVERDUE_GRACE_DAYS = 7
+import { formatBrl, formatCardSummary, formatDateOnly } from './paymentFormat'
 
 const CANCEL_ID = 'plano-assinatura-cancelar'
 const CANCEL_OPENER_ID = 'plano-assinatura-cancelar-botao'
-
-/** "Pagamento em atraso desde 08/01. Pague até 15/01 para manter o plano." */
-const overdueText = (subscription: AgentSubscriptionInfo) => {
-  const since = subscription.overdueSince ?? subscription.nextDueDate
-  if (!since) return 'Pagamento em atraso. Pague para manter o plano.'
-  const deadline = subscription.graceEndsAt
-    ? formatDayMonth(subscription.graceEndsAt)
-    : formatDayMonth(since, OVERDUE_GRACE_DAYS)
-  return `Pagamento em atraso desde ${formatDayMonth(since)}. Pague até ${deadline} para manter o plano.`
-}
 
 interface SubscriptionCardProps {
   state: SubscriptionState
@@ -47,6 +31,7 @@ interface SubscriptionCardProps {
 }
 
 const statusBadge = (subscription: AgentSubscriptionInfo): { tone: StatusTone; label: string } => {
+  if (subscription.frozen && subscription.status !== 'canceled') return { tone: 'err', label: 'Em atraso' }
   switch (subscription.status) {
     case 'active':
       return { tone: 'ok', label: 'Ativa' }
@@ -156,7 +141,8 @@ const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCard
     }
   }
 
-  const showViewPayment = pendingUrl != null && status !== 'overdue'
+  // Com a conta congelada, o "Pagar agora" fica no banner do topo (um aviso só).
+  const showViewPayment = pendingUrl != null && !(status === 'overdue' && subscription.frozen)
   const showChangeCard = subscription.method === 'credit_card' && running
   const hasActions = isOwner && (showViewPayment || running)
 
@@ -165,21 +151,7 @@ const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCard
       {header(statusBadge(subscription))}
 
       <div className="flex flex-col gap-3.5">
-        {status === 'overdue' && (
-          <Alert
-            tone="err"
-            action={
-              isOwner && pendingUrl ? (
-                <ButtonLink to={pendingUrl} size="sm" variant="primary">
-                  Pagar agora
-                </ButtonLink>
-              ) : undefined
-            }
-          >
-            {overdueText(subscription)}
-          </Alert>
-        )}
-
+        {/* Feature 033: o atraso não tem mais tolerância; a conta congelada é avisada no banner do topo. */}
         {subscription.scheduledPlanKey && (
           <Alert tone="info" icon="clock">
             Muda para {subscription.scheduledPlanName ?? subscription.scheduledPlanKey}
@@ -213,7 +185,8 @@ const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCard
               ) : undefined
             }
           >
-            Seu plano vale até {formatDate(plan.renewsAt)}. Assine para manter.
+            Seu plano vale até {plan.expiresOn ? formatDateOnly(plan.expiresOn) : formatDate(plan.renewsAt)}. Assine para
+            manter.
           </Alert>
         )}
 
@@ -222,6 +195,13 @@ const SubscriptionCard = ({ state, plan, agentId, onCanceled }: SubscriptionCard
         )}
 
         {items.length > 0 && <KeyValueList items={items} />}
+
+        {status === 'active' && subscription.nextDueDate && (
+          <p className="m-0 text-[12.5px] text-ink-2">
+            A próxima cobrança vence em {formatDateOnly(subscription.nextDueDate)}. Pagando até essa data, o plano continua
+            sem interrupção.
+          </p>
+        )}
 
         {!isOwner && hasSubscription && (
           <p className="m-0 text-[12.5px] text-ink-3">Só o dono do agente pode pagar, trocar o cartão ou cancelar.</p>

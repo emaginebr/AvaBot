@@ -27,7 +27,9 @@ const useWebSocket = (
   const [error, setError] = useState<string | null>(null)
 
   // Keep callback ref up to date without re-creating the WebSocket
-  onMessageRef.current = onMessage
+  useEffect(() => {
+    onMessageRef.current = onMessage
+  }, [onMessage])
 
   useEffect(() => {
     if (!url) return

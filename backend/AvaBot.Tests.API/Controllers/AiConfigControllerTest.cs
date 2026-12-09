@@ -220,7 +220,7 @@ public class AiConfigControllerTest : TestBase
     // ---------- GET agents/{id}/token-quota ----------
 
     [Fact]
-    public async Task GetQuota_ShouldReturnTheMonthBalance()
+    public async Task GetQuota_ShouldReturnTheLotBalance()
     {
         var agent = await CreateAgentAsync();
 
@@ -229,11 +229,11 @@ public class AiConfigControllerTest : TestBase
         response.StatusCode.Should().Be(200);
         var quota = (await response.GetJsonAsync<ApiResult<TokenQuotaResponse>>()).Dados!;
         quota.AppliesToAgent.Should().BeTrue();
-        quota.QuotaTokens.Should().BeGreaterThan(0);
-        quota.RemainingTokens.Should().Be(Math.Max(0, quota.QuotaTokens - quota.UsedTokens));
+        // Feature 033: saldo pelos lotes validos (plano + comprados), nunca negativo.
+        quota.AvailableTokens.Should().Be(quota.PlanTokens + quota.PurchasedTokens);
+        quota.AvailableTokens.Should().BeGreaterThanOrEqualTo(0);
+        quota.MonthUsedTokens.Should().BeGreaterThanOrEqualTo(0);
         quota.Status.Should().BeOneOf("ok", "low", "exhausted");
-        DateOnly.Parse(quota.PeriodStart).Day.Should().Be(1);
-        DateOnly.Parse(quota.RenewsAt).Should().Be(DateOnly.Parse(quota.PeriodStart).AddMonths(1));
     }
 
     [Fact]
@@ -296,11 +296,12 @@ public class AiConfigResponse
 public class TokenQuotaResponse
 {
     public bool AppliesToAgent { get; set; }
-    public string PeriodStart { get; set; } = string.Empty;
-    public string RenewsAt { get; set; } = string.Empty;
-    public long QuotaTokens { get; set; }
-    public long UsedTokens { get; set; }
-    public long RemainingTokens { get; set; }
+    public long AvailableTokens { get; set; }
+    public long PlanTokens { get; set; }
+    public long PurchasedTokens { get; set; }
+    public long PlanPeriodTokens { get; set; }
+    public bool Frozen { get; set; }
+    public long MonthUsedTokens { get; set; }
     public int BlockedMessages { get; set; }
     public string Status { get; set; } = string.Empty;
 }

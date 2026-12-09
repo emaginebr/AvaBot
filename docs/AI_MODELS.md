@@ -1,11 +1,12 @@
 # Modelos de IA e cota de tokens
 
 > Como os agentes escolhem o provedor de IA (modelos da AvaBot ou próprios), como a AvaBot é
-> configurada em cada ambiente e como funciona a cota mensal de tokens (feature 027, ajustada pela
-> feature 028: a cota vem do plano do agente e há tokens avulsos; veja [PLANS.md](PLANS.md)).
+> configurada em cada ambiente e como funciona o saldo de tokens (feature 027, ajustada pelas
+> features 028 e 033: desde a 033, os tokens são lotes com validade, do plano e comprados, e ficam na
+> página "Tokens de IA"; veja [PLANS.md](PLANS.md#tokens)).
 
 **Created:** 2026-12-07
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-09
 
 ---
 
@@ -14,13 +15,18 @@
 Cada agente responde por um de dois modos, escolhidos no painel em **Modelos de IA**
 (`/admin/ai-models`):
 
-| Modo | Valor na API | Quem paga o provedor | Cota mensal |
+| Modo | Valor na API | Quem paga o provedor | Tokens |
 |---|---|---|---|
-| **Modelos da AvaBot** | `avabot` | a plataforma (chave do ambiente) | sim, a do plano do agente (0 a 10.000.000 tokens por mês), mais os tokens avulsos |
+| **Modelos da AvaBot** | `avabot` | a plataforma (chave do ambiente) | sim: lotes do plano (0 a 10.000.000 tokens a cada 30 dias) e lotes comprados, cada um com validade |
 | **Modelos próprios** | `own` | o usuário (chave salva no agente) | não; o consumo só é medido |
 
 Todo agente novo nasce no modo `avabot`, com o prompt de sistema padrão. O cadastro do agente não
 tem mais modelo, chave nem prompt: tudo isso fica em **Modelos de IA**.
+
+Desde a feature 033, **Modelos de IA** fica só com a escolha do modelo: o saldo e a compra de tokens
+saíram de lá e foram para a página **Tokens de IA** (`/admin/tokens`), item do menu logo abaixo de
+"Modelos de IA". No modo `avabot`, Modelos de IA mostra o link "Saldo e compra de tokens em Tokens de
+IA".
 
 ### Provedores
 
@@ -51,7 +57,7 @@ flowchart TD
     mode -->|AvaBot| configured{AvaBotModels:ApiKey configurada?}
     configured -->|Não| notconf[AvaBotModelsNotConfiguredException]
     configured -->|Sim| metered{Tipo sujeito à cota?}
-    metered -->|Sim| balance{Saldo mensal ou saldo avulso maior que zero?}
+    metered -->|Sim| balance{Restante dos lotes ativos maior que zero?}
     balance -->|Não| blocked[blocked_messages + 1 e TokenQuotaExceededException]
     balance -->|Sim| format
     metered -->|Não| format
@@ -61,7 +67,7 @@ flowchart TD
     openai --> round[Cada rodada: grava avabot_ai_usage]
     anthropic --> round
     round --> debit{Modo AvaBot e tipo sujeito à cota?}
-    debit -->|Sim| update[Debita entrada + saída do saldo mensal e o excedente do saldo avulso]
+    debit -->|Sim| update[Debita entrada + saída dos lotes, pela expiração mais próxima]
     debit -->|Não| done([Resposta entregue])
     update --> done
     notconf --> unavailable([Sistema não disponível no momento. Tente novamente mais tarde.])
@@ -78,8 +84,9 @@ Duas seções do `appsettings` (`backend/AvaBot.API/appsettings.json`), lidas po
 
 - `AiModels` (`AiModelsSettings`): o catálogo da tela, com as URLs padrão e a lista de modelos de
   cada provedor. Nenhuma chave aqui.
-- `AvaBotModels` (`AvaBotModelsSettings`): o provedor e o modelo dos modelos da AvaBot. A cota
-  mensal não fica mais aqui: vem do plano do agente, na seção `Plans` (veja [PLANS.md](PLANS.md)).
+- `AvaBotModels` (`AvaBotModelsSettings`): o provedor e o modelo dos modelos da AvaBot. Os tokens
+  não ficam aqui: vêm do plano do agente (`Plans`) e das compras, com a validade da seção `Payments`
+  (veja [PLANS.md](PLANS.md#tokens)).
 
 ```json
 "AiModels": {
@@ -112,8 +119,8 @@ Duas seções do `appsettings` (`backend/AvaBot.API/appsettings.json`), lidas po
 | `AvaBotModels:DefaultSystemPrompt` | texto | opcional; sobrescreve o prompt padrão embutido |
 
 `AvaBotModels:MonthlyTokenQuota` **foi removida** na feature 028. Se ainda estiver em algum
-`appsettings` ou variável de ambiente, é ignorada: a cota de cada agente é `MonthlyTokens` do plano
-dele (`Plans:Items`).
+`appsettings` ou variável de ambiente, é ignorada: os tokens do plano de cada agente são
+`MonthlyTokens` do plano dele (`Plans:Items`), creditados a cada período de 30 dias.
 
 Uma lista de modelos alterada no catálogo não quebra nenhum agente: quem usa um modelo que saiu da
 lista continua com ele, e a tela o mostra com o rótulo "(atual)". Isso não vale se o próprio
@@ -160,10 +167,10 @@ A troca é só de configuração, sem mudar código nem agentes:
 2. Troque a secret da chave por uma chave do **novo** provedor.
 3. Reinicie a API (ou publique pela pipeline do ambiente).
 
-Os agentes no modo `avabot` passam a responder pelo novo provedor na próxima mensagem. A cota não
-muda: ela conta tokens, sem diferenciar o custo de cada modelo. Uma mudança em `MonthlyTokens` de um
-plano (`Plans:Items`) só vale a partir do mês seguinte, porque a cota do mês é copiada quando a linha
-do mês nasce; a exceção é a troca de plano, que atualiza a cota do mês corrente na hora.
+Os agentes no modo `avabot` passam a responder pelo novo provedor na próxima mensagem. O saldo não
+muda: ele conta tokens, sem diferenciar o custo de cada modelo. Uma mudança em `MonthlyTokens` de um
+plano (`Plans:Items`) só vale para os lotes criados nos próximos pagamentos confirmados; os lotes já
+criados não mudam.
 
 ### Prompt de sistema padrão
 
@@ -176,19 +183,22 @@ do mês nasce; a exceção é a troca de plano, que atualiza a cota do mês corr
 
 ---
 
-## Cota mensal de tokens
+## Saldo de tokens
 
-A cota vale **só para agentes no modo `avabot`**. Agentes com modelos próprios nunca são debitados
+O saldo vale **só para agentes no modo `avabot`**. Agentes com modelos próprios nunca são debitados
 nem bloqueados; o consumo deles continua medido (veja [TOKEN_USAGE.md](TOKEN_USAGE.md)).
 
-Desde a feature 028:
-- a cota mensal de cada agente vem do **plano** dele: 0 no Gratuito e no Basic, 1 milhão no Pro, 3
-  milhões no Business, 5 milhões no Business + BI e 10 milhões no Max. `AvaBotModels:MonthlyTokenQuota`
-  foi removida;
-- além da cota mensal, o dono pode adicionar **tokens avulsos** (pacotes de 1, 5 ou 10 milhões), que
-  não expiram e só são usados depois que o saldo mensal acaba.
+Desde a feature 033, o saldo é feito de **lotes com validade** (`avabot_agent_token_lots`):
+- **lotes do plano**: cada período pago de 30 dias credita a cota do plano (0 no Gratuito e no Basic,
+  1 milhão no Pro, 3 milhões no Business, 5 milhões no Business + BI e 10 milhões no Max), que vence
+  junto com o período;
+- **lotes comprados**: cada pacote pago (1, 5 ou 10 milhões) vale 30 dias (720 horas) a partir da
+  confirmação do pagamento;
+- o consumo sai do lote ativo que **expira primeiro** (o do plano antes do comprado na mesma data).
 
-Detalhes dos planos, dos pacotes e da troca de plano no meio do mês em [PLANS.md](PLANS.md#tokens).
+A renovação no dia 1 do mês (feature 027) e o saldo avulso sem validade (feature 028) **deixaram de
+existir**. Detalhes dos lotes, do período de 30 dias e da conta congelada em
+[PLANS.md](PLANS.md#tokens).
 
 ### O que é cobrado
 
@@ -202,50 +212,52 @@ O `AiService` debita apenas as consultas do modo `avabot` destes tipos de uso (`
 | `KnowledgeIngestion` | não (os embeddings foram desligados, veja abaixo) |
 | Teste de conexão de **Modelos de IA** (`POST agents/{id}/ai-config/test`) | não; fica registrado como `AgentTest`, sem débito |
 
-### Débito, bloqueio e renovação
+### Débito e bloqueio
 
-- **Débito por rodada**: depois de cada rodada, os tokens de entrada + saída informados pelo
-  provedor são somados a `used_tokens` com um `UPDATE` incremental. Se o consumo do mês passou da
-  cota, o excedente da rodada é descontado de `avabot_agents.extra_token_balance` (saldo avulso). A
-  próxima mensagem já vê o saldo novo. Tokens não informados pelo provedor não são debitados.
-- **Verificação antes da chamada**: se o saldo mensal (`quota_tokens − used_tokens`) e o saldo
-  avulso estão ambos zerados, o provedor nem é chamado, `blocked_messages` aumenta em 1 e a mensagem
-  de indisponível é enviada.
-- **Excesso**: uma resposta que começou com saldo termina inteira, mesmo que passe do saldo. O saldo
-  avulso pode ficar negativo por essa última resposta (e pelas que estavam em andamento no mesmo
-  instante); a mensagem seguinte já é bloqueada, e o próximo pacote avulso cobre a diferença.
-- **Renovação**: no dia 1 de cada mês, no horário de Brasília (UTC−3 fixo). Não há job: a linha de
-  cada mês (`period_start` = dia 1) nasce na primeira consulta do mês, com a cota cheia do plano. O
-  saldo mensal não acumula; o saldo avulso não expira.
-- **Troca de plano**: a cota da linha do mês corrente passa a ser a do plano novo, e `used_tokens`
-  fica (saldo mensal = max(0, cota nova − consumo)).
-- **Status** (`quota.status`): `ok`; `low` quando o saldo mensal fica abaixo de 10% da cota e não há
-  saldo avulso (`TokenQuotaService.LowBalanceFraction`); `exhausted` quando o saldo mensal + avulso
-  chega a zero.
+- **Verificação antes da chamada** (`TokenQuotaService.EnsureAvailableAsync`): se a soma do restante
+  dos lotes ativos (liberados, não vencidos, não revogados) é zero, o provedor nem é chamado,
+  `blocked_messages` do mês aumenta em 1 e a mensagem de indisponível é enviada.
+- **Débito por rodada** (`TokenQuotaService.DebitAsync`): depois de cada rodada, os tokens de entrada
+  + saída informados pelo provedor saem dos lotes ativos, numa transação com `FOR UPDATE`, em
+  `ORDER BY expires_at, source, lot_id`. A próxima mensagem já vê o saldo novo. Tokens não informados
+  pelo provedor não são debitados.
+- **Excesso**: uma resposta que começou com saldo termina inteira, mesmo que passe do saldo. O
+  excedente sai dos próximos lotes ativos; sem lotes, é **perdoado** (só um aviso no log), e o saldo
+  **nunca fica negativo**.
+- **Expiração**: um lote vencido deixa de contar e de ser consumido na hora, sem job.
+- **Status** (`quota.status`): `exhausted` quando o disponível chega a zero; `low` quando o plano tem
+  tokens e o disponível fica abaixo de 10% da cota do período (`TokenQuotaService.LowBalanceFraction`);
+  senão `ok`.
+- **Conta congelada**: com o plano pago vencido sem pagamento, o agente para em todos os canais antes
+  mesmo da verificação de saldo (veja [PLANS.md](PLANS.md#conta-congelada)).
 - Uma falha ao gravar o débito nunca derruba a resposta já entregue (só gera um aviso no log).
 
 ### Tabela `avabot_agent_token_balances`
 
+Desde a feature 033, a tabela é só **estatística do mês do calendário** (Brasília), exibida em "Tokens
+de IA" e no Dashboard. O saldo fica nos lotes.
+
 | Coluna | Conteúdo |
 |---|---|
 | `agent_id` + `period_start` | chave primária; `period_start` é o dia 1 do mês em Brasília |
-| `quota_tokens` | cota do mês, copiada de `MonthlyTokens` do plano do agente quando a linha nasce; atualizada na troca de plano |
-| `used_tokens` | tokens debitados no mês; pode passar da cota |
-| `blocked_messages` | mensagens recusadas por falta de saldo no mês |
+| `quota_tokens` | não é mais usada; gravada como 0 |
+| `used_tokens` | tokens debitados no mês (`monthUsedTokens`) |
+| `blocked_messages` | mensagens recusadas por falta de saldo no mês (`blockedMessages`) |
 | `updated_at` | última alteração, em UTC |
 
-Um agente sem nenhuma consulta no mês ainda não tem linha; para a API, o saldo mensal dele é a cota
-cheia do plano. O saldo avulso não fica nesta tabela: é a coluna `extra_token_balance` de
-`avabot_agents`, com o histórico dos pacotes em `avabot_agent_token_packs`.
+A coluna `avabot_agents.extra_token_balance` (saldo avulso) foi removida. O histórico dos pacotes
+continua em `avabot_agent_token_packs`, e cada pacote pago tem o seu lote.
 
 ### Onde o saldo aparece
 
-- **Modelos de IA**: cartão "Saldo de tokens do mês", com o uso, o saldo mensal ("Tokens do plano")
-  e o saldo avulso ("Tokens avulsos"), a data de renovação, as mensagens bloqueadas e os avisos
-  "Saldo baixo" e "Saldo esgotado"; e o cartão **Tokens avulsos**, para o dono adicionar pacotes.
-  Só no modo `avabot`.
-- **Dashboard**: o saldo mensal e o avulso do agente selecionado, com link para Modelos de IA.
-- O motivo do bloqueio ("saldo esgotado") aparece só no painel; o visitante vê apenas a mensagem
+- **Tokens de IA** (`/admin/tokens`): o saldo disponível ("Do plano" e "Comprados"), a próxima
+  expiração, o próximo crédito do plano (anual), o consumo do mês, as mensagens bloqueadas, os selos
+  "Saldo baixo" e "Sem saldo", a compra de pacotes (só o dono) e a tabela de lotes. Com modelos
+  próprios, a página avisa que o agente não consome esses tokens.
+- **Modelos de IA**: não mostra mais saldo nem compra. No modo `avabot`, só o link para Tokens de IA.
+- **Dashboard**: o saldo disponível e a próxima expiração, com o link "Ver tokens" para
+  `/admin/tokens`.
+- O motivo do bloqueio ("sem saldo") aparece só no painel; o visitante vê apenas a mensagem
   genérica.
 
 ---
@@ -258,7 +270,7 @@ Sem saldo, ou sem a chave da AvaBot configurada, todos os canais respondem o mes
 > Sistema não disponível no momento. Tente novamente mais tarde.
 
 Os códigos internos (`AiServiceUnavailable.ErrorCode`) distinguem o motivo:
-- `token_quota_exhausted`: o agente esgotou a cota do mês e o saldo avulso;
+- `token_quota_exhausted`: o agente não tem mais tokens válidos (lotes esgotados ou vencidos);
 - `avabot_models_not_configured`: falta `AvaBotModels:ApiKey` no ambiente.
 
 | Canal | Comportamento |
@@ -283,11 +295,12 @@ quem não é). Respostas no envelope `Result<T>`. **Nenhuma resposta devolve cha
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `ai/catalog` | provedores, modelos, URLs padrão do Qwen, provedor e modelo da AvaBot (`avabot.configured`) e o prompt padrão |
-| GET | `agents/{id}/ai-config` | prompt, modo, provedor, modelo, `apiFormat`, `baseUrl`, `hasApiKey` e o bloco `quota` |
+| GET | `agents/{id}/ai-config` | prompt, modo, provedor, modelo, `apiFormat`, `baseUrl`, `hasApiKey` e o bloco `quota` (mesmo formato de `token-quota`; a tela não o mostra mais) |
 | PUT | `agents/{id}/ai-config` | salva a configuração; `apiKey` nova é cifrada, `removeApiKey` apaga a salva |
 | POST | `agents/{id}/ai-config/test` | testa provedor, modelo, chave e URL sem salvar e sem consumir a cota (substitui `POST agents/{id}/openai/diagnose`) |
-| GET | `agents/{id}/token-quota` | só o bloco `quota`, para o dashboard; desde a feature 028 traz também `monthlyQuotaTokens`, `monthlyUsedTokens`, `monthlyRemainingTokens`, `extraTokens` e `remainingTokens` |
-| GET / POST | `agents/{id}/token-packs` | histórico e adição de pacotes de tokens avulsos (feature 028, veja [PLANS.md](PLANS.md#tokens-avulsos)) |
+| GET | `agents/{id}/token-quota` | só o bloco `quota`, para "Tokens de IA" e o Dashboard. Formato novo na feature 033: `appliesToAgent`, `availableTokens`, `planTokens`, `purchasedTokens`, `nextExpiration`, `nextPlanCredit`, `planPeriodTokens`, `frozen`, `status`, `monthUsedTokens` e `blockedMessages`; os campos mensais e `extraTokens` saíram |
+| GET | `agents/{id}/token-lots?page=1&pageSize=20` | lotes do agente para a tabela de "Tokens de IA" (feature 033, membros; veja [PLANS.md](PLANS.md#onde-o-saldo-aparece)) |
+| GET / POST | `agents/{id}/token-packs` | histórico e compra de pacotes de tokens; cada pacote pago vira um lote de 30 dias (veja [PLANS.md](PLANS.md#tokens-comprados)) |
 
 Regras do `PUT` (FluentValidation, 400 com `erros`):
 - o modo `own` exige provedor, modelo da lista (ou o modelo atual do agente) e uma chave, nova ou já
@@ -304,7 +317,7 @@ Mudanças em rotas existentes:
 
 ### Ferramentas MCP
 
-- `obter_modelos_ia`: devolve a configuração de IA do agente e o saldo do mês, com `hasApiKey` e
+- `obter_modelos_ia`: devolve a configuração de IA do agente e o saldo de tokens, com `hasApiKey` e
   nunca a chave.
 - `atualizar_modelos_ia`: altera `systemPrompt`, `mode`, `provider`, `model`, `apiFormat` e
   `baseUrl`. **Não aceita chave.** Passar para `own` sem chave já salva do mesmo provedor é recusado
@@ -350,31 +363,34 @@ Mês corrente em Brasília (dia 1), usado nas consultas abaixo:
 SELECT date_trunc('month', now() at time zone 'utc' - interval '3 hours')::date AS periodo;
 ```
 
-Saldo do mês por agente:
+Consumo e bloqueios do mês por agente (estatística; o saldo fica nos lotes):
 
 ```sql
 SELECT a.agent_id, a.name, a.ai_mode,
-       b.quota_tokens, b.used_tokens,
-       b.quota_tokens - b.used_tokens AS saldo,
-       b.blocked_messages, b.updated_at
+       b.used_tokens, b.blocked_messages, b.updated_at
 FROM avabot_agent_token_balances b
 JOIN avabot_agents a ON a.agent_id = b.agent_id
 WHERE b.period_start = date_trunc('month', now() at time zone 'utc' - interval '3 hours')::date
 ORDER BY b.used_tokens DESC;
 ```
 
-Agentes no modo AvaBot que esgotaram a cota do mês (e quanto ainda têm de saldo avulso):
+Agentes no modo AvaBot sem tokens válidos:
 
 ```sql
-SELECT a.agent_id, a.name, a.plan_key, b.used_tokens, b.quota_tokens,
-       a.extra_token_balance, b.blocked_messages
-FROM avabot_agent_token_balances b
-JOIN avabot_agents a ON a.agent_id = b.agent_id
-WHERE b.period_start = date_trunc('month', now() at time zone 'utc' - interval '3 hours')::date
-  AND b.used_tokens >= b.quota_tokens
-  AND a.ai_mode = 1
-ORDER BY b.blocked_messages DESC;
+SELECT a.agent_id, a.name, a.plan_key
+FROM avabot_agents a
+WHERE a.ai_mode = 1
+  AND NOT EXISTS (
+        SELECT 1 FROM avabot_agent_token_lots l
+        WHERE l.agent_id = a.agent_id
+          AND l.revoked_at IS NULL
+          AND l.starts_at <= now() at time zone 'utc'
+          AND l.expires_at > now() at time zone 'utc'
+          AND l.tokens_used < l.tokens_granted)
+ORDER BY a.agent_id;
 ```
+
+Saldo disponível por agente, do plano e comprado, em [PLANS.md](PLANS.md#consultas-sql-úteis).
 
 Consumo do mês por modo, provedor e modelo (`ai_mode`: 1 AvaBot, 2 Próprio):
 
@@ -396,15 +412,17 @@ modo AvaBot):
 SELECT ai_mode, ai_provider, count(*) FROM avabot_agents GROUP BY 1, 2 ORDER BY 1, 2;
 ```
 
-Liberar saldo de um agente no mês corrente (uso operacional; registre o motivo). Desde a feature
-028, prefira um pacote de tokens avulsos pelo painel, que fica no histórico e não expira; este
-ajuste vale só até o fim do mês:
+Liberar tokens a um agente (uso operacional; registre o motivo). Desde a feature 033, mudar
+`quota_tokens` não tem efeito: o ajuste é um lote manual, sem compra ligada, que segue a mesma regra de
+validade (aqui, 30 dias). Prefira a compra pelo painel, que fica no histórico:
 
 ```sql
-UPDATE avabot_agent_token_balances
-SET quota_tokens = quota_tokens + 500000, updated_at = now() at time zone 'utc'
-WHERE agent_id = :id
-  AND period_start = date_trunc('month', now() at time zone 'utc' - interval '3 hours')::date;
+INSERT INTO avabot_agent_token_lots
+       (agent_id, source, tokens_granted, tokens_used, starts_at, expires_at, created_at)
+VALUES (:id, 2, 500000, 0,
+        now() at time zone 'utc',
+        now() at time zone 'utc' + interval '720 hours',
+        now() at time zone 'utc');
 ```
 
 ---
@@ -415,4 +433,6 @@ WHERE agent_id = :id
 - Decisões técnicas: [`research.md`](../specs/027-ai-models-token-quota/research.md)
 - Modelo de dados: [`data-model.md`](../specs/027-ai-models-token-quota/data-model.md)
 - Consumo de tokens: [TOKEN_USAGE.md](TOKEN_USAGE.md)
-- Planos, cota por plano e tokens avulsos: [PLANS.md](PLANS.md)
+- Planos, lotes de tokens e conta congelada: [PLANS.md](PLANS.md)
+- Tokens com validade e página "Tokens de IA":
+  [`specs/033-plan-prices-token-expiry/spec.md`](../specs/033-plan-prices-token-expiry/spec.md)

@@ -21,40 +21,38 @@ const AvatarBubble = ({ message, onClick, isOpen, avatarSrc, agentName, color = 
   const [leaving, setLeaving] = useState(false)
   const [hidden, setHidden] = useState(false)
 
-  // Entrance animation
-  useEffect(() => {
-    if (isOpen) return
-    const t1 = setTimeout(() => setShowAvatar(true), 300)
-    const t2 = setTimeout(() => setShowBubble(true), 1100)
-    return () => { clearTimeout(t1); clearTimeout(t2) }
-  }, [])
+  const [prevOpen, setPrevOpen] = useState(isOpen)
 
-  // Exit animation when isOpen becomes true
+  // Troca de isOpen: ajuste de estado durante o render (sem setState síncrono em efeito).
+  if (prevOpen !== isOpen) {
+    setPrevOpen(isOpen)
+    if (isOpen) {
+      // Start leaving: first fade bubble, then slide avatar down
+      setShowBubble(false)
+      setLeaving(true)
+    } else if (hidden) {
+      // Re-entering: reset hidden
+      setHidden(false)
+      setLeaving(false)
+      setShowAvatar(false)
+      setShowBubble(false)
+    }
+  }
+
+  // Entrance animation (on mount and when re-entering) and exit animation (when isOpen becomes true)
   useEffect(() => {
     if (!isOpen) {
-      // Re-entering: reset hidden
-      if (hidden) {
-        setHidden(false)
-        setLeaving(false)
-        setShowAvatar(false)
-        setShowBubble(false)
-        // Re-trigger entrance
-        const t1 = setTimeout(() => setShowAvatar(true), 300)
-        const t2 = setTimeout(() => setShowBubble(true), 1100)
-        return () => { clearTimeout(t1); clearTimeout(t2) }
-      }
-      return
+      const t1 = setTimeout(() => setShowAvatar(true), 300)
+      const t2 = setTimeout(() => setShowBubble(true), 1100)
+      return () => { clearTimeout(t1); clearTimeout(t2) }
     }
 
-    // Start leaving: first fade bubble, then slide avatar down
-    setShowBubble(false)
-    setLeaving(true)
+    let t2: ReturnType<typeof setTimeout> | undefined
     const t = setTimeout(() => {
       setShowAvatar(false)
-      const t2 = setTimeout(() => setHidden(true), 700)
-      return () => clearTimeout(t2)
+      t2 = setTimeout(() => setHidden(true), 700)
     }, 300)
-    return () => clearTimeout(t)
+    return () => { clearTimeout(t); if (t2) clearTimeout(t2) }
   }, [isOpen])
 
   if (hidden) return null

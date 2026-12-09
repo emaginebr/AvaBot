@@ -12,5 +12,7 @@ Feito por {{actorName}} em {{changedAt}}.
 
 {{paymentNote}}
 
+{{periodNote}}
+
 Ver o plano: {{planUrl}}
 Histórico de compras: {{purchasesUrl}}

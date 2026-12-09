@@ -21,7 +21,14 @@ public interface IPlanSubscriptions
 
     /// <summary>
     /// Cancelamento (T041): apaga a assinatura no Asaas, marca Canceled com ends_at = plan_renews_at, cancela as
-    /// compras pendentes e avisa o dono. O plano continua ate ends_at.
+    /// compras pendentes e avisa o dono. O plano continua ate ends_at. Feature 033: com a conta congelada (periodo ja
+    /// vencido), o agente vai na hora para o Gratuito.
     /// </summary>
     Task CancelAsync(Agent agent, AgentSubscription subscription, long userId);
+
+    /// <summary>
+    /// Feature 033: compra a pagar do agente (a renovacao em aberto da assinatura atual ou a primeira cobranca de uma
+    /// assinatura pendente), para o botao "Pagar agora" da conta congelada. Nula sem compra pendente.
+    /// </summary>
+    Task<long?> GetPendingPurchaseIdAsync(long agentId);
 }

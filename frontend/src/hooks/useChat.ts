@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import useWebSocket from './useWebSocket'
 
 interface ChatMessage {
@@ -67,7 +67,8 @@ const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatRet
         streamBufferRef.current = ''
         break
       case 'error':
-        setError(msg.message as string)
+        // Mensagem do servidor (ex.: "O plano deste agente venceu em 08/01/2027. Pague para reativar.").
+        setError(typeof msg.message === 'string' && msg.message ? msg.message : 'Não foi possível responder agora.')
         setStreaming(false)
         setActiveFunction(null)
         streamBufferRef.current = ''
@@ -77,9 +78,6 @@ const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatRet
 
   const { send, error: wsError } = useWebSocket(wsUrl, handleMessage, options.accessToken)
 
-  useEffect(() => {
-    if (wsError) setError(wsError)
-  }, [wsError])
 
   const sendMessage = useCallback((content: string) => {
     if (!ready || streaming) return
@@ -93,7 +91,8 @@ const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatRet
     setMessages(historical)
   }, [])
 
-  return { messages, streaming, ready, error, activeFunction, sendMessage, loadHistoricalMessages }
+  // Erro do servidor (evento "error") ou da conexão: derivado, sem efeito.
+  return { messages, streaming, ready, error: error ?? wsError, activeFunction, sendMessage, loadHistoricalMessages }
 }
 
 export default useChat

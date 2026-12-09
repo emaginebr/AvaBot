@@ -6,6 +6,7 @@ import type {
   TokenQuotaInfo,
 } from '../types/aiConfig'
 import type { Result } from '../types/result'
+import type { TokenLotPage } from '../types/tokenLot'
 import { AuthService } from './AuthService'
 
 const getApiUrl = () => import.meta.env.VITE_API_URL
@@ -66,5 +67,14 @@ export const AiConfigService = {
   getQuota: async (agentId: number): Promise<Result<TokenQuotaInfo>> => {
     const response = await fetch(`${getApiUrl()}/agents/${agentId}/token-quota`, { headers: AuthService.getAuthHeaders() })
     return handleResponse(response, 'getQuota')
+  },
+
+  /** Feature 033: lotes de tokens do agente, do mais recente para o mais antigo (`pageSize` de 1 a 50). */
+  getTokenLots: async (agentId: number, page: number, pageSize: number): Promise<Result<TokenLotPage>> => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+    const response = await fetch(`${getApiUrl()}/agents/${agentId}/token-lots?${params}`, {
+      headers: AuthService.getAuthHeaders(),
+    })
+    return handleResponse(response, 'getTokenLots')
   },
 }
