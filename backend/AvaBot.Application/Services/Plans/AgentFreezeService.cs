@@ -1,3 +1,4 @@
+using AvaBot.Application.Services.Payments;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.Repository;
@@ -16,6 +17,8 @@ public sealed record AgentFreezeState(bool Frozen, DateOnly? ExpiresOn)
 /// <summary>
 /// Congelamento consultado pelos canais (feature 033, research R4). A regra fica no IAgentPlanPolicy.IsFrozen; aqui
 /// so se carrega a assinatura, e so quando precisa: plano Gratuito ou periodo em dia respondem sem ir ao banco.
+/// Feature 035 (research R5): com o periodo vencido, aplica antes a renovacao com downgrade ja paga que aguardava o
+/// vencimento (IScheduledRenewalApplier), para nao haver janela entre o vencimento e a proxima conciliacao.
 /// </summary>
 public interface IAgentFreezeService
 {
@@ -33,12 +36,16 @@ public class AgentFreezeService : IAgentFreezeService
     private readonly IAgentSubscriptionRepository<AgentSubscription> _subscriptions;
     private readonly IAgentPlanPolicy _policy;
     private readonly TimeProvider _time;
+    // Feature 035: sem ele (testes antigos), nada e aplicado aqui; a conciliacao aplica.
+    private readonly IScheduledRenewalApplier? _renewals;
 
-    public AgentFreezeService(IAgentSubscriptionRepository<AgentSubscription> subscriptions, IAgentPlanPolicy policy, TimeProvider time)
+    public AgentFreezeService(IAgentSubscriptionRepository<AgentSubscription> subscriptions, IAgentPlanPolicy policy, TimeProvider time,
+        IScheduledRenewalApplier? renewals = null)
     {
         _subscriptions = subscriptions;
         _policy = policy;
         _time = time;
+        _renewals = renewals;
     }
 
     /// <summary>Chat do painel: "O plano deste agente venceu em {dd/MM/yyyy}. Pague para reativar."</summary>
@@ -53,6 +60,11 @@ public class AgentFreezeService : IAgentFreezeService
     {
         var now = _time.GetUtcNow().UtcDateTime;
         if (!AgentPlanPolicy.IsPaidPlan(agent.PlanKey) || agent.PlanRenewsAt > now)
+            return AgentFreezeState.NotFrozen;
+
+        // Renovacao paga aguardando o vencimento: aplica agora e o periodo novo ja esta em dia.
+        if (_renewals != null && await _renewals.ApplyDueForAgentAsync(agent, now)
+            && (!AgentPlanPolicy.IsPaidPlan(agent.PlanKey) || agent.PlanRenewsAt > now))
             return AgentFreezeState.NotFrozen;
 
         var subscription = await CurrentAsync(_subscriptions, agent.AgentId);

@@ -389,6 +389,14 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.PaidWithSavedCard).HasColumnName("paid_with_saved_card").IsRequired();
             // Feature 034 (research R10): a compra salvou o cartao (apagado se ela fechar sem pagamento).
             entity.Property(e => e.SavedCardOnPurchase).HasColumnName("saved_card_on_purchase").IsRequired();
+            // Feature 035: preco cheio e credito do upgrade; aplicacao adiada da renovacao com downgrade paga antes.
+            entity.Property(e => e.ListAmount).HasColumnName("list_amount").HasColumnType("numeric(12,2)");
+            entity.Property(e => e.ProrationCredit).HasColumnName("proration_credit").HasColumnType("numeric(12,2)");
+            entity.Property(e => e.ApplyAt).HasColumnName("apply_at").HasColumnType("timestamp without time zone");
+            entity.Ignore(e => e.IsAwaitingApply);
+            entity.HasIndex(e => e.ApplyAt)
+                .HasDatabaseName("ix_agent_purchases_apply_at")
+                .HasFilter("applied_at IS NULL AND apply_at IS NOT NULL");
 
             entity.HasOne(e => e.Subscription)
                 .WithMany()

@@ -21,12 +21,15 @@ export const CHECKOUT_PARAM_STEP = 'passo'
 export const CHECKOUT_PARAM_ORIGIN = 'origem'
 
 export type CheckoutType = 'assinatura' | 'tokens'
-/** Passos com URL própria (o passo 4 é o `compra`). */
-export type CheckoutUrlStep = 'plano' | 'pacote' | 'pagador' | 'forma'
+/**
+ * Passos com URL própria (o passo 4 é o `compra`). Feature 035: `confirmar` é o passo 2 de 2 das
+ * trocas sem cobrança agora (downgrade, troca para mensal e cancelamento).
+ */
+export type CheckoutUrlStep = 'plano' | 'pacote' | 'pagador' | 'forma' | 'confirmar'
 export type CheckoutOrigin = 'plano' | 'ia' | 'tokens' | 'compras' | 'agente-novo'
 
 const TYPES: readonly CheckoutType[] = ['assinatura', 'tokens']
-const STEPS: readonly CheckoutUrlStep[] = ['plano', 'pacote', 'pagador', 'forma']
+const STEPS: readonly CheckoutUrlStep[] = ['plano', 'pacote', 'pagador', 'forma', 'confirmar']
 /** Lista fechada: `origem` nunca é uma URL livre. */
 export const CHECKOUT_ORIGINS: readonly CheckoutOrigin[] = ['plano', 'ia', 'tokens', 'compras', 'agente-novo']
 

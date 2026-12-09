@@ -129,6 +129,21 @@ public class AgentPurchaseInfo
     [JsonPropertyName("currency")]
     public string Currency { get; set; } = PurchaseEnumNames.DefaultCurrency;
 
+    /// <summary>Feature 035: preco cheio do plano no upgrade ou na troca para anual; nulo nas demais.</summary>
+    [JsonPropertyName("listAmount")]
+    public decimal? ListAmount { get; set; }
+
+    /// <summary>Feature 035: credito do plano anterior descontado (amount = valor cobrado); nulo nas demais.</summary>
+    [JsonPropertyName("prorationCredit")]
+    public decimal? ProrationCredit { get; set; }
+
+    /// <summary>
+    /// Feature 035: renovacao paga aguardando o fim do periodo ("Paga, vale a partir de {data}"); nulo quando ja foi
+    /// aplicada ou nao e o caso.
+    /// </summary>
+    [JsonPropertyName("scheduledApplyAt")]
+    public DateTime? ScheduledApplyAt { get; set; }
+
     /// <summary>not_charged | pending | paid | refused | expired | canceled | refunded | review.</summary>
     [JsonPropertyName("paymentStatus")]
     public string PaymentStatus { get; set; } = "not_charged";

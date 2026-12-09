@@ -21,6 +21,8 @@ namespace AvaBot.Application.Services.Payments;
 ///   cancelada e agentes em plano pago sem assinatura.
 /// Cada item roda no proprio escopo e e tratado isoladamente: um erro nao para os outros. Sem Asaas:ApiKey, so a
 /// parte que nao fala com o Asaas roda (fins de assinatura e agentes sem assinatura).
+/// Feature 035 (research R3/R5): a cada rodada, aplica as renovacoes com downgrade pagas que aguardavam o vencimento
+/// (apply_at); na rotina diaria, reaplica o valor cheio da assinatura se a primeira cobranca com credito o deixou menor.
 /// </summary>
 public class PaymentReconciliationService : BackgroundService
 {
@@ -78,6 +80,15 @@ public class PaymentReconciliationService : BackgroundService
         catch (Exception ex)
         {
             _logger.LogWarning("Falha na conciliacao das compras pendentes: {Error}", ex.GetType().Name);
+        }
+
+        try
+        {
+            await ApplyScheduledRenewalsAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Falha ao aplicar as renovacoes aguardando o vencimento: {Error}", ex.GetType().Name);
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
@@ -139,6 +150,17 @@ public class PaymentReconciliationService : BackgroundService
         if (changed > 0)
             _logger.LogInformation("Conciliacao: {Changed} de {Total} compras pendentes atualizadas.", changed, ids.Count);
         return changed;
+    }
+
+    /// <summary>
+    /// Feature 035 (research R5): renovacoes pagas com apply_at vencido e ainda nao aplicadas. Num escopo proprio; nao
+    /// depende do Asaas (so o reposicionamento do vencimento, depois, fala com ele).
+    /// </summary>
+    public async Task<int> ApplyScheduledRenewalsAsync(CancellationToken cancellationToken)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var renewals = scope.ServiceProvider.GetRequiredService<IScheduledRenewalApplier>();
+        return await renewals.ApplyDueScheduledRenewalsAsync(_time.GetUtcNow().UtcDateTime, cancellationToken);
     }
 
     /// <summary>Rotina diaria das assinaturas (T044 a/b/c). Cada item isolado.</summary>
@@ -223,7 +245,11 @@ public class PaymentReconciliationService : BackgroundService
         // Feature 033 (T028): a proxima cobranca no Asaas acompanha o fim do periodo (reaplica se divergir).
         var refreshed = await subscriptions.GetByIdAsync(subscriptionId);
         if (refreshed != null)
+        {
             await hook.ReconcileNextDueDateAsync(refreshed, list.Data, cancellationToken);
+            // Feature 035 (research R3): o valor volta ao cheio se a atualizacao da confirmacao falhou.
+            await hook.ReconcileValueAsync(refreshed, cancellationToken);
+        }
     }
 
     private async Task IsolatedAsync(string what, long id, Func<IServiceProvider, Task> work, CancellationToken cancellationToken)

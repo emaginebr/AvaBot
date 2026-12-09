@@ -3,7 +3,6 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { toast } from 'sonner'
 import SubscriptionCard from '../../components/admin/payments/SubscriptionCard'
 import { checkoutUrl } from '../../components/admin/payments/checkout/checkoutParams'
-import { formatDateOnly } from '../../components/admin/payments/paymentFormat'
 import CurrentPlanCard from '../../components/admin/plans/CurrentPlanCard'
 import CycleToggle from '../../components/admin/plans/CycleToggle'
 import PlanChangeSummary from '../../components/admin/plans/PlanChangeSummary'
@@ -53,12 +52,15 @@ const ACTION_LABELS: Record<PlanAction, string> = {
   change: 'Escolher',
 }
 
-/** Troca sem pagamento em revisão na confirmação inline (design/plan-wizard §8.1). */
+/**
+ * Troca imediata sem assinatura em revisão na confirmação inline (design/plan-wizard §8.1). Feature
+ * 035 (design D7): "Agendar troca" e "Cancelar assinatura" abrem o wizard; a confirmação inline fica
+ * só para "Escolher".
+ */
 interface PlanReview {
-  action: 'schedule' | 'change' | 'cancel'
   planKey: string
   cycle: BillingCycle
-  preview: PlanPreviewInfo | null
+  preview: PlanPreviewInfo
 }
 
 const focusLater = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus())
@@ -100,7 +102,6 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
   const viewCycle = cycle ?? plan.billingCycle
   // Recursos do plano atual: os dados do plano (mesmo retirado) ou, na falta deles, os do agente.
   const currentFeatures = plan.plan ?? plans?.find((p) => p.key === plan.planKey) ?? agent.features ?? null
-  const renewalDate = subscription?.nextDueDate ?? plan.renewsAt
 
   const actionOf = (planKey: string, targetCycle: BillingCycle): PlanAction => {
     if (planKey === FREE_PLAN_KEY) return hasSubscription ? 'cancel' : 'change'
@@ -120,23 +121,23 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
     return { label, disabledReason: action === 'subscribe' && !paymentsEnabled ? PAYMENT_UNAVAILABLE : null }
   }
 
-  /** Assinatura, upgrade ou mensal → anual: o checkout em página faz o preview e a confirmação. */
+  /**
+   * Assinatura, upgrade, mensal → anual e, na feature 035 (D7), também o downgrade agendado, a troca
+   * para mensal e o cancelamento: o checkout em página faz a prévia, o selo e a confirmação.
+   */
   const openCheckout = (planKey: string, billingCycle: BillingCycle) =>
     navigate(checkoutUrl({ tipo: 'assinatura', agente: agent.agentId, plano: planKey, ciclo: billingCycle, origem: 'plano' }))
 
   const handleChoose = async (planKey: string) => {
     if (planKey === plan.planKey && viewCycle === plan.billingCycle) return
     const action = actionOf(planKey, viewCycle)
-    if (action === 'subscribe') {
-      if (!paymentsEnabled) {
-        toast.error(PAYMENT_UNAVAILABLE)
-        return
-      }
-      openCheckout(planKey, viewCycle)
+    if (action === 'subscribe' && !paymentsEnabled) {
+      toast.error(PAYMENT_UNAVAILABLE)
       return
     }
-    if (action === 'cancel') {
-      setReview({ action, planKey, cycle: viewCycle, preview: null })
+    if (action !== 'change') {
+      setReview(null)
+      openCheckout(planKey, viewCycle)
       return
     }
 
@@ -147,36 +148,27 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
         toast.error(previewResult.mensagem || 'Não foi possível consultar a troca de plano.')
         return
       }
-      setReview({ action, planKey, cycle: viewCycle, preview: previewResult.dados })
+      setReview({ planKey, cycle: viewCycle, preview: previewResult.dados })
     } finally {
       setBusyKey(null)
     }
   }
 
-  const handleCancelSubscription = async () => {
-    const until = formatDateOnly(renewalDate)
-    setBusyKey(FREE_PLAN_KEY)
-    try {
-      const result = await subscriptionState.cancel()
-      if (result.sucesso) {
-        toast.success(`Assinatura cancelada. O plano ${plan.planName} vale até ${until}.`)
-        setReview(null)
-        setPurchasesVersion((v) => v + 1)
-        focusLater(SUBSCRIPTION_TITLE_ID)
-      } else {
-        toast.error(result.mensagem || 'Não foi possível cancelar a assinatura.')
-      }
-    } finally {
-      setBusyKey(null)
+  /** Feature 035 (design §6.1): "Desfazer" o downgrade agendado = escolher de novo o plano e o ciclo atuais. */
+  const undoScheduledChange = async (): Promise<boolean> => {
+    const result = await change(plan.planKey, plan.billingCycle, false)
+    if (result.sucesso) {
+      toast.success(`Troca desfeita. O agente continua no ${plan.planName}.`)
+      subscriptionState.reload()
+      focusLater(SUBSCRIPTION_TITLE_ID)
+      return true
     }
+    toast.error(result.mensagem || 'Não foi possível desfazer a troca.')
+    return false
   }
 
   const confirmReview = async () => {
     if (!review) return
-    if (review.action === 'cancel') {
-      await handleCancelSubscription()
-      return
-    }
     const targetName = plans?.find((p) => p.key === review.planKey)?.name ?? review.planKey
     setBusyKey(review.planKey)
     try {
@@ -185,17 +177,10 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
         setReview(null)
         setCycle(null)
         setPurchasesVersion((v) => v + 1)
-        if (review.action === 'schedule') {
-          const when = result.dados.scheduled?.effectiveAt ?? renewalDate
-          toast.success(`Troca agendada: o agente muda para ${targetName} em ${formatDateOnly(when)}.`)
-          subscriptionState.reload()
-          focusLater(SUBSCRIPTION_TITLE_ID)
-        } else {
-          toast.success(`Plano alterado para ${result.dados.planName || targetName}.`)
-          await loadAgents()
-          // Leitores de tela ouvem o plano novo.
-          focusLater(CURRENT_PLAN_TITLE_ID)
-        }
+        toast.success(`Plano alterado para ${result.dados.planName || targetName}.`)
+        await loadAgents()
+        // Leitores de tela ouvem o plano novo.
+        focusLater(CURRENT_PLAN_TITLE_ID)
       } else if (result.erros.includes(PAYMENT_ERROR_CODES.paymentRequired) || isRequiresPayment(result.dados)) {
         // 402 `payment_required`: a troca exige pagamento (ex.: a assinatura mudou desde que a página
         // abriu). `dados` = { requiresPayment, planKey, billingCycle }.
@@ -216,64 +201,36 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
     const targetName = target?.name ?? current.planKey
     const sameKey = current.planKey === plan.planKey
     const cycleWord = CYCLE_LABELS[current.cycle].toLowerCase()
-    const lost = current.preview?.lostFeatures ?? []
-    const tone = current.action === 'cancel' || lost.length > 0 ? 'danger' : 'primary'
+    const lost = current.preview.lostFeatures
+    const tone = lost.length > 0 ? 'danger' : 'primary'
 
-    if (current.action === 'cancel') {
-      return (
-        <InlineConfirm
-          id={REVIEW_ID}
-          title="Cancelar a assinatura?"
-          icon="alert"
-          tone={tone}
-          confirmLabel="Cancelar assinatura"
-          cancelLabel="Manter assinatura"
-          loading={busyKey != null}
-          onConfirm={() => void confirmReview()}
-          onCancel={() => setReview(null)}
-          returnFocusId={planActionIdOf(current.planKey)}
-        >
-          O plano {plan.planName} continua valendo até {formatDateOnly(renewalDate)}, o fim do período já pago. Depois disso,
-          o agente passa para o Gratuito e as configurações ficam guardadas. Nenhuma nova cobrança será feita.
-        </InlineConfirm>
-      )
-    }
-
-    const schedule = current.action === 'schedule'
     return (
       <InlineConfirm
         id={REVIEW_ID}
-        title={`${schedule ? 'Agendar a troca para' : 'Trocar para'} o plano ${targetName}${sameKey ? ` (${cycleWord})` : ''}?`}
-        icon={schedule ? 'clock' : 'card'}
+        title={`Trocar para o plano ${targetName}${sameKey ? ` (${cycleWord})` : ''}?`}
+        icon="card"
         tone={tone}
-        confirmLabel={schedule ? 'Agendar troca' : sameKey ? `Mudar para ${cycleWord}` : `Trocar para ${targetName}`}
+        confirmLabel={sameKey ? `Mudar para ${cycleWord}` : `Trocar para ${targetName}`}
         loading={busyKey != null}
         onConfirm={() => void confirmReview()}
         onCancel={() => setReview(null)}
         returnFocusId={planActionIdOf(current.planKey)}
       >
-        {current.preview && (
-          <PlanChangeSummary
-            intro={
-              schedule
-                ? `A troca vale a partir de ${formatDateOnly(renewalDate)}, na renovação. Até lá, o plano atual continua e não há cobrança extra.`
-                : 'A troca vale na hora.'
-            }
-            lost={lost}
-            gained={target && currentFeatures ? gainedFeatures(currentFeatures, target) : []}
-            toFree={current.planKey === FREE_PLAN_KEY}
-            fromTokens={plan.plan ? plan.plan.monthlyTokens : null}
-            newMonthlyTokens={current.preview.newMonthlyTokens}
-            monthlyRemainingAfter={current.preview.monthlyRemainingAfter}
-            referencePrice={target ? formatReferencePrice(target, current.cycle) : '—'}
-          />
-        )}
+        <PlanChangeSummary
+          intro="A troca vale na hora."
+          lost={lost}
+          gained={target && currentFeatures ? gainedFeatures(currentFeatures, target) : []}
+          toFree={current.planKey === FREE_PLAN_KEY}
+          fromTokens={plan.plan ? plan.plan.monthlyTokens : null}
+          newMonthlyTokens={current.preview.newMonthlyTokens}
+          monthlyRemainingAfter={current.preview.monthlyRemainingAfter}
+          referencePrice={target ? formatReferencePrice(target, current.cycle) : '—'}
+        />
       </InlineConfirm>
     )
   }
 
-  const reviewTone: 'primary' | 'danger' =
-    review && (review.action === 'cancel' || (review.preview?.lostFeatures.length ?? 0) > 0) ? 'danger' : 'primary'
+  const reviewTone: 'primary' | 'danger' = review && review.preview.lostFeatures.length > 0 ? 'danger' : 'primary'
 
   return (
     <div className="flex flex-col gap-5">
@@ -342,7 +299,7 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
             />
           )}
           {/* Uma confirmação por vez; abrir outro plano substitui esta. */}
-          {review && plan.canChange && <div key={`${review.action}|${review.planKey}|${review.cycle}`}>{renderReview(review)}</div>}
+          {review && plan.canChange && <div key={`${review.planKey}|${review.cycle}`}>{renderReview(review)}</div>}
         </div>
       </Card>
 
@@ -350,7 +307,7 @@ const PlanContent = ({ agent }: { agent: AgentInfo }) => {
         state={subscriptionState}
         plan={plan}
         agentId={agent.agentId}
-        onCanceled={() => setPurchasesVersion((v) => v + 1)}
+        onUndoSchedule={undoScheduledChange}
       />
 
       {/* Remontado (key) depois de cada troca ou pagamento, para mostrar a compra nova. */}

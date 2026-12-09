@@ -84,6 +84,13 @@ public class AgentPurchaseService
         return await _purchases.AddAsync(purchase);
     }
 
+    /// <summary>
+    /// Feature 035 (research R5): a renovacao paga que aguarda o fim do periodo (apply_at mais proximo), para a pagina
+    /// "Plano". Nula sem nenhuma.
+    /// </summary>
+    public async Task<AgentPurchase?> GetAwaitingApplyAsync(long agentId) =>
+        (await _purchases.ListAwaitingApplyByAgentAsync(agentId))?.FirstOrDefault();
+
     /// <summary>Compras do agente. Qualquer membro; quem nao e membro recebe KeyNotFoundException (404).</summary>
     public async Task<AgentPurchaseListInfo> ListByAgentAsync(long agentId, long userId, int page, int pageSize)
     {
@@ -135,6 +142,9 @@ public class AgentPurchaseService
         Tokens = purchase.Tokens,
         Amount = purchase.Amount,
         Currency = purchase.Currency,
+        ListAmount = purchase.ListAmount,
+        ProrationCredit = purchase.ProrationCredit,
+        ScheduledApplyAt = purchase.IsAwaitingApply ? purchase.ApplyAt : null,
         PaymentStatus = purchase.PaymentStatus.ToKey(),
         PaymentMethod = purchase.PaymentMethod?.ToKey(),
         Card = string.IsNullOrWhiteSpace(purchase.CardLast4) && string.IsNullOrWhiteSpace(purchase.CardBrand)

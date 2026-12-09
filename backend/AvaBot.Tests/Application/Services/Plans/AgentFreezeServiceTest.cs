@@ -113,4 +113,90 @@ public class AgentFreezeServiceTest
         Assert.Equal("plan_expired", AgentFreezeService.FrozenErrorCode);
         Assert.Equal(string.Empty, AgentFreezeState.NotFrozen.ExpiresOnText);
     }
+
+    // ---------- Feature 035 (T026, research R5): renovacao paga aguardando o vencimento ----------
+
+    private AgentPurchase SeedAwaitingRenewal(AgentSubscription subscription, string toPlan = PlanKeys.Pro, decimal amount = 490m) =>
+        _ctx.Purchases.Seed(new AgentPurchase
+        {
+            AgentId = PaymentTestContext.AgentId, Type = PurchaseType.Renewal, FromPlanKey = PlanKeys.Business, ToPlanKey = toPlan,
+            BillingCycle = BillingCycle.Monthly, Amount = amount, PaymentStatus = PurchasePaymentStatus.Paid,
+            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_ren", AgentSubscriptionId = subscription.AgentSubscriptionId,
+            UserId = PaymentTestContext.OwnerId, CreatedAt = Now.AddDays(-6), PaidAt = Now.AddDays(-5),
+            ApplyAt = _ctx.Agent.PlanRenewsAt, Agent = _ctx.Agent
+        });
+
+    [Fact]
+    public async Task Get_ShouldApplyTheAwaitingRenewal_InsteadOfFreezing()
+    {
+        var subscription = _ctx.SeedSubscription();
+        subscription.ScheduledPlanKey = PlanKeys.Pro;
+        subscription.ScheduledBillingCycle = BillingCycle.Monthly;
+        var renewal = SeedAwaitingRenewal(subscription);
+
+        var state = await Sut.GetAsync(_ctx.Agent);
+
+        Assert.False(state.Frozen);
+        Assert.Equal(Now, renewal.AppliedAt);
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+        // Periodo colado no vencido: S = 04/12, V = 03/01, cobertura ate 04/01 00:00 de Brasilia.
+        Assert.Equal(new DateTime(2026, 12, 4, 3, 0, 0, DateTimeKind.Utc), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(new DateTime(2027, 1, 4, 3, 0, 0, DateTimeKind.Utc), _ctx.Agent.PlanRenewsAt);
+        var lot = Assert.Single(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId);
+        Assert.Equal(new DateTime(2026, 12, 5, 3, 0, 0, DateTimeKind.Utc), lot.StartsAt);
+        Assert.Equal(PlanKeys.Pro, subscription.PlanKey);
+        Assert.Null(subscription.ScheduledPlanKey);
+    }
+
+    [Fact]
+    public async Task Get_ShouldFreeze_WhenTheAwaitingRenewalIsNotDueYet()
+    {
+        var subscription = _ctx.SeedSubscription();
+        var renewal = SeedAwaitingRenewal(subscription);
+        renewal.ApplyAt = Now.AddDays(3);
+
+        Assert.True((await Sut.GetAsync(_ctx.Agent)).Frozen);
+
+        Assert.Null(renewal.AppliedAt);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task Get_ShouldStillFreeze_WhenTheAwaitingRenewalBelongsToACanceledSubscription()
+    {
+        // A assinatura da renovacao foi substituida; a atual esta em atraso. A renovacao e fechada sem aplicar.
+        var replaced = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Replaced, asaasId: "sub_old");
+        _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue, asaasId: "sub_new");
+        var renewal = SeedAwaitingRenewal(replaced);
+
+        Assert.True((await Sut.GetAsync(_ctx.Agent)).Frozen);
+
+        Assert.Equal(Now, renewal.AppliedAt);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+    }
+
+    [Fact]
+    public async Task Get_WithoutTheApplier_ShouldFreeze_AndLeaveTheRenewalToTheReconciliation()
+    {
+        var subscription = _ctx.SeedSubscription();
+        var renewal = SeedAwaitingRenewal(subscription);
+        var sut = new AgentFreezeService(_ctx.Subscriptions, _ctx.Policy, _ctx.Time);
+
+        Assert.True((await sut.GetAsync(_ctx.Agent)).Frozen);
+
+        Assert.True(renewal.IsAwaitingApply);
+    }
+
+    [Fact]
+    public async Task Get_ShouldNotTouchTheAwaitingRenewal_WhilePaid()
+    {
+        _ctx.Agent.PlanRenewsAt = Now.AddDays(3);
+        var subscription = _ctx.SeedSubscription();
+        var renewal = SeedAwaitingRenewal(subscription);
+
+        Assert.False((await Sut.GetAsync(_ctx.Agent)).Frozen);
+
+        Assert.True(renewal.IsAwaitingApply);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+    }
 }

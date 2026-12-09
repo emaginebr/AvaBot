@@ -37,6 +37,12 @@ export interface AgentPurchaseInfo {
   canReopen?: boolean
   /** Compra pendente e quem pergunta é o dono. */
   canCancel?: boolean
+  /** Feature 035: preço cheio do plano; preenchido só quando houve crédito proporcional (> 0). */
+  listAmount?: number | null
+  /** Feature 035: crédito dos dias não usados do plano anterior; preenchido só quando > 0. */
+  prorationCredit?: number | null
+  /** Feature 035: renovação paga que só vale no fim do período em vigor (downgrade); nulo nos demais casos. */
+  scheduledApplyAt?: string | null
   /** Nome de quem fez; nulo se a conta foi removida. */
   createdBy: string | null
   createdAt: string

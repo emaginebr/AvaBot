@@ -293,7 +293,8 @@ public class PlanControllerTest : TestBase
 
     [Theory]
     [InlineData(0)]
-    [InlineData(2_000_000)]
+    [InlineData(1_000_000)]
+    [InlineData(3_000_000)]
     [InlineData(-1_000_000)]
     public async Task BuyTokenPack_ShouldReturnBadRequest_ForAValueOutOfTheList(long tokens)
     {
@@ -302,7 +303,8 @@ public class PlanControllerTest : TestBase
         var body = await ExpectStatusAsync(() => Api($"agents/{created.AgentId}/token-packs")
             .PostJsonAsync(new { tokens, payment = PixPayment }), 400);
 
-        body.Mensagem.Should().Be("Escolha um pacote da lista.");
+        // Feature 035: o antigo pacote de 1 milhao sai do catalogo com a mensagem da spec.
+        body.Mensagem.Should().Be("Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.");
         var quota = (await Api($"agents/{created.AgentId}/token-quota").GetJsonAsync<ApiResult<TokenQuotaPlanResponse>>()).Dados!;
         quota.PurchasedTokens.Should().Be(0);
     }

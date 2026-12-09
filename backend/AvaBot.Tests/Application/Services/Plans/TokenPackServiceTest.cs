@@ -65,7 +65,7 @@ public class TokenPackServiceTest
     {
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => _sut.CreditAsync(AgentId, tokens, OwnerId, DateTime.UtcNow));
 
-        Assert.Equal("Escolha um pacote da lista.", ex.Message);
+        Assert.Equal("Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.", ex.Message);
         _packsMock.Verify(r => r.AddAsync(It.IsAny<AgentTokenPack>()), Times.Never);
     }
 

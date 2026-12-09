@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import CheckoutConfirmStep from '../../components/admin/payments/checkout/CheckoutConfirmStep'
 import CheckoutLayout from '../../components/admin/payments/checkout/CheckoutLayout'
 import CheckoutMethodStep from '../../components/admin/payments/checkout/CheckoutMethodStep'
 import CheckoutPackStep from '../../components/admin/payments/checkout/CheckoutPackStep'
@@ -22,6 +24,7 @@ import {
 import type { CheckoutParams, CheckoutUrlOptions, CheckoutUrlStep } from '../../components/admin/payments/checkout/checkoutParams'
 import { formatBrl, formatCardSummary, formatDateOnly, formatInteger, formatUsd } from '../../components/admin/payments/paymentFormat'
 import {
+  CHANGE_KIND_BADGES,
   CONSULTING_SHORT_LABEL,
   CONSULTING_TIP,
   CYCLE_LABELS,
@@ -29,7 +32,12 @@ import {
   annualDiscountOf,
   formatTokenAmount,
   gainedFeatures,
+  isNoChargeChange,
+  isRequiresPayment,
+  planChangeDate,
+  planChangeNextAmount,
 } from '../../components/admin/plans/planFormat'
+import type { PlanChangeContext } from '../../components/admin/plans/planFormat'
 import { purchaseTitleOf } from '../../components/admin/plans/purchaseFormat'
 import Alert from '../../components/admin/ui/Alert'
 import Button, { ButtonLink } from '../../components/admin/ui/Button'
@@ -38,6 +46,7 @@ import type { KeyValueItem } from '../../components/admin/ui/KeyValueList'
 import PageHeader from '../../components/admin/ui/PageHeader'
 import Skeleton from '../../components/admin/ui/Skeleton'
 import { ErrorState, LoadingState } from '../../components/admin/ui/States'
+import StatusBadge from '../../components/admin/ui/StatusBadge'
 import Stepper from '../../components/admin/ui/Stepper'
 import type { StepperStep } from '../../components/admin/ui/Stepper'
 import { useAgentPlan } from '../../hooks/useAgentPlan'
@@ -48,15 +57,17 @@ import { useSubscription } from '../../hooks/useSubscription'
 import { useAgentStore } from '../../stores/useAgentStore'
 import { usePlanStore } from '../../stores/usePlanStore'
 import type { AgentInfo } from '../../types/agent'
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '../../types/payment'
+import { PAYMENT_ERROR_CODES, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '../../types/payment'
 import type { BillingCycle, PlanPreviewInfo } from '../../types/plan'
 import { FREE_PLAN_KEY } from '../../types/plan'
 
 const DESCRIPTION = 'Pagamento no próprio painel. Nenhuma página externa é aberta.'
 const CYCLE_WORDS: Record<BillingCycle, string> = { monthly: 'mensal', annual: 'anual' }
 const PREVIEW_FAILURE = 'Não foi possível consultar a troca de plano.'
+/** Feature 035: mínimo de cobrança quando o catálogo não o informa. */
+const DEFAULT_MINIMUM_CHARGE = 5
 
-type WizardStep = 'plano' | 'pacote' | 'pagador' | 'forma' | 'pagamento'
+type WizardStep = 'plano' | 'pacote' | 'pagador' | 'forma' | 'confirmar' | 'pagamento'
 
 interface HistoryState {
   /** Quantas entradas do wizard há antes desta (para o "Voltar" do navegador sair do wizard). */
@@ -119,7 +130,7 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   const navigate = useNavigate()
   const location = useLocation()
   const navigationType = useNavigationType()
-  const { plan, loading: planLoading, error: planError, preview, reload: reloadPlan } = useAgentPlan(agent.agentId)
+  const { plan, loading: planLoading, error: planError, preview, change, reload: reloadPlan } = useAgentPlan(agent.agentId)
   const catalog = usePlanStore((state) => state.catalog)
   const catalogError = usePlanStore((state) => state.error)
   const loadCatalog = usePlanStore((state) => state.loadCatalog)
@@ -150,7 +161,8 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
 
   // ---------- Preview da troca (passo 1 da assinatura) ----------
 
-  const needsPreview = isSubscription && targetPlan != null && planKey !== FREE_PLAN_KEY && isOwner
+  // Feature 035: o Gratuito também consulta a prévia (cancelar plano pago, sem cobrança).
+  const needsPreview = isSubscription && targetPlan != null && isOwner
   const [previewRun, setPreviewRun] = useState(0)
   const previewKey = `${planKey}|${cycle}|${previewRun}`
   const [previewState, setPreviewState] = useState<{ key: string; data: PlanPreviewInfo | null; error: string | null } | null>(null)
@@ -176,6 +188,25 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   const currentPreview = previewState?.key === previewKey ? previewState : null
   const lost = currentPreview?.data?.lostFeatures ?? []
   const hasLosses = lost.length > 0
+
+  // Feature 035: o tipo da troca vem da prévia. `chargeNow` decide se há etapa de pagamento.
+  const previewData = isSubscription ? (currentPreview?.data ?? null) : null
+  const changeKind = previewData?.changeKind ?? null
+  const noCharge = isNoChargeChange(previewData)
+  const changeContext: PlanChangeContext | null =
+    previewData && plan && targetPlan
+      ? {
+          preview: previewData,
+          targetName: targetPlan.name,
+          targetCycle: cycle,
+          currentName: plan.planName,
+          currentCycle: plan.billingCycle,
+          periodEnd: plan.expiresOn ?? plan.renewsAt,
+        }
+      : null
+  const changeDate = changeContext ? planChangeDate(changeContext) : null
+  const chargePreview = previewData?.chargeNow ? previewData : null
+  const kindBadge = previewData ? CHANGE_KIND_BADGES[previewData.changeKind] : null
 
   // Confirmação de perda de recursos: só em memória, presa ao plano e ao ciclo (trocar o ciclo desmarca).
   const confirmKey = `${planKey}|${cycle}`
@@ -248,23 +279,34 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
 
   const firstStep: 'plano' | 'pacote' = isTokens ? 'pacote' : 'plano'
   const urlStep: WizardStep =
-    params.step === firstStep || params.step === 'pagador' || params.step === 'forma' ? params.step : firstStep
+    params.step === firstStep ||
+    params.step === 'pagador' ||
+    params.step === 'forma' ||
+    (isSubscription && params.step === 'confirmar')
+      ? params.step
+      : firstStep
 
   let step: WizardStep = urlStep
   if (purchaseId != null) step = 'pagamento'
   else if (step !== firstStep && needsPreview && currentPreview && (currentPreview.error || (hasLosses && !confirmed))) {
     // Recarregou em "forma" sem a confirmação em memória (ou o preview falhou): volta ao passo 1.
     step = firstStep
-  } else if (step === 'forma' && checkout.billingLoaded && !checkout.hasCpfCnpj) step = 'pagador'
+  } else if (step === 'confirmar' && previewData && !noCharge) {
+    // Feature 035: a troca tem cobrança agora (ou é o plano atual): não há confirmação sem pagamento.
+    step = firstStep
+  } else if ((step === 'pagador' || step === 'forma') && noCharge) step = 'confirmar'
+  else if (step === 'forma' && checkout.billingLoaded && !checkout.hasCpfCnpj) step = 'pagador'
   else if (step === 'pagador' && checkout.billingLoaded && checkout.profileHasCpfCnpj) step = 'forma'
 
   const stepReady =
     step === 'pagamento' ||
     step === firstStep ||
-    (checkout.billingLoaded &&
-      (!needsPreview || currentPreview != null) &&
-      // Feature 034: o passo 3 espera o cartão salvo, para não trocar o formulário pelo cartão na frente do usuário.
-      (step !== 'forma' || !isOwner || savedCardState.loaded))
+    (step === 'confirmar'
+      ? currentPreview != null
+      : checkout.billingLoaded &&
+        (!needsPreview || currentPreview != null) &&
+        // Feature 034: o passo 3 espera o cartão salvo, para não trocar o formulário pelo cartão na frente do usuário.
+        (step !== 'forma' || !isOwner || savedCardState.loaded))
 
   // A URL acompanha o passo resolvido pelas guardas.
   const resolvedUrlStep = step === 'pagamento' ? null : step
@@ -300,8 +342,52 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
     else navigate(originTarget.back.to, { replace: true })
   }, [location.key, navigationType, charged, purchaseId, depth, navigate, originTarget.back.to])
 
+  // ---------- Feature 035: troca sem cobrança agora (passo "confirmar") ----------
+
+  const [scheduling, setScheduling] = useState(false)
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
+
+  /** Agenda o downgrade (ou a troca para mensal) ou cancela o plano pago: `PUT agents/{id}/plan`, sem pagamento. */
+  const confirmNoCharge = async () => {
+    if (!planKey || !changeContext || scheduling) return
+    const kind = changeContext.preview.changeKind
+    const isCancel = kind === 'cancel'
+    const failure = isCancel ? 'Não foi possível cancelar o plano.' : 'Não foi possível agendar a troca.'
+    setScheduling(true)
+    setScheduleError(null)
+    try {
+      const result = await change(planKey, cycle, true)
+      if (result.sucesso && result.dados) {
+        if (isCancel) {
+          toast.success(`Assinatura cancelada. O plano ${changeContext.currentName} vale até ${changeDate ?? 'o fim do período'}.`)
+        } else {
+          const when = result.dados.scheduled?.effectiveAt ? formatDateOnly(result.dados.scheduled.effectiveAt) : changeDate
+          const target = sameKey ? `${planName} (${CYCLE_WORDS[cycle]})` : planName
+          toast.success(`Troca agendada: o agente muda para ${target} em ${when ?? 'o fim do período'}.`)
+        }
+        navigate('/admin/plan', { replace: true })
+        return
+      }
+      if (result.erros.includes(PAYMENT_ERROR_CODES.confirmationRequired)) {
+        // A API viu recursos a desligar que a prévia não mostrou: volta ao passo 1 com a confirmação.
+        setConfirmedKey(null)
+        setConfirmationError(true)
+        setPreviewRun((r) => r + 1)
+        goToStep('plano')
+        return
+      }
+      if (result.erros.includes(PAYMENT_ERROR_CODES.paymentRequired) || isRequiresPayment(result.dados)) {
+        // A troca passou a exigir pagamento (a assinatura mudou): a prévia nova leva ao fluxo de pagamento.
+        setPreviewRun((r) => r + 1)
+      }
+      setScheduleError(result.mensagem || failure)
+    } finally {
+      setScheduling(false)
+    }
+  }
+
   // Saída com envio em andamento.
-  const sending = checkout.busy
+  const sending = checkout.busy || scheduling
   useEffect(() => {
     if (!sending) return
     const handler = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -346,15 +432,67 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         : purchaseTitleOf({ type: isTokens ? 'token_pack' : 'upgrade', tokens, toPlan: planName, fromPlan: null })
       : isTokens
         ? `Comprar ${tokensText}`
-        : monthlyToAnnual
-          ? `Mudar ${planName} para anual`
-          : `Assinar ${planName} (${CYCLE_WORDS[cycle]})`
+        : noCharge && changeKind === 'cancel'
+          ? 'Cancelar plano'
+          : noCharge && changeKind === 'to_monthly'
+            ? `Mudar ${planName} para mensal`
+            : noCharge
+              ? `Trocar para ${planName} (${CYCLE_WORDS[cycle]})`
+              : monthlyToAnnual
+                ? `Mudar ${planName} para anual`
+                : `Assinar ${planName} (${CYCLE_WORDS[cycle]})`
 
   const planAmount = targetPlan ? (cycle === 'annual' ? targetPlan.annualTotalPrice : targetPlan.monthlyPrice) : null
-  const amount = paymentCheckout?.amount ?? (isTokens ? (packPrice?.priceBrl ?? null) : planAmount)
+  // Feature 035: o total vem da prévia (com o crédito); o servidor recalcula na cobrança.
+  const amount =
+    paymentCheckout?.amount ?? (isTokens ? (packPrice?.priceBrl ?? null) : chargePreview ? chargePreview.totalAmount : planAmount)
 
   const summaryLines: OrderSummaryLine[] = []
-  if (isSubscription) {
+  if (isSubscription && noCharge && plan) {
+    // Feature 035 (design §5.3): "Resumo da troca", sem cobrança agora.
+    summaryLines.push({ label: 'Plano atual', value: `${plan.planName} (${CYCLE_WORDS[plan.billingCycle]})` })
+    summaryLines.push({
+      label: 'Novo plano',
+      value: changeKind === 'cancel' ? planName : `${planName} (${CYCLE_WORDS[cycle]})`,
+    })
+    if (changeDate) summaryLines.push({ label: 'Muda em', value: changeDate, numeric: true })
+    if (changeKind !== 'cancel' && previewData) {
+      summaryLines.push({
+        label: 'Próxima cobrança',
+        value: `${formatBrl(planChangeNextAmount(previewData))}${changeDate ? ` em ${changeDate}` : ''}`,
+        numeric: true,
+      })
+    }
+  } else if (isSubscription && chargePreview) {
+    // Feature 035 (design §4.1): preço cheio, crédito do plano atual e o total a pagar.
+    summaryLines.push({ label: `${planName} (${CYCLE_WORDS[cycle]})`, value: formatBrl(chargePreview.listAmount), numeric: true })
+    if (chargePreview.prorationCredit > 0) {
+      summaryLines.push({
+        label: `Crédito do plano atual (${chargePreview.prorationDays} de ${chargePreview.prorationPeriodDays} dias não usados)`,
+        value: (
+          <>
+            <span aria-hidden="true">−&nbsp;</span>
+            <span className="sr-only">menos </span>
+            {formatBrl(chargePreview.prorationCredit)}
+          </>
+        ),
+        numeric: true,
+        tone: 'credit',
+      })
+    }
+    if (targetPlan?.consulting) {
+      summaryLines.push({
+        label: 'Consultoria',
+        value: (
+          <span className="inline-flex items-center gap-1">
+            {CONSULTING_SHORT_LABEL}
+            <InfoTooltip label={CONSULTING_SHORT_LABEL}>{CONSULTING_TIP}</InfoTooltip>
+          </span>
+        ),
+      })
+    }
+    if (purchaseId == null) summaryLines.push({ label: 'Vale a partir de', value: 'Confirmação do pagamento' })
+  } else if (isSubscription) {
     summaryLines.push({ label: 'Plano', value: planName })
     summaryLines.push({ label: 'Ciclo', value: CYCLE_LABELS[cycle] })
     if (targetPlan) {
@@ -384,23 +522,44 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   }
   if (purchaseId != null) summaryLines.push({ label: 'Pedido', value: `#${purchaseId}`, numeric: true })
 
-  const total: OrderSummaryTotal = {
-    amount,
-    unit: isSubscription ? (cycle === 'annual' ? 'por ano' : 'por mês') : null,
-    note: isTokens
-      ? exchangeNoteOf(packPrice)
-      : isSubscription && targetPlan
-        ? cycle === 'annual'
-          ? `Equivale a ${formatBrl(targetPlan.annualMonthlyPrice)} por mês`
-          : 'Renova a cada 30 dias até você cancelar.'
-        : null,
-  }
+  const minimumCharge = catalog?.payments?.minimumChargeBrl || DEFAULT_MINIMUM_CHARGE
+  const total: OrderSummaryTotal =
+    isSubscription && noCharge && previewData
+      ? {
+          label: 'Cobrança agora',
+          amount: 0,
+          note: changeKind === 'cancel' ? 'Não há novas cobranças.' : changeDate ? `A cobrança do ${planName} é gerada em ${changeDate}.` : null,
+        }
+      : isSubscription && chargePreview
+        ? {
+            label: 'Total a pagar',
+            amount,
+            note: `As próximas cobranças serão de ${formatBrl(planChangeNextAmount(chargePreview))}${cycle === 'annual' ? ' por ano' : ''}.`,
+            minimumNote: chargePreview.minimumApplied ? `O valor mínimo de cobrança é ${formatBrl(minimumCharge)}.` : null,
+          }
+        : {
+            amount,
+            unit: isSubscription ? (cycle === 'annual' ? 'por ano' : 'por mês') : null,
+            note: isTokens
+              ? exchangeNoteOf(packPrice)
+              : isSubscription && targetPlan
+                ? cycle === 'annual'
+                  ? `Equivale a ${formatBrl(targetPlan.annualMonthlyPrice)} por mês`
+                  : 'Renova a cada 30 dias até você cancelar.'
+                : null,
+          }
 
   const activeMethod =
     checkout.method && availableMethods.includes(checkout.method) ? checkout.method : (availableMethods[0] ?? null)
   const summaryMethod = step === 'pagamento' ? (paymentCheckout?.method ?? null) : step === 'forma' ? activeMethod : null
-  const compactItem = isTokens ? tokensText : isSubscription ? `${planName} · ${CYCLE_WORDS[cycle]}` : `Pedido #${purchaseId}`
+  const compactItem = isTokens
+    ? tokensText
+    : isSubscription
+      ? [kindBadge?.label, planName, CYCLE_WORDS[cycle]].filter(Boolean).join(' · ')
+      : `Pedido #${purchaseId}`
   const summaryLoading = !catalog && purchaseId == null
+  const summaryBadge = kindBadge ? <StatusBadge tone={kindBadge.tone} icon={kindBadge.icon} label={kindBadge.label} /> : undefined
+  const summaryTitle = noCharge ? 'Resumo da troca' : undefined
   const summary = {
     full: (
       <OrderSummary
@@ -410,6 +569,9 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         method={summaryMethod}
         card={paymentCheckout?.card}
         loading={summaryLoading}
+        title={summaryTitle}
+        badge={summaryBadge}
+        showPrivacy={!noCharge}
       />
     ),
     compact: (
@@ -421,6 +583,8 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         card={paymentCheckout?.card}
         loading={summaryLoading}
         compactItem={compactItem}
+        badge={summaryBadge}
+        showPrivacy={!noCharge}
       />
     ),
   }
@@ -472,7 +636,11 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         </Alert>,
       )
     }
-    if (isSubscription && (!targetPlan || planKey === FREE_PLAN_KEY)) {
+    // Feature 035: o Gratuito só entra no wizard para cancelar o plano pago (ou como o plano atual).
+    if (
+      isSubscription &&
+      (!targetPlan || (planKey === FREE_PLAN_KEY && changeKind != null && changeKind !== 'cancel' && changeKind !== 'current'))
+    ) {
       return frame(<GuardError title="Este plano não está disponível para assinatura." back={backToPlan} />)
     }
     if (isTokens && !packInCatalog) {
@@ -483,20 +651,26 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   // ---------- Etapas ----------
 
   const paid = paymentCheckout?.status === 'paid'
-  const steps: StepperStep[] = [
-    { id: firstStep, label: isTokens ? 'Pacote' : 'Plano', title: isTokens ? 'Pacote de tokens' : 'Plano e ciclo' },
-    { id: 'pagador', label: 'Pagador', title: 'Dados do pagador', hint: checkout.profileHasCpfCnpj ? 'Já informado' : undefined },
-    {
-      id: 'forma',
-      label: 'Forma de pagamento',
-      hint: step === 'pagamento' && paymentCheckout?.method ? PAYMENT_METHOD_LABELS[paymentCheckout.method] : undefined,
-    },
-    { id: 'pagamento', label: 'Pagamento' },
-  ]
-  const order: WizardStep[] = [firstStep, 'pagador', 'forma', 'pagamento']
+  // Feature 035 (design D4): sem cobrança agora, o wizard tem 2 passos (Plano e Confirmar).
+  const steps: StepperStep[] = noCharge
+    ? [
+        { id: 'plano', label: 'Plano', title: 'Plano e ciclo' },
+        { id: 'confirmar', label: 'Confirmar', title: changeKind === 'cancel' ? 'Cancelar plano' : 'Confirmar troca' },
+      ]
+    : [
+        { id: firstStep, label: isTokens ? 'Pacote' : 'Plano', title: isTokens ? 'Pacote de tokens' : 'Plano e ciclo' },
+        { id: 'pagador', label: 'Pagador', title: 'Dados do pagador', hint: checkout.profileHasCpfCnpj ? 'Já informado' : undefined },
+        {
+          id: 'forma',
+          label: 'Forma de pagamento',
+          hint: step === 'pagamento' && paymentCheckout?.method ? PAYMENT_METHOD_LABELS[paymentCheckout.method] : undefined,
+        },
+        { id: 'pagamento', label: 'Pagamento' },
+      ]
+  const order: WizardStep[] = noCharge ? ['plano', 'confirmar'] : [firstStep, 'pagador', 'forma', 'pagamento']
   const stepIndex = order.indexOf(step)
-  const completed: string[] = order.slice(0, stepIndex)
-  if (checkout.profileHasCpfCnpj && !completed.includes('pagador')) completed.push('pagador')
+  const completed: string[] = order.slice(0, Math.max(0, stepIndex))
+  if (!noCharge && checkout.profileHasCpfCnpj && !completed.includes('pagador')) completed.push('pagador')
   if (paid) completed.push('pagamento')
   const navigable = purchaseId != null ? [] : completed.filter((id) => id !== 'pagamento' && (id !== 'pagador' || !checkout.profileHasCpfCnpj))
   const stepTitle = steps[stepIndex]?.title ?? steps[stepIndex]?.label ?? ''
@@ -521,6 +695,11 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   const backFromMethod = () => goToStep(checkout.profileHasCpfCnpj ? firstStep : 'pagador')
   const continueFromFirst = () => {
     setConfirmationError(false)
+    if (noCharge) {
+      setScheduleError(null)
+      goToStep('confirmar')
+      return
+    }
     // Sem o perfil ainda carregado, vai para "forma": a guarda manda para "pagador" se faltar o CPF/CNPJ.
     goToStep(checkout.billingLoaded && !checkout.hasCpfCnpj ? 'pagador' : 'forma')
   }
@@ -543,6 +722,7 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
           data: currentPreview?.data ?? null,
           retry: () => setPreviewRun((r) => r + 1),
         }}
+        context={changeContext}
         gained={currentFeatures ? gainedFeatures(currentFeatures, targetPlan) : []}
         fromTokens={plan.plan ? plan.plan.monthlyTokens : null}
         confirmed={confirmed}
@@ -555,6 +735,18 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         paymentsEnabled={paymentsEnabled}
         cancelTo={originTarget.back.to}
         onContinue={continueFromFirst}
+      />
+    )
+  } else if (step === 'confirmar' && changeContext) {
+    content = (
+      <CheckoutConfirmStep
+        context={changeContext}
+        lost={lost}
+        fromTokens={plan.plan ? plan.plan.monthlyTokens : null}
+        sending={scheduling}
+        error={scheduleError}
+        onBack={() => goToStep('plano')}
+        onConfirm={() => void confirmNoCharge()}
       />
     )
   } else if (step === 'pacote' && tokens != null) {

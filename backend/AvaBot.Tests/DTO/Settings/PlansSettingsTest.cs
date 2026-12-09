@@ -172,4 +172,24 @@ public class PlansSettingsTest
         // Um valor fora do enum (como seria uma "consultoria") nunca libera nada.
         Assert.False(PlansSettings.CreateDefault().Find(PlanKeys.Max)!.Has((PlanFeature)99));
     }
+
+    // ---------- Feature 035 (T027): pacotes de tokens ----------
+
+    [Fact]
+    public void CreateDefault_ShouldOfferTokenPacksOf2_5And10Millions()
+    {
+        Assert.Equal(new long[] { 2_000_000, 5_000_000, 10_000_000 }, PlansSettings.CreateDefault().TokenPacks);
+    }
+
+    [Fact]
+    public void ApiAppSettings_ShouldOfferTokenPacksOf2_5And10Millions()
+    {
+        Assert.Equal(new long[] { 2_000_000, 5_000_000, 10_000_000 }, FromAppSettings().TokenPacks);
+    }
+
+    [Fact]
+    public void CreateDefault_ShouldNotOfferTheOneMillionPack()
+    {
+        Assert.DoesNotContain(1_000_000, PlansSettings.CreateDefault().TokenPacks);
+    }
 }

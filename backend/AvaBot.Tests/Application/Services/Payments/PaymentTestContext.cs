@@ -173,7 +173,13 @@ public sealed class PaymentTestContext
         TokenLotRepo, Agents.Object, Options.Create(Payments), Time, Logger<TokenLotService>());
 
     private AgentFreezeService? _freeze;
-    public AgentFreezeService Freeze => _freeze ??= new AgentFreezeService(Subscriptions, Policy, Time);
+    // Feature 035: o freeze aplica a renovacao paga que aguardava o vencimento (SubscriptionService).
+    public AgentFreezeService Freeze => _freeze ??= new AgentFreezeService(Subscriptions, Policy, Time, SubscriptionService);
+
+    private PlanChangeQuoteService? _quotes;
+    /// <summary>Feature 035: cotacao da troca de plano (tipo, credito proporcional e efeito).</summary>
+    public PlanChangeQuoteService Quotes => _quotes ??= new PlanChangeQuoteService(
+        TokenLotRepo, Purchases, Policy, Freeze, Options.Create(Payments), Time);
 
     private SubscriptionService? _subscriptionService;
     public SubscriptionService SubscriptionService => _subscriptionService ??= new SubscriptionService(
@@ -183,7 +189,8 @@ public sealed class PaymentTestContext
     private AgentPlanService? _plans;
     public AgentPlanService PlanService => _plans ??= new AgentPlanService(
         Agents.Object, PlanChanges.Object, Balances.Object, Images.Object, Policy, new AgentPurchaseService(Purchases, Agents.Object),
-        Users.Object, Emails.Object, Logger<AgentPlanService>(), () => Time.UtcNow, UnitOfWork.Object, SubscriptionService, TokenLots, Freeze);
+        Users.Object, Emails.Object, Logger<AgentPlanService>(), () => Time.UtcNow, UnitOfWork.Object, SubscriptionService, TokenLots, Freeze,
+        Quotes);
 
     private TokenPackService? _tokenPacks;
     public TokenPackService TokenPacks => _tokenPacks ??= new TokenPackService(Agents.Object, TokenPackRepo.Object, Logger<TokenPackService>());
@@ -209,7 +216,7 @@ public sealed class PaymentTestContext
     private SubscriptionCheckoutService? _subscriptionCheckout;
     public SubscriptionCheckoutService SubscriptionCheckout => _subscriptionCheckout ??= new SubscriptionCheckoutService(
         Agents.Object, Users.Object, Subscriptions, Purchases, Policy, Asaas, PlanService, Customers, Apply, Checkout, SavedCards,
-        Options.Create(Payments), Time, Logger<SubscriptionCheckoutService>());
+        Options.Create(Payments), Time, Logger<SubscriptionCheckoutService>(), Quotes);
 
     // ---------- Dados de apoio ----------
 
@@ -470,6 +477,38 @@ public sealed class FakePurchaseRepository : IAgentPurchaseRepository<AgentPurch
         DbStatus[agentPurchaseId] = to;
         return Task.FromResult(true);
     }
+
+    // ---------- Feature 035 ----------
+
+    public Task DeferApplyAsync(long agentPurchaseId, DateTime applyAt)
+    {
+        Applied.Remove(agentPurchaseId);
+        var purchase = Items.FirstOrDefault(p => p.AgentPurchaseId == agentPurchaseId);
+        if (purchase != null)
+        {
+            purchase.AppliedAt = null;
+            purchase.ApplyAt = applyAt;
+        }
+        return Task.CompletedTask;
+    }
+
+    private bool AwaitingApply(AgentPurchase p) =>
+        p.ApplyAt != null && !Applied.Contains(p.AgentPurchaseId) && StatusOf(p) == PurchasePaymentStatus.Paid;
+
+    public Task<List<AgentPurchase>> ListDueScheduledAsync(DateTime nowUtc, int limit) =>
+        Task.FromResult(Items.Where(p => AwaitingApply(p) && p.ApplyAt <= nowUtc)
+            .OrderBy(p => p.ApplyAt).ThenBy(p => p.AgentPurchaseId).Take(limit).ToList());
+
+    public Task<List<AgentPurchase>> ListAwaitingApplyByAgentAsync(long agentId) =>
+        Task.FromResult(Items.Where(p => p.AgentId == agentId && AwaitingApply(p))
+            .OrderBy(p => p.ApplyAt).ThenBy(p => p.AgentPurchaseId).ToList());
+
+    public Task<AgentPurchase?> GetLastAppliedPlanPurchaseAsync(long agentId) =>
+        Task.FromResult(Items
+            .Where(p => p.AgentId == agentId && p.Type != PurchaseType.TokenPack && Applied.Contains(p.AgentPurchaseId)
+                && StatusOf(p) == PurchasePaymentStatus.Paid && p.Amount > 0)
+            .OrderByDescending(p => p.AppliedAt).ThenByDescending(p => p.AgentPurchaseId)
+            .FirstOrDefault());
 }
 
 /// <summary>
@@ -542,6 +581,25 @@ public sealed class FakeTokenLotRepository : IAgentTokenLotRepository<AgentToken
 
     public Task<int> RevokePlanLotsAsync(long agentId, TokenLotRevokeReason reason, DateTime nowUtc) =>
         Task.FromResult(Revoke(Items.Where(l => l.AgentId == agentId && l.Source == TokenLotSource.Plan), reason, nowUtc));
+
+    // ---------- Feature 035 ----------
+
+    public Task<AgentTokenLot?> GetCurrentPlanLotAsync(long agentId, DateTime nowUtc) =>
+        Task.FromResult(Items
+            .Where(l => l.AgentId == agentId && l.Source == TokenLotSource.Plan && l.RevokedAt == null && l.AgentPurchaseId != null
+                && l.StartsAt <= nowUtc && l.ExpiresAt > nowUtc)
+            .OrderByDescending(l => l.StartsAt).ThenByDescending(l => l.LotId)
+            .FirstOrDefault());
+
+    public Task<List<AgentTokenLot>> ListScheduledPlanLotsAsync(long agentId, DateTime nowUtc) =>
+        Task.FromResult(Items
+            .Where(l => l.AgentId == agentId && l.Source == TokenLotSource.Plan && l.RevokedAt == null && l.AgentPurchaseId != null
+                && l.StartsAt > nowUtc)
+            .OrderBy(l => l.StartsAt).ToList());
+
+    public Task<List<AgentTokenLot>> ListPlanLotsByPurchaseAsync(long agentPurchaseId) =>
+        Task.FromResult(Items.Where(l => l.AgentPurchaseId == agentPurchaseId && l.Source == TokenLotSource.Plan)
+            .OrderBy(l => l.StartsAt).ToList());
 
     private static int Revoke(IEnumerable<AgentTokenLot> lots, TokenLotRevokeReason reason, DateTime nowUtc)
     {

@@ -53,7 +53,7 @@ public class PlanValidatorsTest
     }
 
     [Theory]
-    [InlineData(1_000_000)]
+    [InlineData(2_000_000)]
     [InlineData(5_000_000)]
     [InlineData(10_000_000)]
     public void PackValidator_ShouldPass_ForTheListedPacks(long tokens)
@@ -65,11 +65,12 @@ public class PlanValidatorsTest
     [InlineData(0)]
     [InlineData(-1_000_000)]
     [InlineData(3_000_000)]
+    [InlineData(1_000_000)]
     public void PackValidator_ShouldFailWithChooseAPack_ForOtherValues(long tokens)
     {
         var result = _pack.Validate(new TokenPackInsertInfo { Tokens = tokens });
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.ErrorMessage == "Escolha um pacote da lista.");
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.");
     }
 }

@@ -2,8 +2,8 @@
 
 > Cobrança dos planos e dos pacotes de tokens pelo Asaas: formas de pagamento, preço dos tokens,
 > assinatura recorrente com períodos de 30 dias, conta congelada no atraso, cartão de crédito salvo,
-> avisos (webhook) e conciliação, dados sensíveis, configuração e testes no Sandbox (features 032, 033
-> e 034).
+> avisos (webhook) e conciliação, dados sensíveis, configuração e testes no Sandbox, com o crédito
+> proporcional do upgrade e a renovação paga aguardando o fim do período (features 032, 033, 034 e 035).
 
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-09
@@ -35,6 +35,13 @@ Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails 
 > **Feature 034.** O dono pode **salvar o cartão de crédito**, com consentimento, para comprar tokens,
 > assinar, fazer upgrade e trocar o cartão da assinatura sem redigitar. Só o token do Asaas fica
 > guardado, cifrado, com a bandeira e o final. Veja [Cartão salvo](#cartão-salvo).
+
+> **Feature 035.** Pacotes de tokens de **2, 5 e 10 milhões** (todos acima do mínimo de R$ 5,00). O
+> upgrade e a troca para anual cobram, **só na primeira cobrança**, o preço cheio menos o **crédito
+> proporcional** do período não usado; a assinatura volta ao valor cheio na confirmação. A renovação
+> com downgrade paga antes do vencimento fica **"paga, aguardando o fim do período"** e só é aplicada
+> no vencimento. Veja [Upgrade e troca de mensal para anual](#upgrade-e-troca-de-mensal-para-anual) e
+> [Renovação paga aguardando o fim do período](#renovação-paga-aguardando-o-fim-do-período).
 
 ---
 
@@ -263,12 +270,14 @@ preço (R$) = round(tokens / 1.000.000 × TokenCostUsdPerMillion × TokenMarkup 
 
 | Pacote | Custo (US$) | Preço (US$) | Preço com R$ 5,50 | Situação |
 |---|---|---|---|---|
-| 1 milhão | 0,30 | 0,90 | R$ 4,95 | **indisponível** (abaixo do mínimo) |
+| 2 milhões | 0,60 | 1,80 | R$ 9,90 | disponível |
 | 5 milhões | 1,50 | 4,50 | R$ 24,75 | disponível |
 | 10 milhões | 3,00 | 9,00 | R$ 49,50 | disponível |
 
-O pacote de 1 milhão volta a ficar disponível quando a cotação ou os pacotes mudarem e o preço passar
-de R$ 5,00. No diálogo, o resumo mostra o valor em R$ e a conta, por exemplo "US$ 4,50 × cotação
+Desde a feature 035, o catálogo (`Plans:TokenPacks`) é **2, 5 e 10 milhões**. O pacote de 1 milhão
+custava R$ 4,95, abaixo do mínimo do Asaas, e saiu do catálogo: um pedido de 1 milhão (por exemplo,
+de um link antigo) é recusado com `400` "Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.".
+A regra do mínimo continua como segunda proteção. No diálogo, o resumo mostra o valor em R$ e a conta, por exemplo "US$ 4,50 × cotação
 R$ 5,50".
 
 Os tokens comprados valem **30 dias a partir da confirmação do pagamento**
@@ -277,7 +286,10 @@ validade, em vez de somar a um saldo avulso (veja [PLANS.md](PLANS.md#tokens-com
 
 O preço dos **planos** continua o do catálogo (`Plans`): `MonthlyPrice` no mensal e o total anual com
 desconto no anual. Desde a feature 033: Pro R$ 199, Business R$ 399, Business + BI R$ 990 (Basic R$
-120 e Max R$ 2.500 não mudaram). Veja [PLANS.md](PLANS.md#catálogo-e-preços).
+120 e Max R$ 2.500 não mudaram). Veja [PLANS.md](PLANS.md#catálogo-e-preços). Desde a feature 035,
+a primeira cobrança de um upgrade ou de uma troca para anual desconta o crédito proporcional (veja
+[Upgrade e troca de mensal para anual](#upgrade-e-troca-de-mensal-para-anual)); o crédito não vale para
+os pacotes de tokens.
 
 ---
 
@@ -327,8 +339,11 @@ stateDiagram-v2
     NotCharged --> [*]
 ```
 
-- Uma compra `paid` tem sempre `applied_at` preenchido: é ele que garante que o crédito ou o plano é
-  aplicado **uma única vez**, mesmo com avisos repetidos.
+- Uma compra `paid` tem `applied_at` preenchido: é ele que garante que o crédito ou o plano é
+  aplicado **uma única vez**, mesmo com avisos repetidos. A única exceção (feature 035) é a renovação
+  com downgrade paga antes do vencimento: fica `paid` com `applied_at` nulo e `apply_at` preenchido
+  ("paga, aguardando o fim do período") até ser aplicada (veja
+  [Renovação paga aguardando o fim do período](#renovação-paga-aguardando-o-fim-do-período)).
 - **Estorno de tokens**: o que resta do lote do pacote é retirado, e o lote aparece como "Estornado".
   O que já foi consumido não é cobrado de volta.
 - **Estorno de plano**: os lotes do plano daquela compra, ativos ou a liberar, são retirados
@@ -372,7 +387,8 @@ período pago) ou, sem ela, a pendente; sem nenhuma, `status = "none"`. A respos
 valor, forma, `card { brand, last4 }`, `nextDueDate` (vencimento do período em vigor e data da
 próxima cobrança), `endsAt`, a troca agendada (`scheduledPlanKey`, `scheduledPlanName`,
 `scheduledBillingCycle`), o `pendingPurchaseId` (primeira cobrança de um upgrade em andamento ou
-renovação em aberto), `frozen` (feature 033) e, só em atraso, `overdueSince`. O campo `graceEndsAt`
+renovação em aberto), `frozen` (feature 033), `pendingApplyAt` e `pendingPlanName` (feature 035:
+renovação paga aguardando o fim do período) e, só em atraso, `overdueSince`. O campo `graceEndsAt`
 **foi removido** na feature 033, junto com a tolerância.
 
 ```mermaid
@@ -419,11 +435,34 @@ stateDiagram-v2
 
 ### Upgrade e troca de mensal para anual
 
-- Cria uma **assinatura nova** em `Pending`, com o valor cheio do novo período, **sem proporcional**.
+- Cria uma **assinatura nova** em `Pending`. Desde a feature 035, a primeira cobrança é o preço cheio
+  do novo período **menos o crédito proporcional** dos dias não usados do período pago:
+  - crédito = valor pago × dias restantes ÷ dias do período (30 no mensal, 360 no anual), com o dia
+    da troca contado como usado e truncamento no centavo (`PlanProration.Compute`);
+  - uma renovação já paga aguardando o fim do período entra **inteira** no crédito e é fechada sem ser
+    aplicada na confirmação do upgrade;
+  - total = `max(preço cheio − crédito, MinimumChargeBrl)`; o crédito que sobrar acima disso **se
+    perde** (não vira saldo nem é devolvido);
+  - crédito zero no Gratuito, com a conta congelada ou sem compra paga em vigor.
+
+  A cotação é refeita no servidor (`PlanChangeQuoteService`), sem confiar no valor da prévia. Regras e
+  exemplo em [PLANS.md](PLANS.md#upgrade-com-crédito-proporcional).
+- **Desconto só na primeira cobrança** (research R3): o Asaas cobra o cartão na criação da assinatura,
+  então não dá para mudar o valor da primeira cobrança depois. Por isso:
+  - a assinatura é criada no Asaas com `value` = total já descontado, em qualquer forma de pagamento;
+  - `avabot_agent_subscriptions.value` guarda o **preço cheio** do ciclo;
+  - na confirmação, a mesma chamada que reposiciona a próxima cobrança (`UpdateSubscriptionAsync`)
+    envia também `value` = preço cheio, com `updatePendingPayments=true`. As cobranças seguintes saem
+    no valor cheio;
+  - se essa chamada falhar, a conciliação diária confere o valor da assinatura no Asaas e o reaplica
+    enquanto ela ainda estiver com o desconto (`ReconcileValueAsync`).
+- A compra registra `list_amount` (preço cheio), `proration_credit` (crédito) e `amount` (valor
+  cobrado), devolvidos no `AgentPurchaseInfo` como `listAmount`, `prorationCredit` e `amount`.
 - No 1º pagamento confirmado: a nova fica `Active`, o plano muda, e a antiga é apagada no Asaas e
-  marcada `Replaced`. Os lotes do plano anterior, ativos ou a liberar, são encerrados ("Substituído"),
-  e o período novo começa na confirmação, com a cota cheia do plano novo. Os lotes comprados não
-  mudam.
+  marcada `Replaced` (com um downgrade agendado nela desfeito). Os lotes do plano anterior, ativos ou a
+  liberar, são encerrados ("Substituído"), e o período novo começa na confirmação, com a cota cheia do
+  plano novo. Os lotes comprados não mudam.
+- Com PIX ou boleto pagos depois, vale o valor cobrado na criação da cobrança, sem recálculo.
 - Sem pagamento, a antiga segue intacta e o agente continua no plano atual.
 - Pela troca de plano (`PUT agents/{id}/plan`), upgrade, troca de mensal para anual e plano pago sem
   assinatura respondem **`402` `payment_required`** ("Esta troca precisa de pagamento. Assine o plano
@@ -437,16 +476,21 @@ stateDiagram-v2
 
 ### Downgrade e troca de anual para mensal
 
-- A troca é **agendada para a renovação**: o plano e o ciclo novos ficam em `scheduled_plan_key` e
-  `scheduled_billing_cycle`, e o valor da assinatura no Asaas é atualizado
-  (`PUT subscriptions/{id}` com `updatePendingPayments=false`).
+- A troca é **agendada para o fim do período pago**, sem cobrança agora: o plano e o ciclo novos
+  ficam em `scheduled_plan_key` e `scheduled_billing_cycle`, e o valor da assinatura no Asaas é
+  atualizado (`PUT subscriptions/{id}` com `updatePendingPayments=false`).
 - `PUT agents/{id}/plan` responde `200` com o `AgentPlanInfo`, que traz
   `scheduled = { planKey, planName, billingCycle, effectiveAt }` (`effectiveAt` = `plan_renews_at`).
-  O plano atual continua até o fim do período já pago. Na tela: "Muda para Pro na renovação de
-  08/01/2027".
-- Escolher de novo o plano e o ciclo atuais desfaz o agendamento.
-- Agendar não grava compra nem envia email. A troca agendada é aplicada na **próxima renovação
-  paga**, que entra no histórico como Renovação e envia o email de renovação.
+  O plano atual continua, com recursos e tokens, até o fim do período já pago. Na tela: "Muda para Pro
+  em 08/01/2027", com "Desfazer". No wizard, essa troca não tem etapa de pagamento: o botão é
+  "Agendar troca para {data}".
+- Escolher de novo o plano e o ciclo atuais desfaz o agendamento. Um upgrade também o desfaz.
+- Agendar não grava compra nem envia email. A troca agendada é aplicada pela **renovação paga**, que
+  entra no histórico como Renovação e envia o email de renovação. Desde a feature 035, ela só vale no
+  **vencimento**, mesmo paga antes (veja
+  [Renovação paga aguardando o fim do período](#renovação-paga-aguardando-o-fim-do-período)).
+- Sem o pagamento da renovação até o vencimento, a conta fica **congelada**, como em qualquer plano
+  vencido; o plano anterior não continua.
 
 ### Cancelamento e troca para o Gratuito
 
@@ -487,6 +531,63 @@ stateDiagram-v2
   atual; se não bater com nenhum, a compra fica "Em revisão".
 - A compra de renovação não pode ser cancelada por `POST purchases/{id}/cancel` (`400`); quem não
   quer renovar cancela a assinatura.
+- **Renovação com downgrade paga antes do vencimento** (feature 035): não abre o período nem aplica a
+  troca na confirmação; fica aguardando o fim do período (veja abaixo).
+
+### Renovação paga aguardando o fim do período
+
+Feature 035 (research R5). O Asaas gera a cobrança da renovação dias antes do vencimento. Antes, uma
+renovação com downgrade paga nesse intervalo aplicava o plano menor na hora, e os benefícios do plano
+pago sumiam antes do fim do período. Agora:
+
+- **Na confirmação** (`OnRenewalPaidAsync`), se a renovação é para um plano de ordem menor (ou do
+  anual para o mensal) e chegou antes de `plan_renews_at`:
+  - a compra fica `paid`, com `applied_at` nulo e **`apply_at` = `plan_renews_at`**;
+  - nada muda no agente: plano, recursos, lotes e próxima cobrança ficam como estão, e o email de
+    renovação fica para a aplicação;
+  - `GET agents/{id}/plan` (`AgentPlanInfo`) e `GET agents/{id}/subscription` (`AgentSubscriptionInfo`)
+    trazem `pendingApplyAt` e `pendingPlanName`. A página "Plano" mostra "Pagamento confirmado. O
+    {plano} passa a valer em {data}.", e o histórico, "Paga, vale a partir de {data}"
+    (`scheduledApplyAt` no `AgentPurchaseInfo`).
+- **No vencimento**, a compra é aplicada por quem chegar primeiro:
+  - a **conciliação**, em toda rodada de 10 minutos (`ApplyDueScheduledRenewalsAsync`, compras pagas
+    com `apply_at ≤ agora` e `applied_at` nulo, pelo índice parcial `ix_agent_purchases_apply_at`);
+  - o **`AgentFreezeService`**, que, antes de decidir que o agente está congelado, aplica a compra
+    vencida dele (`ApplyDueForAgentAsync`), sem janela de congelamento entre o vencimento e a próxima
+    rodada.
+- **A aplicação** (`IScheduledRenewalApplier`, numa transação):
+  - `applied_at` é marcado por um `UPDATE` atômico, então duas rodadas ou requisições nunca aplicam a
+    mesma compra duas vezes;
+  - `PlanChangeApplier` troca o plano e **desliga os recursos** que o plano menor não tem (as
+    configurações ficam guardadas);
+  - o **lote do plano anterior é encerrado** ("Substituído"), mesmo com saldo, e entram os lotes do
+    plano novo, com o período a partir de `apply_at`;
+  - o agendamento da assinatura é limpo, a próxima cobrança é reposicionada no Asaas e sai o email de
+    renovação;
+  - os **tokens comprados à parte continuam**, cada um até a própria validade.
+- Se a assinatura deixou de estar em vigor (cancelada depois do pagamento), a compra só é fechada, sem
+  aplicar.
+- Um **upgrade** feito enquanto a renovação aguarda abate o valor inteiro dela no crédito e a fecha sem
+  aplicar na confirmação.
+- Uma renovação paga **depois** do vencimento (conta congelada) é aplicada na confirmação, como antes.
+  A renovação do **mesmo plano** também não muda.
+
+```mermaid
+stateDiagram-v2
+    state "Aguardando pagamento" as Pending
+    state "Paga, aguardando o fim do período (apply_at)" as Awaiting
+    state "Paga e aplicada (applied_at)" as Applied
+    state "Agente congelado" as Frozen
+
+    [*] --> Pending: Asaas gera a cobrança da renovação com downgrade
+    Pending --> Awaiting: paga antes de plan_renews_at
+    Pending --> Applied: paga depois do vencimento (aplica na confirmação)
+    Pending --> Frozen: vencimento sem pagamento
+    Frozen --> Applied: pagamento confirmado
+    Awaiting --> Applied: apply_at chegou (conciliação ou AgentFreezeService)
+    Awaiting --> Applied: upgrade confirmado (fechada sem aplicar, valor abatido no crédito)
+    Applied --> [*]
+```
 
 ### Período de 30 dias e próxima cobrança
 
@@ -499,13 +600,16 @@ Feature 033 (research R2 e R3). O Asaas não tem ciclo de 30 dias, então a assi
 - **Renovação em dia**: paga até o vencimento, o período seguinte começa no dia do vencimento (08/01 →
   vence 07/02), sem perder dias. O lote novo do plano libera quando o anterior expira.
 - **Upgrade e troca de mensal para anual**: o período começa na confirmação, mesmo antes do fim do
-  anterior.
+  anterior. Os dias não usados do anterior viram crédito na primeira cobrança (feature 035).
+- **Downgrade e troca de anual para mensal**: o período novo começa no vencimento do atual, mesmo com a
+  renovação paga antes (feature 035).
 - **Anual**: um pagamento cobre 12 períodos (`AnnualPeriods`, 360 dias), com um lote do plano a cada
   30 dias. A próxima cobrança anual vence no fim do 12º período.
 - **`nextDueDate`**: a cada confirmação, a API chama `UpdateSubscriptionAsync` com
   `nextDueDate` = vencimento do período novo (o último dia coberto, não o dia seguinte) e
   `updatePendingPayments: true`, para a cobrança já gerada também mudar. Sem esse ajuste, o ciclo
-  `MONTHLY` iria para o mesmo dia do mês seguinte (08/01 → 08/02, 31 dias).
+  `MONTHLY` iria para o mesmo dia do mês seguinte (08/01 → 08/02, 31 dias). Desde a feature 035,
+  depois de um upgrade com crédito, a mesma chamada leva também `value` = preço cheio do ciclo.
 - **Falha no reposicionamento**: não desfaz a confirmação. Ela é só logada, e a rotina diária da
   conciliação confere o vencimento no Asaas das assinaturas ativas e o reaplica se divergir.
 - `avabot_agents.plan_renews_at` é o fim da cobertura paga (00:00 de Brasília do dia seguinte ao
@@ -640,16 +744,21 @@ primeira rodada é 1 minuto depois da subida da API; depois, uma a cada 10 minut
 - **A cada 10 minutos**: as compras "Aguardando pagamento" com mais de 5 minutos (até 200 por rodada)
   são consultadas no Asaas (`GET payments/{id}`) e passam pela mesma rotina dos avisos. Um aviso
   perdido é recuperado em até 30 minutos.
+- **A cada rodada, também** (feature 035): as renovações pagas aguardando o fim do período cujo
+  `apply_at` chegou são aplicadas (até 200 por rodada). Essa parte não fala com o Asaas, então roda
+  mesmo sem `Asaas:ApiKey`.
 - **Uma vez por dia, na primeira rodada a partir das 06:00 UTC**:
   - cobranças das assinaturas ativas ou em atraso que ainda não têm compra (renovações sem aviso) e,
     nas ativas, o `nextDueDate` no Asaas, reaplicado se divergir do vencimento esperado (feature 033);
+  - nas assinaturas ativas cuja primeira cobrança teve o crédito do upgrade e que ainda não renovaram,
+    o valor no Asaas, reaplicado ao cheio se ainda estiver com o desconto (feature 035);
   - assinaturas em atraso: aviso de agente congelado (se o do `PAYMENT_OVERDUE` não saiu) e lembrete
     com 3 dias congelado; sem volta ao Gratuito;
   - assinaturas canceladas com `ends_at` passado: Gratuito e email `plan-expired`;
   - agentes em plano pago sem assinatura: convite 7 dias antes de `plan_renews_at` e Gratuito na data.
 - Cada item roda no próprio escopo e é tratado isoladamente: um erro não para os outros.
-- **Sem `Asaas:ApiKey`**, só rodam as partes que não falam com o Asaas: fim das assinaturas canceladas
-  e agentes sem assinatura.
+- **Sem `Asaas:ApiKey`**, só rodam as partes que não falam com o Asaas: renovações aguardando o fim
+  do período, fim das assinaturas canceladas e agentes sem assinatura.
 
 Além disso, `GET purchases/{id}/payment` consulta o Asaas quando a compra está pendente há mais de 1
 minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
@@ -714,7 +823,8 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 | DELETE | `me/saved-card` | autenticado | remove o cartão salvo; `200` "Cartão removido.", mesmo sem cartão; assinaturas ativas não mudam (feature 034) |
 | POST | `agents/{id}/token-packs` | dono | compra de tokens com pagamento; `201` com `PaymentCheckoutInfo` |
 | GET | `agents/{id}/subscription` | membros | assinatura do agente |
-| POST | `agents/{id}/subscription` | dono | upgrade, troca para anual ou primeira assinatura |
+| POST | `agents/{id}/subscription` | dono | upgrade, troca para anual ou primeira assinatura; desde a feature 035, com o crédito proporcional recalculado no servidor (a compra traz `listAmount` e `prorationCredit`) |
+| GET | `agents/{id}/plan/preview?planKey=&billingCycle=` | dono | prévia da troca: `changeKind`, `chargeNow`, `listAmount`, `prorationCredit`, `prorationDays`, `prorationPeriodDays`, `paidAmount`, `totalAmount`, `minimumApplied`, `effectiveAt`, `nextChargeAmount` e `nextChargeDate` (feature 035; detalhes em [PLANS.md](PLANS.md#prévia-da-troca)) |
 | DELETE | `agents/{id}/subscription` | dono | cancela; o plano vale até `endsAt` |
 | PUT | `agents/{id}/subscription/card` | dono | troca o cartão das próximas cobranças; aceita `saveCard` e `useSavedCard` |
 | PUT | `agents/{id}/plan` | dono | downgrade agendado (`scheduled`) ou Gratuito; upgrade responde `402` `payment_required` |
@@ -758,7 +868,7 @@ Respostas de erro (envelope `Result`, código em `erros`):
 
 | HTTP | Código | Quando | `dados` |
 |---|---|---|---|
-| 400 | — | dado inválido, pacote abaixo do mínimo, plano gratuito no `POST subscription`, renovação no cancelamento, combinação inválida de `saveCard`/`useSavedCard`; mensagens fixas, sem eco dos valores | — |
+| 400 | — | dado inválido, pacote fora do catálogo ("Pacote indisponível. Escolha 2, 5 ou 10 milhões de tokens.") ou abaixo do mínimo, plano gratuito no `POST subscription`, renovação no cancelamento, combinação inválida de `saveCard`/`useSavedCard`; mensagens fixas, sem eco dos valores | — |
 | 400 | `saved_card_unavailable` | `useSavedCard` sem cartão salvo, ou com o cartão ligado a outro cliente do Asaas (o cartão é apagado): "Não há cartão salvo. Use outro cartão." (feature 034). Na troca do cartão da assinatura com o cartão salvo de outro cliente que não o da assinatura: "O cartão salvo é de outro cadastro de pagador. Use outro cartão." (o cartão não é apagado) | — |
 | 402 | `payment_refused` | cartão recusado (só o código `invalid_creditCard` do Asaas). Com o cartão salvo, a mensagem é "O cartão salvo foi recusado. Use outro cartão." e o cartão continua salvo | `PaymentCheckoutInfo` da compra recusada (nulo na troca de cartão) |
 | 402 | `payment_required` | `PUT agents/{id}/plan` com upgrade, mensal → anual ou plano pago sem assinatura | `{ requiresPayment, planKey, billingCycle }` |
@@ -851,7 +961,7 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 
 | # | Cenário | Resultado esperado |
 |---|---|---|
-| 1 | Preços | 5 milhões a R$ 24,75 e 10 milhões a R$ 49,50; 1 milhão indisponível (R$ 4,95) |
+| 1 | Preços | 2 milhões a R$ 9,90, 5 milhões a R$ 24,75 e 10 milhões a R$ 49,50; um pedido de 1 milhão é recusado (feature 035) |
 | 2 | Tokens com PIX | QR Code e código; confirmar no Sandbox; em até 10 s "Pagamento confirmado", lote "Compra" de 5 milhões em Tokens de IA com validade de 30 dias, "Paga · PIX" e email |
 | 3 | Aviso repetido | reenviar o aviso pelo Sandbox não muda o saldo |
 | 4 | Cartão aprovado | crédito na hora, sem página do Asaas, "Cartão •••• final" no histórico |
@@ -859,7 +969,7 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | 6 | Boleto | linha digitável e PDF; confirmar no Sandbox libera o crédito |
 | 7 | Assinatura com cartão | Business mensal num agente Basic: plano muda na hora, assinatura "Ativa" |
 | 8 | Assinatura com PIX | Pro com PIX: o plano só muda depois da confirmação |
-| 9 | Downgrade | Business → Pro: "Muda para Pro na renovação de ...", plano continua Business |
+| 9 | Downgrade | Business → Pro: sem etapa de pagamento, "Muda para Pro em ...", plano continua Business; a renovação paga antes do vencimento fica "Pagamento confirmado. O Pro passa a valer em ..." e só é aplicada no vencimento (feature 035) |
 | 10 | Cancelamento | "Cancelada — vale até ...", sem cobranças pendentes no Sandbox |
 | 11 | Atraso | depois do vencimento, agente congelado em todos os canais, aviso "Pagar agora" e email `payment-overdue`; pagar reativa com um período novo a partir da confirmação (cenários da feature 033 em [`quickstart.md`](../specs/033-plan-prices-token-expiry/quickstart.md)) |
 | 12 | Webhook sem token | `POST /api/webhooks/asaas` sem o header responde `401` |
@@ -871,9 +981,12 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | 18 | Recusa e substituição (034) | outro cartão que recusa (5184 0197 4037 3151) com "Salvar": recusa e o cartão salvo não muda; outro que aprova com "Salvar": aviso de substituição e o novo cartão em "Minha conta" |
 | 19 | Remover e trocar CPF/CNPJ (034) | "Remover cartão" volta a pedir o cartão completo; trocar o CPF/CNPJ apaga o cartão salvo |
 | 20 | Tokenização indisponível (034) | compra concluída e "Não foi possível salvar o cartão. A compra foi concluída normalmente." |
+| 21 | Upgrade com crédito (035) | Pro pago há 10 dias → Business: selo "Upgrade", crédito de R$ 132,66 (20 de 30 dias), total R$ 266,34; depois da confirmação, a assinatura no Asaas volta a R$ 399,00 e o histórico mostra "crédito de R$ 132,66" |
+| 22 | Mínimo de cobrança (035) | crédito maior que o preço menos R$ 5,00: total de R$ 5,00 com a nota do mínimo |
 
 Cenários do cartão salvo detalhados em
-[`specs/034-saved-card-checkout/quickstart.md`](../specs/034-saved-card-checkout/quickstart.md). No
+[`specs/034-saved-card-checkout/quickstart.md`](../specs/034-saved-card-checkout/quickstart.md), e os
+da feature 035 em [`specs/035-plan-change-proration/quickstart.md`](../specs/035-plan-change-proration/quickstart.md). No
 cenário 16, procure também o token devolvido pelo Sandbox nos logs da API: ele não deve aparecer.
 
 Busca de vazamento depois dos testes com cartão (cenário 13), trocando pelo número do cartão de teste
@@ -922,6 +1035,11 @@ LIMIT 50;
   chamada falha (por exemplo, `403` ou `invalid_action`), e a compra **continua sem salvar** o cartão
   (`cardSaved = false`); nenhuma compra é bloqueada.
 - **Um cartão por conta**: salvar outro substitui o anterior. Vários cartões salvos ficam para depois.
+- **Crédito excedente do upgrade se perde (feature 035)**: quando o crédito passa do preço do plano novo
+  menos R$ 5,00 (por exemplo, com uma renovação inteira aguardando o fim do período), o total fica no
+  mínimo e o resto não vira saldo nem é devolvido; fica só um aviso no log. Uma renovação paga depois
+  da criação da cobrança do upgrade não entra na cotação, mas é fechada sem aplicar na confirmação
+  (registrada no log como não abatida).
 
 ---
 
@@ -941,5 +1059,11 @@ LIMIT 50;
   [`data-model.md`](../specs/034-saved-card-checkout/data-model.md),
   [`contracts/api.md`](../specs/034-saved-card-checkout/contracts/api.md),
   [`quickstart.md`](../specs/034-saved-card-checkout/quickstart.md))
+- Pacotes de 2 milhões, crédito proporcional e renovação aguardando o fim do período:
+  [`specs/035-plan-change-proration/spec.md`](../specs/035-plan-change-proration/spec.md)
+  ([`research.md`](../specs/035-plan-change-proration/research.md),
+  [`data-model.md`](../specs/035-plan-change-proration/data-model.md),
+  [`contracts/api.md`](../specs/035-plan-change-proration/contracts/api.md),
+  [`quickstart.md`](../specs/035-plan-change-proration/quickstart.md)); migração `PlanChangeProration`
 - Planos e histórico de compras: [PLANS.md](PLANS.md)
 - Emails: [EMAILS.md](EMAILS.md)

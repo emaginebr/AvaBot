@@ -101,6 +101,45 @@ public class AgentPurchaseRepository : IAgentPurchaseRepository<AgentPurchase>
         return rows == 1;
     }
 
+    // ---------- Feature 035 ----------
+
+    public async Task DeferApplyAsync(long agentPurchaseId, DateTime applyAt)
+    {
+        await _context.AgentPurchases
+            .Where(p => p.AgentPurchaseId == agentPurchaseId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.AppliedAt, (DateTime?)null)
+                .SetProperty(p => p.ApplyAt, applyAt));
+    }
+
+    public Task<List<AgentPurchase>> ListDueScheduledAsync(DateTime nowUtc, int limit) =>
+        _context.AgentPurchases
+            .Include(p => p.Agent)
+            .Where(p => p.AppliedAt == null && p.ApplyAt != null && p.ApplyAt <= nowUtc
+                && p.PaymentStatus == PurchasePaymentStatus.Paid)
+            .OrderBy(p => p.ApplyAt)
+            .ThenBy(p => p.AgentPurchaseId)
+            .Take(limit)
+            .ToListAsync();
+
+    public Task<List<AgentPurchase>> ListAwaitingApplyByAgentAsync(long agentId) =>
+        _context.AgentPurchases
+            .Include(p => p.Agent)
+            .Where(p => p.AgentId == agentId && p.AppliedAt == null && p.ApplyAt != null
+                && p.PaymentStatus == PurchasePaymentStatus.Paid)
+            .OrderBy(p => p.ApplyAt)
+            .ThenBy(p => p.AgentPurchaseId)
+            .ToListAsync();
+
+    public Task<AgentPurchase?> GetLastAppliedPlanPurchaseAsync(long agentId) =>
+        _context.AgentPurchases
+            .AsNoTracking()
+            .Where(p => p.AgentId == agentId && p.Type != PurchaseType.TokenPack && p.AppliedAt != null
+                && p.PaymentStatus == PurchasePaymentStatus.Paid && p.Amount > 0)
+            .OrderByDescending(p => p.AppliedAt)
+            .ThenByDescending(p => p.AgentPurchaseId)
+            .FirstOrDefaultAsync();
+
     private static async Task<(List<AgentPurchase> Items, int Total)> PageAsync(IQueryable<AgentPurchase> query, int page, int pageSize)
     {
         var total = await query.CountAsync();

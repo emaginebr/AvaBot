@@ -157,6 +157,10 @@ export interface AgentSubscriptionInfo {
   overdueSince?: string | null
   /** Feature 033: plano vencido sem pagamento (substitui a tolerância `graceEndsAt` da 032). */
   frozen: boolean
+  /** Feature 035: renovação paga (downgrade) que aguarda o fim do período: data em que passa a valer. */
+  pendingApplyAt?: string | null
+  /** Feature 035: nome do plano da renovação paga que aguarda o fim do período. */
+  pendingPlanName?: string | null
 }
 
 export interface SubscriptionCheckoutInfo {

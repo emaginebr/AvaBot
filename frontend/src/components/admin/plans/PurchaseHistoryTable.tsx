@@ -15,7 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from '../ui/States'
 import StatusBadge from '../ui/StatusBadge'
 import type { StatusTone } from '../ui/StatusBadge'
 import { cx } from '../ui/cx'
-import { PAYMENT_BADGES, purchaseMethodLabel } from './purchaseFormat'
+import { purchaseCreditText, purchaseMethodLabel, purchasePaymentBadge } from './purchaseFormat'
 
 const TYPE_BADGES: Record<PurchaseType, { label: string; tone: StatusTone; icon: AdminIconName }> = {
   upgrade: { label: 'Upgrade', tone: 'ok', icon: 'up' },
@@ -102,16 +102,22 @@ const buildColumns = (showAgent: boolean, withActions: boolean, actions: RowActi
     header: 'Valor',
     align: 'right',
     nowrap: true,
-    cell: (row) => (
-      <span className={cx('tabular-nums', row.amount == null && 'text-ink-3')}>{formatAmount(row.amount, row.currency)}</span>
-    ),
+    cell: (row) => {
+      const credit = purchaseCreditText(row)
+      return (
+        <>
+          <span className={cx('tabular-nums', row.amount == null && 'text-ink-3')}>{formatAmount(row.amount, row.currency)}</span>
+          {credit && <span className="block text-[12px] text-ink-3 tabular-nums">{credit}</span>}
+        </>
+      )
+    },
   },
   { key: 'by', header: 'Por', cell: (row) => row.createdBy ?? <span className="text-ink-3">—</span> },
   {
     key: 'payment',
     header: 'Pagamento',
     cell: (row) => {
-      const badge = PAYMENT_BADGES[row.paymentStatus]
+      const badge = purchasePaymentBadge(row)
       return badge ? (
         <StatusBadge tone={badge.tone} icon={badge.icon} label={badge.label} />
       ) : (

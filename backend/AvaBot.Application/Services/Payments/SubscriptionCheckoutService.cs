@@ -18,6 +18,10 @@ namespace AvaBot.Application.Services.Payments;
 /// a compra da primeira cobranca; o plano so muda na confirmacao (PaymentApplyService + SubscriptionService). No
 /// cartao aprovado, ja na resposta. Separado do SubscriptionService porque depende do PaymentApplyService e do
 /// AgentPlanService, que dependem do SubscriptionService.
+/// Feature 035 (research R2/R3): no upgrade e na troca para anual, o credito dos dias restantes do periodo pago e
+/// recalculado aqui (nunca vem da tela). A assinatura e criada no Asaas com o total com desconto (a primeira cobranca),
+/// a AgentSubscription.Value guarda o preco cheio e a compra registra o preco cheio e o credito. O valor no Asaas volta
+/// ao cheio na confirmacao (SubscriptionService.AfterSubscriptionPurchasePaidAsync).
 /// </summary>
 public class SubscriptionCheckoutService
 {
@@ -42,6 +46,8 @@ public class SubscriptionCheckoutService
     private readonly PaymentsSettings _settings;
     private readonly TimeProvider _time;
     private readonly ILogger<SubscriptionCheckoutService> _logger;
+    // Feature 035: sem ele (testes antigos), a cobranca e sempre o preco cheio.
+    private readonly IPlanChangeQuoteService? _quotes;
 
     public SubscriptionCheckoutService(
         IAgentRepository<Agent> agents,
@@ -57,7 +63,8 @@ public class SubscriptionCheckoutService
         SavedCardService savedCards,
         IOptions<PaymentsSettings> settings,
         TimeProvider time,
-        ILogger<SubscriptionCheckoutService> logger)
+        ILogger<SubscriptionCheckoutService> logger,
+        IPlanChangeQuoteService? quotes = null)
     {
         _agents = agents;
         _users = users;
@@ -73,6 +80,7 @@ public class SubscriptionCheckoutService
         _settings = settings.Value;
         _time = time;
         _logger = logger;
+        _quotes = quotes;
     }
 
     /// <summary>
@@ -131,15 +139,29 @@ public class SubscriptionCheckoutService
                 : null;
 
             var now = _time.GetUtcNow().UtcDateTime;
-            var amount = AgentPurchaseService.Amount(target, cycle);
+            var listAmount = AgentPurchaseService.Amount(target, cycle);
+            // Feature 035 (research R2): credito recalculado no servidor; a previa so mostra.
+            var quote = _quotes == null ? null : await _quotes.QuoteAsync(agent, target, cycle, current);
+            var credit = quote is { ChargeNow: true } ? quote.ProrationCredit : 0m;
+            var amount = quote is { ChargeNow: true } && credit > 0 ? quote.TotalAmount : listAmount;
             var dueDate = FirstDueDate(method, now);
+            if (quote is { ChargeNow: true, FutureCredit: > 0 })
+                _logger.LogInformation("Upgrade do agente {AgentId} para {Plan} ({Cycle}): credito inclui {Future} de compras com o periodo ainda nao comecado ({Purchases}); os lotes delas sao revogados na confirmacao.",
+                    agent.AgentId, target.Key, cycle.ToKey(), quote.FutureCredit, string.Join(",", quote.FuturePurchaseIds));
+            if (quote is { ChargeNow: true, DeferredCredit: > 0 })
+                _logger.LogInformation("Upgrade do agente {AgentId} para {Plan} ({Cycle}): credito inclui {Deferred} de renovacoes pagas aguardando o vencimento ({Purchases}).",
+                    agent.AgentId, target.Key, cycle.ToKey(), quote.DeferredCredit, string.Join(",", quote.DeferredPurchaseIds));
+            if (quote is { ChargeNow: true, ExcessCredit: > 0 })
+                _logger.LogWarning("Upgrade do agente {AgentId} para {Plan} ({Cycle}): credito {Credit} (renovacoes aguardando {Deferred}, periodos futuros {Future}) passa do preco {List}; total no minimo {Total} e {Excess} do credito se perde.",
+                    agent.AgentId, target.Key, cycle.ToKey(), credit, quote.DeferredCredit, quote.FutureCredit, listAmount, amount, quote.ExcessCredit);
 
             var subscription = await _subscriptions.AddAsync(new AgentSubscription
             {
                 AgentId = agent.AgentId,
                 PlanKey = target.Key,
                 BillingCycle = cycle,
-                Value = amount,
+                // Preco cheio do ciclo: as renovacoes cobram o valor cheio (FR-007).
+                Value = listAmount,
                 PaymentMethod = method,
                 Status = AgentSubscriptionStatus.Pending,
                 NextDueDate = dueDate,
@@ -157,6 +179,9 @@ public class SubscriptionCheckoutService
                 ToPlanName = target.Name,
                 BillingCycle = cycle,
                 Amount = amount,
+                // Feature 035 (R4): preco cheio e credito so quando houve desconto.
+                ListAmount = credit > 0 ? listAmount : null,
+                ProrationCredit = credit > 0 ? credit : null,
                 Currency = PurchaseEnumNames.DefaultCurrency,
                 PaymentStatus = PurchasePaymentStatus.Pending,
                 PaymentMethod = method,
@@ -172,6 +197,7 @@ public class SubscriptionCheckoutService
             {
                 Customer = customerId,
                 BillingType = SubscriptionService.ToAsaasBillingType(method),
+                // Feature 035 (R3): a primeira cobranca sai com o desconto; o valor volta ao cheio na confirmacao.
                 Value = amount,
                 NextDueDate = dueDate.ToString("yyyy-MM-dd"),
                 Cycle = SubscriptionService.ToAsaasCycle(cycle),
@@ -278,8 +304,8 @@ public class SubscriptionCheckoutService
                 }
             }
 
-            _logger.LogInformation("Assinatura {SubscriptionId} ({Plan}, {Cycle}, {Method}, {Value}) do agente {AgentId}: Asaas {AsaasId}, primeira cobranca {PaymentId} ({Status}), compra {PurchaseId}.",
-                subscription.AgentSubscriptionId, target.Key, cycle.ToKey(), method.ToKey(), amount, agent.AgentId, created.Id,
+            _logger.LogInformation("Assinatura {SubscriptionId} ({Plan}, {Cycle}, {Method}, {Value}, credito {Credit}) do agente {AgentId}: Asaas {AsaasId}, primeira cobranca {PaymentId} ({Status}), compra {PurchaseId}.",
+                subscription.AgentSubscriptionId, target.Key, cycle.ToKey(), method.ToKey(), amount, credit, agent.AgentId, created.Id,
                 first?.Id, first?.Status, purchase.AgentPurchaseId);
 
             var checkout = await _checkout.BuildAsync(purchase, first, message, cancellationToken);

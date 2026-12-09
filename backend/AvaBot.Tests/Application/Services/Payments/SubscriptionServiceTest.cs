@@ -245,6 +245,8 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task OnRenewalPaid_ShouldApplyTheScheduledDowngrade()
     {
+        // Feature 035 (research R5): pago depois do vencimento, o downgrade vale na hora (antes, aguarda apply_at).
+        _ctx.Agent.PlanRenewsAt = Now.AddHours(-1);
         var subscription = _ctx.SeedSubscription();
         subscription.ScheduledPlanKey = PlanKeys.Pro;
         subscription.ScheduledBillingCycle = BillingCycle.Monthly;
@@ -1294,5 +1296,402 @@ public class SubscriptionServiceTest
 
         Assert.True(info.Frozen);
         Assert.Equal("overdue", info.Status);
+    }
+
+    // ---------- Feature 035 (T025/T026): upgrade com credito e downgrade so no fim do periodo ----------
+
+    // Periodo mensal do Business pago em 28/11: V = 28/12, cobertura ate 29/12 00:00 de Brasilia.
+    private static readonly DateTime PeriodStart = Midnight(2026, 11, 28);
+    private static readonly DateTime PeriodEnd = Midnight(2026, 12, 29);
+
+    /// <summary>
+    /// Business em vigor (compra paga e lote do plano) com o downgrade para o Pro agendado na assinatura e a renovacao do
+    /// Pro (490) aguardando pagamento.
+    /// </summary>
+    private (AgentSubscription Subscription, AgentTokenLot OldLot, AgentPurchase Renewal) DowngradeScheduled(
+        BillingCycle currentCycle = BillingCycle.Monthly, string toPlan = PlanKeys.Pro, BillingCycle toCycle = BillingCycle.Monthly,
+        decimal amount = 490m)
+    {
+        _ctx.Agent.BillingCycle = currentCycle;
+        _ctx.Agent.PlanStartedAt = PeriodStart;
+        _ctx.Agent.PlanRenewsAt = PeriodEnd;
+        var subscription = _ctx.SeedSubscription(PlanKeys.Business, currentCycle);
+        subscription.ScheduledPlanKey = toPlan;
+        subscription.ScheduledBillingCycle = toCycle;
+        var paid = SeedPurchase(subscription, PurchaseType.Upgrade, PurchasePaymentStatus.Paid, "pay_old", subscription.Value);
+        paid.AppliedAt = PeriodStart;
+        _ctx.Purchases.Applied.Add(paid.AgentPurchaseId);
+        var oldLot = new AgentTokenLot
+        {
+            AgentId = AgentId, Source = TokenLotSource.Plan, AgentPurchaseId = paid.AgentPurchaseId, PlanKey = PlanKeys.Business,
+            TokensGranted = 3_000_000, TokensUsed = 1_000_000, StartsAt = PeriodStart, ExpiresAt = PeriodEnd, CreatedAt = PeriodStart
+        };
+        _ctx.TokenLotRepo.Items.Add(oldLot);
+        var renewal = SeedPurchase(subscription, PurchaseType.Renewal, amount: amount, toPlan: toPlan);
+        renewal.FromPlanKey = PlanKeys.Business;
+        renewal.BillingCycle = toCycle;
+        return (subscription, oldLot, renewal);
+    }
+
+    private static AsaasPaymentInfo RenewalPayment(decimal value = 490m) =>
+        Payment("pay_200", AsaasPaymentStatus.CONFIRMED, value, AsaasBillingType.CREDIT_CARD, "sub_1", "2026-12-28");
+
+    private void VerifyNoAsaasUpdate() =>
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionUpdateRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+    [Fact]
+    public async Task DowngradeRenewal_PaidBeforeTheDueDate_ShouldNotApply_AndRecordApplyAt()
+    {
+        var (subscription, oldLot, renewal) = DowngradeScheduled();
+
+        var outcome = await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+
+        Assert.Equal(PaymentEventOutcomes.Applied, outcome);
+        Assert.Equal(PurchasePaymentStatus.Paid, renewal.PaymentStatus);
+        Assert.Equal(Now, renewal.PaidAt);
+        Assert.Null(renewal.AppliedAt);
+        Assert.Equal(PeriodEnd, renewal.ApplyAt);
+        Assert.True(renewal.IsAwaitingApply);
+        Assert.DoesNotContain(renewal.AgentPurchaseId, _ctx.Purchases.Applied);
+        // O Business continua com tudo ate o fim do periodo pago.
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        Assert.Equal(PeriodEnd, _ctx.Agent.PlanRenewsAt);
+        Assert.Equal(PlanKeys.Business, subscription.PlanKey);
+        Assert.Equal(990m, subscription.Value);
+        Assert.Equal(PlanKeys.Pro, subscription.ScheduledPlanKey);
+        Assert.Null(oldLot.RevokedAt);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.PlanKey == PlanKeys.Pro);
+        _ctx.PlanChanges.Verify(r => r.AddAsync(It.IsAny<AgentPlanChange>()), Times.Never);
+        // Nem o Asaas nem o email: ficam para a aplicacao em apply_at.
+        VerifyNoAsaasUpdate();
+        _ctx.Emails.Verify(e => e.EnqueuePlanChanged(It.IsAny<User>(), It.IsAny<Agent>(), It.IsAny<AgentPurchase>(), It.IsAny<PlanDefinition>(),
+            It.IsAny<PlanDefinition>(), It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>(),
+            It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OnRenewalPaid_Downgrade_BeforeTheDueDate_ShouldReturnFalse()
+    {
+        var (_, _, renewal) = DowngradeScheduled();
+
+        Assert.False(await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, RenewalPayment(), Now));
+
+        Assert.Equal(PeriodEnd, renewal.ApplyAt);
+        Assert.Null(renewal.AppliedAt);
+    }
+
+    [Fact]
+    public async Task OnRenewalPaid_AnnualToMonthly_BeforeTheDueDate_ShouldAlsoWait()
+    {
+        var (subscription, _, renewal) = DowngradeScheduled(BillingCycle.Annual, PlanKeys.Business, BillingCycle.Monthly, 990m);
+
+        Assert.False(await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, RenewalPayment(990m), Now));
+
+        Assert.Equal(PeriodEnd, renewal.ApplyAt);
+        Assert.Equal(BillingCycle.Annual, _ctx.Agent.BillingCycle);
+        Assert.Equal(BillingCycle.Annual, subscription.BillingCycle);
+    }
+
+    [Fact]
+    public async Task GetInfo_ShouldShowTheRenewalAwaitingTheDueDate()
+    {
+        var (_, _, renewal) = DowngradeScheduled();
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+
+        var info = await Sut.GetInfoAsync(AgentId, OwnerId);
+
+        Assert.Equal(PeriodEnd, info.PendingApplyAt);
+        Assert.Equal("Pro", info.PendingPlanName);
+    }
+
+    [Fact]
+    public async Task DowngradeRenewal_PaidAfterTheDueDate_ShouldApplyAtOnce()
+    {
+        var (subscription, _, renewal) = DowngradeScheduled();
+        // Venceu em 04/12 (conta congelada desde 05/12); pago hoje, 08/12.
+        _ctx.Agent.PlanRenewsAt = Midnight(2026, 12, 5);
+
+        Assert.True(await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, RenewalPayment(), Now));
+
+        Assert.Null(renewal.ApplyAt);
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+        Assert.Equal(Midnight(2026, 12, 8), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(Midnight(2027, 1, 8), _ctx.Agent.PlanRenewsAt);
+        Assert.Equal(PlanKeys.Pro, subscription.PlanKey);
+        Assert.Equal(490m, subscription.Value);
+        Assert.Null(subscription.ScheduledPlanKey);
+        Assert.Contains(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId && l.PlanKey == PlanKeys.Pro
+            && l.StartsAt == Midnight(2026, 12, 8));
+    }
+
+    [Fact]
+    public async Task ApplyDueScheduledRenewals_ShouldWait_UntilApplyAt()
+    {
+        var (_, _, renewal) = DowngradeScheduled();
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+
+        Assert.Equal(0, await Sut.ApplyDueScheduledRenewalsAsync(PeriodEnd.AddMinutes(-1)));
+
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        Assert.True(renewal.IsAwaitingApply);
+    }
+
+    [Fact]
+    public async Task ApplyDueScheduledRenewals_AtApplyAt_ShouldTurnOffTheFeatures_EndThePreviousLot_AndCreateTheNewOneFromApplyAt()
+    {
+        var (subscription, oldLot, renewal) = DowngradeScheduled();
+        // Lote do Business ainda valido depois do vencimento (ex.: saldo que sobraria): termina na troca.
+        var leftover = new AgentTokenLot
+        {
+            AgentId = AgentId, Source = TokenLotSource.Plan, AgentPurchaseId = oldLot.AgentPurchaseId, PlanKey = PlanKeys.Business,
+            TokensGranted = 3_000_000, StartsAt = PeriodStart, ExpiresAt = PeriodEnd.AddDays(5), CreatedAt = PeriodStart
+        };
+        _ctx.TokenLotRepo.Items.Add(leftover);
+        // Pacote comprado a parte: continua ate a propria validade.
+        var bought = new AgentTokenLot
+        {
+            AgentId = AgentId, Source = TokenLotSource.Purchase, AgentPurchaseId = 4242, TokensGranted = 5_000_000,
+            StartsAt = Now, ExpiresAt = Now.AddDays(30), CreatedAt = Now
+        };
+        _ctx.TokenLotRepo.Items.Add(bought);
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+        var applyAt = PeriodEnd;
+        var now = applyAt.AddHours(1);
+        _ctx.Time.Now = new DateTimeOffset(now);
+
+        Assert.Equal(1, await Sut.ApplyDueScheduledRenewalsAsync(now));
+
+        Assert.Equal(now, renewal.AppliedAt);
+        Assert.False(renewal.IsAwaitingApply);
+        // Plano menor: os recursos que ele nao tem saem (WhatsApp e MCP sao do Business).
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+        var plan = _ctx.Policy.Get(_ctx.Agent);
+        Assert.False(plan.Whatsapp);
+        Assert.False(plan.Mcp);
+        // Periodo colado no anterior: S = 28/12, V = 27/01, cobertura ate 28/01 00:00.
+        Assert.Equal(Midnight(2026, 12, 28), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(Midnight(2027, 1, 28), _ctx.Agent.PlanRenewsAt);
+        _ctx.PlanChanges.Verify(r => r.AddAsync(It.Is<AgentPlanChange>(c => c.FromPlanKey == PlanKeys.Business && c.ToPlanKey == PlanKeys.Pro)),
+            Times.Once);
+        // O lote do Business termina, mesmo com saldo; o do Pro comeca em apply_at.
+        Assert.Equal(TokenLotRevokeReason.Replaced, leftover.RevokeReason);
+        Assert.Equal(now, leftover.RevokedAt);
+        Assert.Null(bought.RevokedAt);
+        var proLot = Assert.Single(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId);
+        Assert.Equal(PlanKeys.Pro, proLot.PlanKey);
+        Assert.Equal(1_000_000, proLot.TokensGranted);
+        Assert.Equal(applyAt, proLot.StartsAt);
+        Assert.Equal(Midnight(2027, 1, 28), proLot.ExpiresAt);
+        // A assinatura volta ao normal, com o valor do Pro e a proxima cobranca em V.
+        Assert.Equal(PlanKeys.Pro, subscription.PlanKey);
+        Assert.Equal(490m, subscription.Value);
+        Assert.Null(subscription.ScheduledPlanKey);
+        Assert.Null(subscription.ScheduledBillingCycle);
+        Assert.Equal(new DateOnly(2027, 1, 27), subscription.NextDueDate);
+        VerifyRepositioned("sub_1", "2027-01-27", Times.Once());
+        // O email da renovacao sai na aplicacao.
+        _ctx.Emails.Verify(e => e.EnqueuePlanChanged(_ctx.Owner, _ctx.Agent, renewal, It.IsAny<PlanDefinition>(), It.IsAny<PlanDefinition>(),
+            It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<IReadOnlyList<PlanFeature>>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ApplyDueScheduledRenewals_ShouldBeIdempotent()
+    {
+        var (_, _, renewal) = DowngradeScheduled();
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+        var now = PeriodEnd.AddHours(1);
+
+        Assert.Equal(1, await Sut.ApplyDueScheduledRenewalsAsync(now));
+        Assert.Equal(0, await Sut.ApplyDueScheduledRenewalsAsync(now.AddMinutes(10)));
+        Assert.False(await Sut.ApplyDueForAgentAsync(_ctx.Agent, now.AddMinutes(20)));
+        // Outra requisicao com a compra ainda em memoria como aguardando: o UPDATE atomico de applied_at recusa.
+        renewal.AppliedAt = null;
+        Assert.False(await Sut.ApplyDueForAgentAsync(_ctx.Agent, now.AddMinutes(30)));
+        Assert.Equal(0, await Sut.ApplyDueScheduledRenewalsAsync(now.AddMinutes(40)));
+
+        Assert.Single(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId);
+        _ctx.PlanChanges.Verify(r => r.AddAsync(It.IsAny<AgentPlanChange>()), Times.Once);
+        Assert.Equal(Midnight(2027, 1, 28), _ctx.Agent.PlanRenewsAt);
+    }
+
+    [Fact]
+    public async Task ApplyDueScheduledRenewals_WhenTheSubscriptionWasCanceled_ShouldCloseWithoutApplying()
+    {
+        var (subscription, _, renewal) = DowngradeScheduled();
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+        subscription.Status = AgentSubscriptionStatus.Canceled;
+        subscription.EndsAt = PeriodEnd;
+        var now = PeriodEnd.AddHours(1);
+
+        Assert.Equal(0, await Sut.ApplyDueScheduledRenewalsAsync(now));
+
+        Assert.Equal(now, renewal.AppliedAt);
+        Assert.False(renewal.IsAwaitingApply);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        Assert.Equal(PeriodEnd, _ctx.Agent.PlanRenewsAt);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId);
+        _ctx.PlanChanges.Verify(r => r.AddAsync(It.IsAny<AgentPlanChange>()), Times.Never);
+        Assert.Contains(_ctx.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning
+            && e.Text.Contains("fechada sem aplicar"));
+        // Nao volta a aparecer.
+        Assert.Equal(0, await Sut.ApplyDueScheduledRenewalsAsync(now.AddHours(1)));
+    }
+
+    [Fact]
+    public async Task ApplyDueForAgent_ShouldUpdateTheGivenAgent_WhenThePurchaseCarriesAnotherInstance()
+    {
+        var (_, _, renewal) = DowngradeScheduled();
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+        // A lista do repositorio traz o agente da compra (Include): outra instancia com os mesmos dados.
+        renewal.Agent = new Agent
+        {
+            AgentId = AgentId, OwnerUserId = OwnerId, Name = _ctx.Agent.Name, Slug = _ctx.Agent.Slug, PlanKey = PlanKeys.Business,
+            BillingCycle = BillingCycle.Monthly, PlanStartedAt = PeriodStart, PlanRenewsAt = PeriodEnd
+        };
+
+        Assert.True(await Sut.ApplyDueForAgentAsync(_ctx.Agent, PeriodEnd.AddHours(1)));
+
+        Assert.Equal(PlanKeys.Pro, _ctx.Agent.PlanKey);
+        Assert.Equal(Midnight(2026, 12, 28), _ctx.Agent.PlanStartedAt);
+        Assert.Equal(Midnight(2027, 1, 28), _ctx.Agent.PlanRenewsAt);
+    }
+
+    [Fact]
+    public async Task OnPlanPurchasePaid_ShouldCloseTheAwaitingRenewals_WithoutApplyingThem()
+    {
+        var (subscription, _, renewal) = DowngradeScheduled();
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+        // Paga ontem, antes da cotacao do upgrade: entrou inteira no credito.
+        renewal.PaidAt = Now.AddDays(-1);
+        var next = _ctx.SeedSubscription(PlanKeys.BusinessBI, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        var upgrade = SeedPurchase(next, amount: 840m, toPlan: PlanKeys.BusinessBI, paymentId: "pay_up");
+        upgrade.ProrationCredit = 1150m;
+        upgrade.ListAmount = 1990m;
+
+        await Sut.OnPlanPurchasePaidAsync(upgrade, _ctx.Agent, Payment("pay_up", value: 840m), Now);
+
+        Assert.Equal(Now, renewal.AppliedAt);
+        Assert.False(renewal.IsAwaitingApply);
+        Assert.Equal(AgentSubscriptionStatus.Replaced, subscription.Status);
+        Assert.Null(subscription.ScheduledPlanKey);
+        Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.AgentPurchaseId == renewal.AgentPurchaseId);
+        Assert.Contains(_ctx.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Information
+            && e.Text.Contains("abatida no upgrade"));
+    }
+
+    [Fact]
+    public async Task OnPlanPurchasePaid_ShouldWarn_WhenTheAwaitingRenewalWasPaidAfterTheQuote()
+    {
+        var (_, _, renewal) = DowngradeScheduled();
+        var next = _ctx.SeedSubscription(PlanKeys.BusinessBI, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        var upgrade = SeedPurchase(next, amount: 1990m, toPlan: PlanKeys.BusinessBI, paymentId: "pay_up");
+        upgrade.CreatedAt = Now.AddHours(-2);
+        // A renovacao foi paga depois de a compra do upgrade ser criada: nao entrou no credito.
+        await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
+        Assert.True(renewal.PaidAt > upgrade.CreatedAt);
+
+        await Sut.OnPlanPurchasePaidAsync(upgrade, _ctx.Agent, Payment("pay_up", value: 1990m), Now);
+
+        Assert.Equal(Now, renewal.AppliedAt);
+        Assert.Contains(_ctx.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning
+            && e.Text.Contains("sem ter sido abatida"));
+    }
+
+    [Fact]
+    public async Task AfterSubscriptionPurchasePaid_Upgrade_WithCredit_ShouldSendTheFullValue_WithTheNextDueDate()
+    {
+        var subscription = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_new");
+        subscription.NextDueDate = new DateOnly(2027, 1, 7);
+        var upgrade = SeedPurchase(subscription, amount: 663.34m);
+        upgrade.ListAmount = 990m;
+        upgrade.ProrationCredit = 326.66m;
+
+        await Sut.AfterSubscriptionPurchasePaidAsync(upgrade, _ctx.Agent, Now);
+
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync("sub_new",
+            It.Is<AsaasSubscriptionUpdateRequest>(r => r.Value == 990m && r.UpdatePendingPayments == true && r.NextDueDate == "2027-01-07"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(990m, subscription.Value);
+    }
+
+    [Fact]
+    public async Task AfterSubscriptionPurchasePaid_ShouldDoNothing_ForARenewalAwaitingApplyAt()
+    {
+        var (subscription, _, renewal) = DowngradeScheduled();
+        subscription.NextDueDate = new DateOnly(2026, 12, 28);
+        await Sut.OnRenewalPaidAsync(renewal, _ctx.Agent, RenewalPayment(), Now);
+        renewal.PaymentStatus = PurchasePaymentStatus.Paid;
+
+        await Sut.AfterSubscriptionPurchasePaidAsync(renewal, _ctx.Agent, Now);
+
+        VerifyNoAsaasUpdate();
+        _ctx.Emails.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(PurchaseType.Renewal, 326.66)]
+    [InlineData(PurchaseType.Upgrade, 0)]
+    public void FullValueAfter_ShouldBeNull_WithoutTheUpgradeCredit(PurchaseType type, double credit)
+    {
+        var subscription = new AgentSubscription { Value = 990m };
+        var purchase = new AgentPurchase { Type = type, ProrationCredit = credit > 0 ? (decimal)credit : null };
+
+        Assert.Null(SubscriptionService.FullValueAfter(purchase, subscription));
+    }
+
+    // ---------- Conciliacao do valor (research R3) ----------
+
+    private AgentSubscription UpgradedWithCredit()
+    {
+        var subscription = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_new");
+        var upgrade = SeedPurchase(subscription, status: PurchasePaymentStatus.Paid, paymentId: "pay_first", amount: 663.34m);
+        upgrade.ListAmount = 990m;
+        upgrade.ProrationCredit = 326.66m;
+        return subscription;
+    }
+
+    private void RemoteSubscriptionValueIs(decimal value) =>
+        _ctx.AsaasMock.Setup(a => a.GetSubscriptionAsync("sub_new", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_new", Value = value, NextDueDate = "2027-01-07", Status = "ACTIVE" });
+
+    [Fact]
+    public async Task ReconcileValue_ShouldReapplyTheFullValue_WhenTheAsaasStillHasTheDiscountedOne()
+    {
+        var subscription = UpgradedWithCredit();
+        RemoteSubscriptionValueIs(663.34m);
+
+        Assert.True(await Sut.ReconcileValueAsync(subscription));
+
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync("sub_new",
+            It.Is<AsaasSubscriptionUpdateRequest>(r => r.Value == 990m && r.UpdatePendingPayments == true),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ReconcileValue_ShouldDoNothing_WhenTheAsaasAlreadyHasTheFullValue()
+    {
+        var subscription = UpgradedWithCredit();
+        RemoteSubscriptionValueIs(990m);
+
+        Assert.False(await Sut.ReconcileValueAsync(subscription));
+
+        VerifyNoAsaasUpdate();
+    }
+
+    [Fact]
+    public async Task ReconcileValue_ShouldDoNothing_AfterARenewal_OrWithoutCredit()
+    {
+        var renewed = UpgradedWithCredit();
+        SeedPurchase(renewed, PurchaseType.Renewal, PurchasePaymentStatus.Paid, "pay_ren");
+        var withoutCredit = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_plain");
+        SeedPurchase(withoutCredit, status: PurchasePaymentStatus.Paid, paymentId: "pay_plain");
+        RemoteSubscriptionValueIs(663.34m);
+
+        Assert.False(await Sut.ReconcileValueAsync(renewed));
+        Assert.False(await Sut.ReconcileValueAsync(withoutCredit));
+
+        _ctx.AsaasMock.Verify(a => a.GetSubscriptionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyNoAsaasUpdate();
     }
 }

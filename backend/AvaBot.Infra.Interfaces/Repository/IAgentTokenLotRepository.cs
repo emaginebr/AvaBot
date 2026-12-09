@@ -38,6 +38,21 @@ public interface IAgentTokenLotRepository<T> where T : class
 
     /// <summary>Revoga os lotes do plano do agente ativos ou a liberar. Devolve quantos.</summary>
     Task<int> RevokePlanLotsAsync(long agentId, TokenLotRevokeReason reason, DateTime nowUtc);
+
+    /// <summary>
+    /// Feature 035 (research R2): o lote do plano em vigor (nao revogado, starts_at &lt;= agora &lt; expires_at, com
+    /// compra), mesmo esgotado. E por ele que se acha a compra que pagou o periodo atual. Nulo sem nenhum.
+    /// </summary>
+    Task<T?> GetCurrentPlanLotAsync(long agentId, DateTime nowUtc);
+
+    /// <summary>Feature 035: os lotes do plano gerados por uma compra (inicio e fim do periodo pago), por inicio.</summary>
+    Task<List<T>> ListPlanLotsByPurchaseAsync(long agentPurchaseId);
+
+    /// <summary>
+    /// Feature 035: lotes do plano do agente ainda nao liberados (nao revogados, starts_at &gt; agora, com compra), por
+    /// inicio. Servem para achar as compras pagas cujo periodo ainda nao comecou (renovacao paga antes do vencimento).
+    /// </summary>
+    Task<List<T>> ListScheduledPlanLotsAsync(long agentId, DateTime nowUtc);
 }
 
 /// <summary>Saldo valido de um agente num instante (feature 033).</summary>

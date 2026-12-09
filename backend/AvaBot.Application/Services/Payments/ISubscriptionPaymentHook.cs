@@ -21,8 +21,10 @@ public interface ISubscriptionPaymentHook
     /// <summary>
     /// Dentro da transacao de ApplyAsync: renovacao paga (PurchaseType.Renewal). T040: estende as datas, aplica o
     /// downgrade agendado, ajusta a cota, volta a assinatura para Active. Uma excecao desfaz tudo.
+    /// Feature 035 (research R5): o downgrade (ou anual para mensal) pago antes do vencimento nao e aplicado: a compra
+    /// recebe apply_at = plan_renews_at, applied_at volta a nulo e o retorno e false. True quando aplicou.
     /// </summary>
-    Task OnRenewalPaidAsync(AgentPurchase purchase, Agent agent, AsaasPaymentInfo payment, DateTime now);
+    Task<bool> OnRenewalPaidAsync(AgentPurchase purchase, Agent agent, AsaasPaymentInfo payment, DateTime now);
 
     /// <summary>Depois do commit de uma compra de assinatura paga (emails da renovacao). Nunca deve lancar.</summary>
     Task AfterSubscriptionPurchasePaidAsync(AgentPurchase purchase, Agent agent, DateTime now);

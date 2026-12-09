@@ -58,6 +58,24 @@ public class AgentPurchase
     /// </summary>
     public bool SavedCardOnPurchase { get; set; }
 
+    // ---------- Feature 035: credito proporcional e downgrade no fim do periodo ----------
+    /// <summary>
+    /// Preco cheio do plano novo (upgrade ou troca para anual cobrados na hora). Nulo nas demais. Amount continua sendo
+    /// o valor cobrado: max(ListAmount - ProrationCredit, minimo de cobranca).
+    /// </summary>
+    public decimal? ListAmount { get; set; }
+    /// <summary>Credito dos dias restantes do periodo pago em vigor (research R2). Nulo quando ListAmount e nulo.</summary>
+    public decimal? ProrationCredit { get; set; }
+    /// <summary>
+    /// Renovacao com downgrade (ou anual para mensal) paga antes do vencimento (research R5): fica paga com AppliedAt
+    /// nulo e e aplicada neste instante (= plan_renews_at da epoca) pela conciliacao ou pelo AgentFreezeService.
+    /// </summary>
+    public DateTime? ApplyAt { get; set; }
+
+    /// <summary>Paga e ainda aguardando o fim do periodo para ser aplicada.</summary>
+    public bool IsAwaitingApply =>
+        ApplyAt != null && AppliedAt == null && PaymentStatus == PurchasePaymentStatus.Paid;
+
     public Agent? Agent { get; set; }
     public User? User { get; set; }
     public AgentSubscription? Subscription { get; set; }

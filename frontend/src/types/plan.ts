@@ -76,6 +76,10 @@ export interface AgentPlanInfo {
   frozen: boolean
   /** Feature 033: compra em aberto para o "Pagar agora" da conta congelada. */
   pendingPurchaseId: number | null
+  /** Feature 035: renovação paga (downgrade) que aguarda o fim do período: data em que passa a valer. */
+  pendingApplyAt?: string | null
+  /** Feature 035: nome do plano da renovação paga que aguarda o fim do período. */
+  pendingPlanName?: string | null
 }
 
 export interface AgentPlanScheduledInfo {
@@ -110,11 +114,38 @@ export interface PlanActionInfo {
 /** Direção de uma troca de plano, pela ordem do catálogo. */
 export type PlanDirection = 'up' | 'down'
 
+/** Feature 035: tipo da troca, calculado pela prévia. */
+export type PlanChangeKind = 'upgrade' | 'downgrade' | 'to_annual' | 'to_monthly' | 'cancel' | 'current'
+
 export interface PlanPreviewInfo {
   lostFeatures: PlanFeature[]
   newMonthlyTokens: number
   monthlyRemainingAfter: number
   isDowngrade: boolean
+  /** Feature 035: tipo da troca (selo e textos do wizard). */
+  changeKind: PlanChangeKind
+  /** Feature 035: há cobrança agora (etapa de pagamento). Decide o fluxo, inclusive num downgrade sem assinatura. */
+  chargeNow: boolean
+  /** Feature 035: preço cheio do plano no ciclo escolhido. */
+  listAmount: number
+  /** Feature 035: crédito dos dias não usados do plano atual (0 sem crédito). */
+  prorationCredit: number
+  /** Feature 035: dias não usados do período atual (0 sem crédito). */
+  prorationDays: number
+  /** Feature 035: dias do período atual, 30 ou 360 (0 sem crédito). */
+  prorationPeriodDays: number
+  /** Feature 035: valor pago pelo período atual (0 sem crédito). */
+  paidAmount: number
+  /** Feature 035: total a pagar agora (0 sem cobrança agora). O servidor recalcula na cobrança. */
+  totalAmount: number
+  /** Feature 035: o total subiu para o mínimo de cobrança (R$ 5,00). */
+  minimumApplied: boolean
+  /** Feature 035: data em que a troca vale; nula quando vale na confirmação do pagamento. */
+  effectiveAt: string | null
+  /** Feature 035: valor das próximas cobranças (preço cheio do ciclo). */
+  nextChargeAmount: number | null
+  /** Feature 035: data da próxima cobrança. */
+  nextChargeDate: string | null
 }
 
 export interface AgentPlanChangeInfo {

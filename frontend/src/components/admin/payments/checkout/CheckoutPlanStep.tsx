@@ -1,5 +1,6 @@
 import type { BillingCycle, PlanFeature, PlanInfo, PlanPreviewInfo } from '../../../../types/plan'
 import CycleToggle from '../../plans/CycleToggle'
+import PlanChangeOutcome from '../../plans/PlanChangeOutcome'
 import PlanChangeSummary from '../../plans/PlanChangeSummary'
 import {
   CONSULTING_SHORT_LABEL,
@@ -8,7 +9,10 @@ import {
   formatPlanPrice,
   formatPlanTokens,
   formatReferencePrice,
+  planChangeIntro,
+  planChangeLossLabel,
 } from '../../plans/planFormat'
+import type { PlanChangeContext } from '../../plans/planFormat'
 import Alert from '../../ui/Alert'
 import InfoTooltip from '../../ui/InfoTooltip'
 import Button, { ButtonLink } from '../../ui/Button'
@@ -27,6 +31,8 @@ interface CheckoutPlanStepProps {
   discount: number
   onCycleChange: (cycle: BillingCycle) => void
   preview: { loading: boolean; error: string | null; data: PlanPreviewInfo | null; retry: () => void }
+  /** Feature 035: a prévia com os nomes e o fim do período (selo e textos do caso); nulo sem prévia. */
+  context: PlanChangeContext | null
   gained: PlanFeature[]
   fromTokens: number | null
   confirmed: boolean
@@ -40,6 +46,7 @@ interface CheckoutPlanStepProps {
 }
 
 const LOST_ID = 'checkout-perdas'
+const OUTCOME_TITLE_ID = 'checkout-tipo-titulo'
 
 /** Passo 1 da assinatura: "Plano e ciclo" (design/plan-wizard §5.1). */
 const CheckoutPlanStep = ({
@@ -49,6 +56,7 @@ const CheckoutPlanStep = ({
   discount,
   onCycleChange,
   preview,
+  context,
   gained,
   fromTokens,
   confirmed,
@@ -62,7 +70,17 @@ const CheckoutPlanStep = ({
   const price = formatPlanPrice(plan, cycle)
   const lost = preview.data?.lostFeatures ?? []
   const hasLosses = lost.length > 0
-  const canContinue = paymentsEnabled && !preview.loading && !preview.error && preview.data != null && (!hasLosses || confirmed)
+  const kind = preview.data?.changeKind ?? null
+  const isCurrent = kind === 'current'
+  // Feature 035: só os casos com cobrança dependem do pagamento ligado (design §3.1).
+  const charges = preview.data?.chargeNow ?? true
+  const canContinue =
+    (paymentsEnabled || !charges) &&
+    !preview.loading &&
+    !preview.error &&
+    preview.data != null &&
+    !isCurrent &&
+    (!hasLosses || confirmed)
 
   return (
     <Card as="section" aria-labelledby={CHECKOUT_STEP_TITLE_ID}>
@@ -71,9 +89,10 @@ const CheckoutPlanStep = ({
         titleFocusable
         icon="card"
         title="Plano e ciclo"
-        subtitle="Confira o que muda no agente antes de pagar."
+        subtitle={charges ? 'Confira o que muda no agente antes de pagar.' : 'Confira o que muda no agente antes de confirmar.'}
         actions={
-          cycleFixed ? (
+          // Gratuito (cancelar plano pago): sem ciclo.
+          plan.monthlyPrice <= 0 ? undefined : cycleFixed ? (
             <StatusBadge tone="info" icon="refresh" label={CYCLE_LABELS[cycle]} />
           ) : (
             <CycleToggle cycle={cycle} onChange={onCycleChange} discount={discount} />
@@ -92,7 +111,7 @@ const CheckoutPlanStep = ({
             Esta troca desliga recursos do agente. Confirme abaixo para continuar.
           </Alert>
         )}
-        {!paymentsEnabled && <Alert tone="warn">{PAYMENT_UNAVAILABLE_MESSAGE}</Alert>}
+        {!paymentsEnabled && charges && <Alert tone="warn">{PAYMENT_UNAVAILABLE_MESSAGE}</Alert>}
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
           <div className="min-w-0">
@@ -120,41 +139,46 @@ const CheckoutPlanStep = ({
               )}
             </div>
           </div>
-          <ButtonLink to="/admin/plan#plano-trocar-titulo" variant="ghost" size="sm">
+          <ButtonLink to="/admin/plan#plano-trocar-titulo" variant={isCurrent ? 'secondary' : 'ghost'} size="sm">
             Escolher outro plano
           </ButtonLink>
         </div>
 
-        <div>
-          <h3 className="m-0 text-sm font-semibold text-ink">O que muda</h3>
-          <div className="mt-1.5 text-[13px]">
-            {preview.loading ? (
-              <LoadingState rows={2} rowClassName="h-20" label="Consultando a troca…" />
-            ) : preview.error || !preview.data ? (
-              <ErrorState
-                title="Não foi possível consultar a troca de plano."
-                description={preview.error ?? undefined}
-                onRetry={preview.retry}
-              />
-            ) : (
-              <PlanChangeSummary
-                intro="A troca vale quando o pagamento for confirmado. Até lá, o plano atual continua."
-                lost={lost}
-                gained={gained}
-                toFree={false}
-                fromTokens={fromTokens}
-                newMonthlyTokens={preview.data.newMonthlyTokens}
-                monthlyRemainingAfter={preview.data.monthlyRemainingAfter}
-                referencePrice={formatReferencePrice(plan, cycle)}
-                lostId={LOST_ID}
-              />
+        {preview.loading ? (
+          <LoadingState rows={2} rowClassName="h-20" label="Consultando a troca…" />
+        ) : preview.error || !preview.data || !context ? (
+          <ErrorState
+            title="Não foi possível consultar a troca de plano."
+            description={preview.error ?? undefined}
+            onRetry={preview.retry}
+          />
+        ) : (
+          <>
+            <PlanChangeOutcome context={context} titleId={OUTCOME_TITLE_ID} />
+            {!isCurrent && (
+              <div>
+                <h3 className="m-0 text-sm font-semibold text-ink">O que muda</h3>
+                <div className="mt-1.5 text-[13px]">
+                  <PlanChangeSummary
+                    intro={planChangeIntro(context)}
+                    lost={lost}
+                    gained={gained}
+                    toFree={kind === 'cancel'}
+                    fromTokens={fromTokens}
+                    newMonthlyTokens={preview.data.newMonthlyTokens}
+                    monthlyRemainingAfter={preview.data.monthlyRemainingAfter}
+                    referencePrice={formatReferencePrice(plan, cycle)}
+                    lostId={LOST_ID}
+                  />
+                </div>
+              </div>
             )}
-          </div>
-        </div>
+          </>
+        )}
 
-        {hasLosses && !preview.loading && (
+        {hasLosses && !preview.loading && !isCurrent && context && (
           <Checkbox
-            label="Entendi que os recursos marcados em vermelho serão desligados quando o pagamento for confirmado."
+            label={planChangeLossLabel(context)}
             checked={confirmed}
             onChange={(event) => onConfirmedChange(event.target.checked)}
             aria-describedby={LOST_ID}

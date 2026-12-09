@@ -1,6 +1,7 @@
 import type { AgentPurchaseInfo, PurchasePaymentStatus } from '../../../types/purchase'
 import type { AdminIconName } from '../AdminIcon'
 import type { StatusTone } from '../ui/StatusBadge'
+import { formatBrl, formatDateOnly } from '../payments/paymentFormat'
 
 const integerFormat = new Intl.NumberFormat('pt-BR')
 
@@ -15,6 +16,25 @@ export const PAYMENT_BADGES: Record<PurchasePaymentStatus, { label: string; tone
   review: { label: 'Em revisão', tone: 'orange', icon: 'eye' },
   not_charged: { label: 'Sem cobrança', tone: 'idle', icon: 'card' },
 }
+
+/**
+ * Feature 035: selo da situação do pagamento. Uma renovação paga que aguarda o fim do período
+ * (`scheduledApplyAt`) mostra "Paga, vale a partir de {data}" (design §7).
+ */
+export const purchasePaymentBadge = (
+  purchase: Pick<AgentPurchaseInfo, 'paymentStatus' | 'scheduledApplyAt'>,
+): { label: string; tone: StatusTone; icon: AdminIconName } | null => {
+  if (purchase.paymentStatus === 'paid' && purchase.scheduledApplyAt) {
+    return { label: `Paga, vale a partir de ${formatDateOnly(purchase.scheduledApplyAt)}`, tone: 'ok', icon: 'check' }
+  }
+  return PAYMENT_BADGES[purchase.paymentStatus] ?? null
+}
+
+/** Feature 035: "crédito de R$ 132,66" quando a compra teve crédito proporcional; nulo sem crédito. */
+export const purchaseCreditText = (purchase: Pick<AgentPurchaseInfo, 'prorationCredit' | 'currency'>): string | null =>
+  purchase.prorationCredit != null && purchase.prorationCredit > 0
+    ? `crédito de ${formatBrl(purchase.prorationCredit, purchase.currency)}`
+    : null
 
 /**
  * Forma de pagamento da compra no histórico: "PIX", "Boleto", "Cartão •••• 1234", "Cartão" ou nulo.

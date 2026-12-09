@@ -35,7 +35,7 @@ const CheckoutPackStep = ({ packs, priceOf, tokens, onSelect, paymentsEnabled, c
         titleFocusable
         icon="spark"
         title="Pacote de tokens"
-        subtitle="Somam ao saldo e são usados depois dos tokens do plano. Não vencem."
+        subtitle="Somam ao saldo e valem por 30 dias a partir da compra. Os tokens que vencem primeiro são usados antes."
       />
 
       <div className="flex flex-col gap-3.5">

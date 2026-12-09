@@ -1,6 +1,17 @@
 import type { AgentInfo } from '../../../types/agent'
-import type { BillingCycle, PlanDirection, PlanFeature, PlanFeatures, PlanInfo } from '../../../types/plan'
-import { PLAN_FEATURES } from '../../../types/plan'
+import type {
+  BillingCycle,
+  PlanChangeKind,
+  PlanDirection,
+  PlanFeature,
+  PlanFeatures,
+  PlanInfo,
+  PlanPreviewInfo,
+} from '../../../types/plan'
+import { PLAN_FEATURES, PLAN_FEATURE_LABELS } from '../../../types/plan'
+import type { AdminIconName } from '../AdminIcon'
+import type { StatusTone } from '../ui/StatusBadge'
+import { formatBrl, formatDateOnly } from '../payments/paymentFormat'
 
 const moneyFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const decimalFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
@@ -134,6 +145,116 @@ export const isRequiresPayment = (value: unknown): boolean =>
 
 /** "07/01/2027". */
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
+
+// ============================================================================================
+// Feature 035: tipo da troca (selo, textos e fatos do wizard), design/spec.md §2
+// ============================================================================================
+
+/** Selo de cada tipo de troca: o mesmo tom e ícone do histórico de compras (design D1). */
+export const CHANGE_KIND_BADGES: Record<PlanChangeKind, { label: string; tone: StatusTone; icon: AdminIconName }> = {
+  upgrade: { label: 'Upgrade', tone: 'ok', icon: 'up' },
+  to_annual: { label: 'Troca para anual', tone: 'ok', icon: 'refresh' },
+  downgrade: { label: 'Downgrade', tone: 'warn', icon: 'down' },
+  to_monthly: { label: 'Troca para mensal', tone: 'warn', icon: 'refresh' },
+  cancel: { label: 'Cancelar plano pago', tone: 'err', icon: 'x' },
+  current: { label: 'Plano atual', tone: 'info', icon: 'check' },
+}
+
+const CYCLE_WORDS: Record<BillingCycle, string> = { monthly: 'mensal', annual: 'anual' }
+
+/** Dados de uma troca de plano para os textos do wizard. */
+export interface PlanChangeContext {
+  preview: PlanPreviewInfo
+  targetName: string
+  targetCycle: BillingCycle
+  currentName: string
+  currentCycle: BillingCycle
+  /** Fim do período em vigor, usado quando a prévia não traz `effectiveAt`/`nextChargeDate`. */
+  periodEnd: string | null
+}
+
+/** Troca sem cobrança agora (downgrade, troca para mensal ou cancelamento): wizard de 2 passos (design D4). */
+export const isNoChargeChange = (preview: PlanPreviewInfo | null | undefined): boolean =>
+  preview != null && !preview.chargeNow && preview.changeKind !== 'current'
+
+/** Os nomes levam o ciclo quando ele muda: "Business anual" → "Business mensal". */
+const namesOf = (ctx: PlanChangeContext) => {
+  const withCycle = ctx.targetCycle !== ctx.currentCycle
+  return {
+    current: withCycle ? `${ctx.currentName} ${CYCLE_WORDS[ctx.currentCycle]}` : ctx.currentName,
+    target: withCycle ? `${ctx.targetName} ${CYCLE_WORDS[ctx.targetCycle]}` : ctx.targetName,
+  }
+}
+
+/** Data (dd/mm/aaaa) em que a troca sem cobrança vale: o fim do período em vigor. */
+export const planChangeDate = (ctx: PlanChangeContext): string | null => {
+  const raw = ctx.preview.effectiveAt ?? ctx.preview.nextChargeDate ?? ctx.periodEnd
+  return raw ? formatDateOnly(raw) : null
+}
+
+/** Valor das próximas cobranças (o preço cheio do ciclo). */
+export const planChangeNextAmount = (preview: PlanPreviewInfo) => preview.nextChargeAmount ?? preview.listAmount
+
+/** Texto do bloco "O que acontece" (design §2.2; D10: sem crédito, não fala em desconto). */
+export const planChangeText = (ctx: PlanChangeContext): string => {
+  const { preview } = ctx
+  const names = namesOf(ctx)
+  const date = planChangeDate(ctx) ?? 'o fim do período'
+  if (preview.changeKind === 'current') {
+    return 'Este já é o plano e o ciclo do agente. Escolha outro plano ou outro ciclo para continuar.'
+  }
+  if (preview.chargeNow) {
+    const target = preview.changeKind === 'to_annual' ? `${ctx.targetName} anual` : names.target
+    return preview.prorationCredit > 0
+      ? `Cobrança agora, com desconto do que resta do plano atual. O ${target} começa assim que o pagamento for confirmado.`
+      : `Cobrança agora. O ${target} começa assim que o pagamento for confirmado.`
+  }
+  if (preview.changeKind === 'cancel') {
+    return `Seu plano continua ${names.current} até ${date}. Depois, o agente passa ao Gratuito.`
+  }
+  return `Sem cobrança agora. Seu plano continua ${names.current} até ${date}. Depois, a cobrança do ${names.target} (${formatBrl(
+    planChangeNextAmount(preview),
+  )}) é gerada e ele passa a valer quando for pago.`
+}
+
+/** `intro` do `PlanChangeSummary` por caso (design §3.3). */
+export const planChangeIntro = (ctx: PlanChangeContext): string => {
+  const names = namesOf(ctx)
+  const date = planChangeDate(ctx) ?? 'o fim do período'
+  if (ctx.preview.chargeNow || ctx.preview.changeKind === 'current') {
+    return 'A troca vale quando o pagamento for confirmado. Até lá, o plano atual continua.'
+  }
+  if (ctx.preview.changeKind === 'cancel') return `O ${names.current} continua até ${date}. Depois, o agente passa ao Gratuito.`
+  return `A troca vale quando a cobrança do ${names.target} for paga, a partir de ${date}. Até lá, o ${names.current} continua com todos os recursos e tokens.`
+}
+
+/** Rótulo do checkbox de perdas (design §3.3). */
+export const planChangeLossLabel = (ctx: PlanChangeContext): string =>
+  ctx.preview.changeKind === 'cancel' && !ctx.preview.chargeNow
+    ? `Entendi que os recursos marcados em vermelho serão desligados em ${planChangeDate(ctx) ?? 'o fim do período'}.`
+    : 'Entendi que os recursos marcados em vermelho serão desligados quando o pagamento for confirmado.'
+
+/** Linha de fatos sob o texto do caso (design §2.2). */
+export const planChangeFacts = (ctx: PlanChangeContext): { label: string; value: string }[] => {
+  const { preview } = ctx
+  if (preview.changeKind === 'current') return []
+  if (preview.chargeNow) {
+    return [
+      { label: 'Cobrança agora', value: formatBrl(preview.totalAmount) },
+      { label: 'Vale a partir de', value: 'Confirmação do pagamento' },
+    ]
+  }
+  const date = planChangeDate(ctx)
+  const facts = [{ label: 'Cobrança agora', value: formatBrl(0) }]
+  if (date) facts.push({ label: 'Vale a partir de', value: date })
+  if (preview.changeKind !== 'cancel') facts.push({ label: 'Próxima cobrança', value: formatBrl(planChangeNextAmount(preview)) })
+  return facts
+}
+
+const listFormat = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
+
+/** "WhatsApp e MCP" (rótulos curtos de `PLAN_FEATURE_LABELS`). */
+export const formatFeatureList = (features: PlanFeature[]) => listFormat.format(features.map((f) => PLAN_FEATURE_LABELS[f]))
 
 /**
  * O plano do agente inclui o recurso? Um agente salvo antes da feature 028 (seleção antiga no

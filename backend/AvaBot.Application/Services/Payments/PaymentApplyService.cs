@@ -125,6 +125,7 @@ public class PaymentApplyService
         var now = UtcNow;
 
         var claimed = false;
+        var deferred = false;
         (PlanDefinition From, PlanDefinition To)? planChange = null;
         AgentTokenLot? tokenLot = null;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
@@ -141,7 +142,8 @@ public class PaymentApplyService
                     tokenLot = await _tokenLots.CreatePurchaseLotAsync(purchase, now);
                     break;
                 case PurchaseType.Renewal:
-                    await _subscriptions.OnRenewalPaidAsync(purchase, agent, remote, now);
+                    // Feature 035 (research R5): downgrade pago antes do vencimento fica aguardando apply_at.
+                    deferred = !await _subscriptions.OnRenewalPaidAsync(purchase, agent, remote, now);
                     break;
                 default:
                     planChange = await _plans.ApplyPaidChangeAsync(agent, purchase, actorUserId, now);
@@ -152,7 +154,7 @@ public class PaymentApplyService
 
             purchase.PaymentStatus = PurchasePaymentStatus.Paid;
             purchase.PaidAt = now;
-            purchase.AppliedAt = now;
+            purchase.AppliedAt = deferred ? null : now;
             purchase.StatusCheckedAt = now;
             if (remote.CreditCard != null && string.IsNullOrWhiteSpace(purchase.CardLast4))
             {
@@ -169,7 +171,9 @@ public class PaymentApplyService
             return PaymentEventOutcomes.Ignored;
         }
 
-        _logger.LogInformation("Compra {PurchaseId} (cobranca {PaymentId}, {Type}, {Value}) paga e aplicada ao agente {AgentId}.",
+        _logger.LogInformation(deferred
+                ? "Compra {PurchaseId} (cobranca {PaymentId}, {Type}, {Value}) paga; aplicacao no agente {AgentId} aguardando o vencimento."
+                : "Compra {PurchaseId} (cobranca {PaymentId}, {Type}, {Value}) paga e aplicada ao agente {AgentId}.",
             purchase.AgentPurchaseId, remote.Id, purchase.Type, remote.Value, agent.AgentId);
 
         // Emails so depois do commit; nunca desfazem nada.

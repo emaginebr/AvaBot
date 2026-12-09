@@ -53,9 +53,9 @@ public class PlanControllerTest
         var ok = Assert.IsType<OkObjectResult>(Create(_ctx).GetCatalog());
         var catalog = Assert.IsType<Result<PlanCatalogInfo>>(ok.Value).Dados!;
 
-        Assert.Equal(new long[] { 1_000_000, 5_000_000, 10_000_000 }, catalog.TokenPackPrices.Select(p => p.Tokens));
-        Assert.False(catalog.TokenPackPrices[0].Available);
-        Assert.Equal(4.95m, catalog.TokenPackPrices[0].PriceBrl);
+        Assert.Equal(new long[] { 2_000_000, 5_000_000, 10_000_000 }, catalog.TokenPackPrices.Select(p => p.Tokens));
+        Assert.True(catalog.TokenPackPrices[0].Available);
+        Assert.Equal(9.90m, catalog.TokenPackPrices[0].PriceBrl);
         Assert.Equal(24.75m, catalog.TokenPackPrices[1].PriceBrl);
         Assert.True(catalog.Payments.Enabled);
     }
@@ -209,10 +209,11 @@ public class PlanControllerTest
     [Fact]
     public async Task BuyTokenPack_ShouldReturn400_ForThePackBelowTheMinimum_OrOutOfTheCatalog()
     {
+        // Feature 035: o antigo pacote de 1 milhao (abaixo do minimo) saiu do catalogo: 400 com a mensagem da spec.
         var below = Assert.IsType<BadRequestObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(1_000_000), default));
-        var unknown = Assert.IsType<BadRequestObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(2_000_000), default));
+        var unknown = Assert.IsType<BadRequestObjectResult>(await Create(_ctx).BuyTokenPack(AgentId, Pack(3_000_000), default));
 
-        Assert.Equal(_ctx.Pricing.BelowMinimumMessage, Assert.IsType<Result<object>>(below.Value).Mensagem);
+        Assert.Equal(TokenPackService.InvalidPackMessage, Assert.IsType<Result<object>>(below.Value).Mensagem);
         Assert.Equal(TokenPackService.InvalidPackMessage, Assert.IsType<Result<object>>(unknown.Value).Mensagem);
     }
 
