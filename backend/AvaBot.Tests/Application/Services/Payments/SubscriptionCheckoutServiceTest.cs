@@ -82,7 +82,8 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal("sub_new", subscription.AsaasSubscriptionId);
         Assert.Equal(AgentSubscriptionStatus.Active, subscription.Status);
         Assert.Equal("8829", subscription.CardLast4);
-        Assert.Equal(new DateOnly(2027, 1, 8), subscription.NextDueDate);
+        // Feature 033: confirmado em 08/12, V = 08/12 + 30 dias = 07/01; a proxima cobranca vence em V.
+        Assert.Equal(new DateOnly(2027, 1, 7), subscription.NextDueDate);
 
         var purchase = Assert.Single(_ctx.Purchases.Items);
         Assert.Equal(PurchaseType.Upgrade, purchase.Type);

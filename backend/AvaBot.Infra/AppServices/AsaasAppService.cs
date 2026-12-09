@@ -119,7 +119,19 @@ public class AsaasAppService : IAsaasAppService
         return subscription;
     }
 
-    public Task<AsaasSubscriptionInfo> UpdateSubscriptionAsync(string subscriptionId, AsaasSubscriptionUpdateRequest request,
+    public async Task<AsaasSubscriptionInfo?> GetSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await SendAsync<AsaasSubscriptionInfo>(HttpMethod.Get, $"subscriptions/{Escape(subscriptionId)}", null, cancellationToken);
+        }
+        catch (AsaasException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+        public Task<AsaasSubscriptionInfo> UpdateSubscriptionAsync(string subscriptionId, AsaasSubscriptionUpdateRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

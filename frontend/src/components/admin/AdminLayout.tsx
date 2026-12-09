@@ -5,6 +5,7 @@ import AdminSidebar from './AdminSidebar'
 import AdminFooter from './layout/AdminFooter'
 import EnvironmentBadge from '../EnvironmentBadge'
 import AdminAgentChat from './layout/AdminAgentChat'
+import FrozenPlanBanner from './plans/FrozenPlanBanner'
 import { useAgentStore } from '../../stores/useAgentStore'
 
 const SIDEBAR_ID = 'admin-sidebar'
@@ -16,7 +17,8 @@ const SIDEBAR_ID = 'admin-sidebar'
 const AdminLayout = () => {
   const location = useLocation()
   const menuButtonRef = useRef<HTMLButtonElement>(null)
-  const hasAgent = useAgentStore((state) => state.selectedAgent !== null)
+  const agentId = useAgentStore((state) => state.selectedAgent?.agentId ?? null)
+  const hasAgent = agentId != null
 
   // O drawer fica aberto só na rota em que foi aberto: navegar o fecha sem efeito extra.
   const [openAt, setOpenAt] = useState<string | null>(null)
@@ -78,6 +80,9 @@ const AdminLayout = () => {
             sidebarId={SIDEBAR_ID}
             menuButtonRef={menuButtonRef}
           />
+
+          {/* Feature 033: plano vencido sem pagamento, em todas as páginas do agente. */}
+          {agentId != null && <FrozenPlanBanner key={agentId} agentId={agentId} />}
 
           <main id="conteudo" tabIndex={-1} className={`flex-1 px-4 pt-6 outline-none sm:px-8 lg:pt-8 ${hasAgent ? 'pb-28 sm:pb-56' : 'pb-12'}`}>
             <div className="w-full max-w-[1440px]">

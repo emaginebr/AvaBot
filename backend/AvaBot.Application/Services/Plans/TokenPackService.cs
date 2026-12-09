@@ -6,8 +6,9 @@ using Microsoft.Extensions.Logging;
 namespace AvaBot.Application.Services.Plans;
 
 /// <summary>
-/// Pacotes de tokens avulsos (feature 028, research R8): somam ao saldo avulso do agente e nao expiram. Feature
-/// 032: o pacote so e creditado na confirmacao do pagamento (PaymentApplyService -> CreditAsync).
+/// Pacotes de tokens (feature 028). Feature 032: o pacote so e registrado na confirmacao do pagamento
+/// (PaymentApplyService -> CreditAsync). Feature 033: o saldo vira um lote com validade (TokenLotService); aqui fica
+/// so o registro do pacote.
 /// </summary>
 public class TokenPackService
 {
@@ -16,23 +17,21 @@ public class TokenPackService
 
     private readonly IAgentRepository<Agent> _agents;
     private readonly IAgentTokenPackRepository<AgentTokenPack> _packs;
-    private readonly IAgentTokenBalanceRepository<AgentTokenBalance> _balances;
     private readonly ILogger<TokenPackService> _logger;
 
     public TokenPackService(
         IAgentRepository<Agent> agents,
         IAgentTokenPackRepository<AgentTokenPack> packs,
-        IAgentTokenBalanceRepository<AgentTokenBalance> balances,
         ILogger<TokenPackService> logger)
     {
         _agents = agents;
         _packs = packs;
-        _balances = balances;
         _logger = logger;
     }
 
     /// <summary>
-    /// Feature 032 (T017): credita um pacote ja pago no saldo avulso e grava o AgentTokenPack. Chamado so por
+    /// Feature 032 (T017): grava o AgentTokenPack de um pacote ja pago (feature 033: o lote e criado pelo
+    /// TokenLotService na mesma transacao). Chamado so por
     /// PaymentApplyService, dentro da transacao dele (a compra ja existe e o email sai depois do commit). Nao ha
     /// mais credito direto pela API: a compra passa pelo pagamento (TokenCheckoutService).
     /// </summary>
@@ -41,7 +40,6 @@ public class TokenPackService
         if (tokens <= 0)
             throw new ArgumentException(InvalidPackMessage);
 
-        await _balances.AddExtraAsync(agentId, tokens);
         await _packs.AddAsync(new AgentTokenPack
         {
             AgentId = agentId,
@@ -50,7 +48,7 @@ public class TokenPackService
             CreatedAt = now
         });
 
-        _logger.LogInformation("Pacote de {Tokens} tokens creditado ao agente {AgentId} (compra do usuario {UserId}).", tokens, agentId, userId);
+        _logger.LogInformation("Pacote de {Tokens} tokens registrado para o agente {AgentId} (compra do usuario {UserId}).", tokens, agentId, userId);
     }
 
     /// <summary>Pacotes do agente, mais recentes primeiro (ate 50). Qualquer membro.</summary>

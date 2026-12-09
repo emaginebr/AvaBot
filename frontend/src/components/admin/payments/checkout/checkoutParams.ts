@@ -23,12 +23,12 @@ export const CHECKOUT_PARAM_ORIGIN = 'origem'
 export type CheckoutType = 'assinatura' | 'tokens'
 /** Passos com URL própria (o passo 4 é o `compra`). */
 export type CheckoutUrlStep = 'plano' | 'pacote' | 'pagador' | 'forma'
-export type CheckoutOrigin = 'plano' | 'ia' | 'compras' | 'agente-novo'
+export type CheckoutOrigin = 'plano' | 'ia' | 'tokens' | 'compras' | 'agente-novo'
 
 const TYPES: readonly CheckoutType[] = ['assinatura', 'tokens']
 const STEPS: readonly CheckoutUrlStep[] = ['plano', 'pacote', 'pagador', 'forma']
 /** Lista fechada: `origem` nunca é uma URL livre. */
-export const CHECKOUT_ORIGINS: readonly CheckoutOrigin[] = ['plano', 'ia', 'compras', 'agente-novo']
+export const CHECKOUT_ORIGINS: readonly CheckoutOrigin[] = ['plano', 'ia', 'tokens', 'compras', 'agente-novo']
 
 export interface CheckoutUrlOptions {
   tipo?: CheckoutType | null
@@ -125,6 +125,11 @@ export const ORIGIN_TARGETS: Record<CheckoutOrigin, OriginTarget> = {
   ia: {
     back: { to: '/admin/ai-models', label: 'Modelos de IA' },
     done: { to: '/admin/ai-models', label: 'Voltar para Modelos de IA' },
+  },
+  // Feature 033: compra de tokens pela página "Tokens de IA".
+  tokens: {
+    back: { to: '/admin/tokens', label: 'Tokens de IA' },
+    done: { to: '/admin/tokens', label: 'Voltar para Tokens de IA' },
   },
   compras: { back: { to: '/admin/purchases', label: 'Compras' }, done: { to: '/admin/purchases', label: 'Voltar para Compras' } },
   'agente-novo': { back: { to: '/admin/plan', label: 'Plano' }, done: { to: '/admin', label: 'Ir para o painel do agente' } },

@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services;
 using AvaBot.Application.Services.AgentFunctions;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 using AvaBot.Infra.Interfaces.AppServices;
@@ -30,6 +31,7 @@ public static class ChatWebSocketHandler
 
             var agentService = context.RequestServices.GetRequiredService<AgentService>();
             var chatService = context.RequestServices.GetRequiredService<ChatService>();
+            var freeze = context.RequestServices.GetRequiredService<IAgentFreezeService>();
 
             var agent = await agentService.GetBySlugAsync(slug);
             if (agent == null || agent.Status == 0)
@@ -41,6 +43,14 @@ public static class ChatWebSocketHandler
             // O widget envia channel=widget e o chat do painel channel=panel (feature 027); o valor rotula
             // o consumo de tokens (feature 026, R6) e as sessoes criadas aqui.
             var channel = ParseChannel(context.Request.Query["channel"]);
+
+            // Feature 033 (research R4): conta congelada. O chat publico recusa como o agente suspenso; o do painel
+            // conecta e responde cada mensagem com o aviso de plano vencido.
+            if (channel != AiUsageChannel.Panel && (await freeze.GetAsync(agent)).Frozen)
+            {
+                context.Response.StatusCode = 404;
+                return;
+            }
 
             long? sessionId = null;
 
@@ -123,6 +133,22 @@ public static class ChatWebSocketHandler
                     else if (msgType == "message" && sessionId.HasValue)
                     {
                         var content = message.GetProperty("content").GetString() ?? "";
+
+                        // Feature 033: o plano pode vencer (ou ser pago) com a conexao aberta. Congelado, o agente
+                        // e relido, para um pagamento confirmado valer sem reconectar.
+                        var frozenState = await freeze.GetAsync(agent);
+                        if (frozenState.Frozen)
+                        {
+                            agent = await agentService.GetBySlugAsync(slug) ?? agent;
+                            frozenState = await freeze.GetAsync(agent);
+                        }
+                        if (frozenState.Frozen)
+                        {
+                            await SendJsonAsync(ws, channel == AiUsageChannel.Panel
+                                ? new { type = "error", message = AgentFreezeService.PanelMessage(frozenState), code = AgentFreezeService.FrozenErrorCode }
+                                : new { type = "error", message = AgentFreezeService.UnavailableMessage, code = AgentFreezeService.FrozenErrorCode });
+                            continue;
+                        }
 
                         try
                         {

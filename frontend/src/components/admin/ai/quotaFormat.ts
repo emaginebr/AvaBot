@@ -1,31 +1,21 @@
-import type { TokenQuotaInfo } from '../../../types/aiConfig'
+/** Formatação do saldo e dos lotes de tokens (features 027 e 033). Funções puras. */
 
 const numberFormat = new Intl.NumberFormat('pt-BR')
 
+/** "4.200.000". */
 export const formatTokens = (value: number) => numberFormat.format(value)
 
-const MONTHS = [
-  'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
-]
-
-/** "1º de janeiro" a partir de "2027-01-01" (sem fuso: a data já é do horário de Brasília). */
-export const formatRenewal = (isoDate: string) => {
-  const [, month, day] = isoDate.split('-').map(Number)
-  if (!month || !day) return isoDate
-  return `${day === 1 ? '1º' : day} de ${MONTHS[month - 1]}`
+const toDate = (iso: string) => {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? null : date
 }
 
-/** Saldo mensal (tokens do plano). Antes da feature 028 o servidor só mandava quota/used. */
-export const monthlyOf = (quota: TokenQuotaInfo) => {
-  const total = quota.monthlyQuotaTokens ?? quota.quotaTokens
-  const used = quota.monthlyUsedTokens ?? quota.usedTokens
-  const remaining = quota.monthlyRemainingTokens ?? Math.max(0, total - used)
-  return { quota: total, used, remaining }
-}
+/** "09/01/2027" de um instante UTC, no fuso local. */
+export const formatTokenDate = (iso: string) => toDate(iso)?.toLocaleDateString('pt-BR') ?? iso
 
-/** Percentual usado da cota mensal, entre 0 e 100. */
-export const usedPercent = (quota: TokenQuotaInfo) => {
-  const monthly = monthlyOf(quota)
-  return monthly.quota > 0 ? Math.min(100, Math.round((monthly.used / monthly.quota) * 100)) : 100
+/** "09/01/2027 14:10" de um instante UTC, no fuso local. */
+export const formatTokenDateTime = (iso: string) => {
+  const date = toDate(iso)
+  if (!date) return iso
+  return `${date.toLocaleDateString('pt-BR')} ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
 }

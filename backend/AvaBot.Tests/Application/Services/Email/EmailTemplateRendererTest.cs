@@ -204,14 +204,14 @@ public class EmailTemplateRendererTest
         var fields = SampleFields(EmailTemplate.TokensPurchased);
         fields["agentName"] = "Ava";
         fields["tokensLabel"] = "5.000.000 tokens";
-        fields["extraBalanceLabel"] = "6.000.000 tokens avulsos";
+        fields["balanceLabel"] = "6.000.000 tokens";
         fields["paymentNote"] = PixNote;
 
         var rendered = Renderer().Render(EmailTemplate.TokensPurchased, fields);
 
         Assert.Equal("Tokens adicionados ao agente Ava", rendered.Subject);
         Assert.Contains("5.000.000 tokens", rendered.Html);
-        Assert.Contains("6.000.000 tokens avulsos", rendered.Text);
+        Assert.Contains("Saldo disponível agora: 6.000.000 tokens.", rendered.Text);
         Assert.Contains(PixNote, rendered.Html);
         Assert.Contains(PixNote, rendered.Text);
         Assert.DoesNotContain(NoChargeSentence, rendered.Text);

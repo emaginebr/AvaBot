@@ -18,10 +18,10 @@ exceção é a recuperação de senha, cujo link serve para definir a senha nova
 | Membro removido | `member-removed` | o dono remove um membro | o membro removido | fila |
 | Membro saiu | `member-left` | um membro sai do agente | o dono | fila |
 | Troca de plano | `plan-changed` | upgrade ou troca para anual na confirmação do pagamento; renovação paga ("Renovação do plano"); cancelamento da assinatura ou troca para o Gratuito, na hora | só o dono do agente | fila |
-| Compra de tokens | `tokens-purchased` | pagamento confirmado de um pacote de tokens avulsos (`POST agents/{id}/token-packs`) | só o dono do agente | fila |
+| Compra de tokens | `tokens-purchased` | pagamento confirmado de um pacote de tokens (`POST agents/{id}/token-packs`), com a validade do lote | só o dono do agente | fila |
 | Pagamento pendente | `payment-pending` | o Asaas gera a cobrança de renovação da assinatura no PIX ou no boleto | só o dono do agente | fila |
-| Pagamento em atraso | `payment-overdue` | renovação vencida sem pagamento: no vencimento e 3 dias depois | só o dono do agente | fila |
-| Plano expirado | `plan-expired` | o agente volta para o Gratuito (7 dias de atraso, fim da assinatura cancelada ou fim do período sem assinatura) | só o dono do agente | fila |
+| Agente congelado | `payment-overdue` | plano pago vencido sem pagamento: o agente congela (feature 033); lembrete depois de 3 dias congelado | só o dono do agente | fila |
+| Plano expirado | `plan-expired` | o agente volta para o Gratuito (fim da assinatura cancelada, cancelamento com a conta congelada ou fim do período sem assinatura) | só o dono do agente | fila |
 | Assinatura necessária | `subscription-required` | agente antigo em plano pago sem assinatura, 7 dias antes de `plan_renews_at` | só o dono do agente | fila |
 
 Regras comuns:
@@ -36,7 +36,7 @@ Regras comuns:
 
 ## Troca de plano e compra de tokens
 
-Features 031 e 032. Os dois emails são o comprovante da ação e vão **só para o dono** do agente,
+Features 031, 032 e 033. Os dois emails são o comprovante da ação e vão **só para o dono** do agente,
 nunca para os outros membros. Hoje só o dono troca o plano e compra tokens, então o destinatário é
 quem fez a ação. Uma falha no email não desfaz a troca nem a compra: fica só o registro no log.
 
@@ -81,10 +81,11 @@ o mesmo plano e ciclo, que não acontece.
 | `changeLabel` | Upgrade de plano / Downgrade de plano / Troca de ciclo / Renovação do plano |
 | `fromPlan` / `toPlan` | Basic / Business |
 | `cycleLabel` | mensal / anual (20% de desconto) |
-| `amountLabel` | R$ 990,00 por mês / R$ 9.504,00 por ano / Gratuito |
+| `amountLabel` | R$ 399,00 por mês / R$ 3.830,40 por ano / Gratuito |
 | `featuresSummary` | "Recursos liberados: WhatsApp e MCP." / "Recursos desligados: Telegram. As configurações continuam guardadas e voltam se você mudar de plano de novo." / "Os recursos do plano não mudam." |
 | `actorName`, `changedAt` | Rodrigo, 08/12/2026 10:00 |
 | `paymentNote` | Pagamento confirmado por PIX em 08/12/2026 15:30. |
+| `periodNote` (feature 033) | "O plano vence em 07/01/2027. Os tokens do plano são válidos até 07/01/2027." / "O plano vence em 07/01/2027." (plano sem tokens) / "O plano Gratuito não tem vencimento." |
 | `planUrl`, `purchasesUrl` | `{App:PublicUrl}/admin/plan`, `{App:PublicUrl}/admin/purchases` |
 
 O tipo da troca e a frase dos recursos chegam prontos ao modelo, porque o renderizador não tem
@@ -92,15 +93,18 @@ condicionais. Com ganhos e perdas ao mesmo tempo, `featuresSummary` traz as duas
 
 ### `tokens-purchased`
 
-Sai a cada pacote de tokens avulsos pago, na confirmação do pagamento; duas compras seguidas geram
-dois emails. Um PIX ou boleto que expira ou é cancelado não gera email.
+Sai a cada pacote de tokens pago, na confirmação do pagamento; duas compras seguidas geram dois
+emails. Um PIX ou boleto que expira ou é cancelado não gera email. Desde a feature 033, o corpo diz
+que os tokens comprados valem 30 dias a partir da confirmação e mostra o saldo disponível (soma dos
+lotes ativos), não mais o saldo avulso.
 
 | Campo | Exemplo |
 |---|---|
 | assunto | `Tokens adicionados ao agente {{agentName}}` |
 | `userName`, `agentName` | Rodrigo, Ava |
 | `tokensLabel` | 5.000.000 tokens |
-| `extraBalanceLabel` | 6.000.000 tokens avulsos (saldo avulso depois da compra) |
+| `validUntil` (feature 033) | 07/01/2027 15:30 (confirmação + 30 dias) |
+| `balanceLabel` (feature 033, substitui `extraBalanceLabel`) | 6.000.000 tokens (saldo disponível depois da compra) |
 | `actorName`, `purchasedAt` | Rodrigo, 08/12/2026 10:00 |
 | `paymentNote` | Pagamento confirmado por PIX em 08/12/2026 15:30. |
 | `planUrl`, `purchasesUrl` | `{App:PublicUrl}/admin/plan`, `{App:PublicUrl}/admin/purchases` |
@@ -113,8 +117,8 @@ do agente, saem pela fila e nunca desfazem a ação. Os links levam sempre à p�
 aparecem no painel. O Asaas não envia avisos próprios ao pagador (`notificationDisabled`). Regras de
 assinatura e atraso em [PAYMENTS.md](PAYMENTS.md#assinatura-dos-planos).
 
-Datas em `dd/MM/yyyy` (Brasília) e valores como no `amountLabel` do `plan-changed` ("R$ 990,00 por
-mês" / "R$ 9.504,00 por ano"). Todos os links são `{App:PublicUrl}/admin/plan`.
+Datas em `dd/MM/yyyy` (Brasília) e valores como no `amountLabel` do `plan-changed` ("R$ 399,00 por
+mês" / "R$ 3.830,40 por ano"). Todos os links são `{App:PublicUrl}/admin/plan`.
 
 ### `payment-pending`
 
@@ -126,30 +130,40 @@ ou rotina diária). Renovações no cartão não enviam este email, porque o Asa
 | assunto | `Pagamento da renovação do agente {{agentName}}` |
 | `userName`, `agentName` | Rodrigo, Ava |
 | `planName` | Business |
-| `amountLabel` | R$ 990,00 por mês |
+| `amountLabel` | R$ 399,00 por mês |
 | `methodLabel` | PIX / boleto |
 | `dueDate` | 08/01/2027 |
+| `expiresOn` (feature 033) | 08/01/2027 ("O período atual do plano vence em {{expiresOn}}. Sem o pagamento até essa data, o agente fica congelado até a confirmação.") |
 | `planUrl` | `{App:PublicUrl}/admin/plan` ("Pagar no painel") |
 
-### `payment-overdue`
+### `payment-overdue` (agente congelado)
 
-Sai quando a renovação vence sem pagamento: o 1º aviso no vencimento (aviso `PAYMENT_OVERDUE` ou
-conciliação da compra pendente) e o 2º com 3 dias de atraso (`OverdueSecondNoticeDays`, rotina
+Reescrito na feature 033. Avisa que o plano pago venceu sem pagamento e que o agente está
+**congelado**: não responde no site, no widget, no Telegram, no WhatsApp nem no MCP. Diz também que o
+painel continua aberto, que a configuração, a base de conhecimento, as integrações e os tokens
+comprados ficam guardados, e que o agente volta com um novo período de 30 dias assim que o pagamento
+for confirmado. Não fala mais em prazo de tolerância nem em volta ao Gratuito.
+
+Sai ao congelar (aviso `PAYMENT_OVERDUE`, conciliação da compra pendente ou rotina diária, se o aviso
+ainda não saiu) e, como lembrete, depois de 3 dias congelado (`OverdueSecondNoticeDays`, rotina
 diária). Cada aviso sai uma única vez, controlado por `overdue_notices` na assinatura.
 
 | Campo | Exemplo |
 |---|---|
-| assunto | `Pagamento em atraso: plano do agente {{agentName}}` |
+| assunto | `Agente congelado: o plano do agente {{agentName}} venceu` |
 | `userName`, `agentName` | Rodrigo, Ava |
 | `planName` | Business |
-| `amountLabel` | R$ 990,00 por mês |
-| `overdueSince` | 08/01/2027 (vencimento da cobrança) |
-| `graceEndsAt` | 15/01/2027 (`overdueSince` + `OverdueGraceDays`; depois, o agente vai para o Gratuito) |
+| `amountLabel` | R$ 399,00 por mês |
+| `expiresOn` | 08/01/2027 (vencimento do período, em Brasília) |
 | `planUrl` | `{App:PublicUrl}/admin/plan` ("Pagar agora") |
+
+Os campos `overdueSince` e `graceEndsAt` saíram do modelo.
 
 ### `plan-expired`
 
-Sai quando a rotina diária passa o agente para o Gratuito, com as configurações guardadas.
+Sai quando o agente passa para o Gratuito, com as configurações guardadas: pela rotina diária ou, com
+a conta congelada, na hora do cancelamento. Desde a feature 033, o atraso não leva mais ao Gratuito e
+não gera este email.
 
 | Campo | Exemplo |
 |---|---|
@@ -161,8 +175,7 @@ Sai quando a rotina diária passa o agente para o Gratuito, com as configuraçõ
 
 | Motivo | `reasonLabel` |
 |---|---|
-| 7 dias de atraso (`OverdueGraceDays`) | "O pagamento da renovação não foi confirmado no prazo, e a assinatura foi encerrada." |
-| Fim do período de uma assinatura cancelada (inclusive por estorno) | "A assinatura foi cancelada e o período já pago terminou." |
+| Fim do período de uma assinatura cancelada (inclusive por estorno) ou cancelamento com a conta congelada | "A assinatura foi cancelada e o período já pago terminou." |
 | Fim do período de um agente sem assinatura | "O período do plano terminou sem uma assinatura ativa." |
 
 ### `subscription-required`

@@ -2,7 +2,9 @@ Olá, {{userName}}!
 
 {{tokensLabel}} foram adicionados ao agente {{agentName}}.
 
-Saldo avulso agora: {{extraBalanceLabel}}. Os tokens avulsos não expiram.
+Os tokens comprados são válidos até {{validUntil}} (30 dias a partir da confirmação do pagamento).
+
+Saldo disponível agora: {{balanceLabel}}.
 
 Feito por {{actorName}} em {{purchasedAt}}.
 

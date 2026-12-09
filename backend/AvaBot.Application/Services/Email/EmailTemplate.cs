@@ -41,11 +41,11 @@ public static class EmailTemplateCatalog
             [EmailTemplate.MemberRemoved] = ("member-removed", new[] { "userName", "agentName", "actorName" }),
             [EmailTemplate.MemberLeft] = ("member-left", new[] { "ownerName", "memberName", "memberEmail", "agentName", "membersUrl" }),
             // Feature 031: troca de plano e compra de tokens. Feature 032: paymentNote (cobranca ou nao).
-            [EmailTemplate.PlanChanged] = ("plan-changed", new[] { "userName", "agentName", "changeLabel", "fromPlan", "toPlan", "cycleLabel", "amountLabel", "featuresSummary", "actorName", "changedAt", "paymentNote", "planUrl", "purchasesUrl" }),
-            [EmailTemplate.TokensPurchased] = ("tokens-purchased", new[] { "userName", "agentName", "tokensLabel", "extraBalanceLabel", "actorName", "purchasedAt", "paymentNote", "planUrl", "purchasesUrl" }),
+            [EmailTemplate.PlanChanged] = ("plan-changed", new[] { "userName", "agentName", "changeLabel", "fromPlan", "toPlan", "cycleLabel", "amountLabel", "featuresSummary", "actorName", "changedAt", "paymentNote", "periodNote", "planUrl", "purchasesUrl" }),
+            [EmailTemplate.TokensPurchased] = ("tokens-purchased", new[] { "userName", "agentName", "tokensLabel", "balanceLabel", "validUntil", "actorName", "purchasedAt", "paymentNote", "planUrl", "purchasesUrl" }),
             // Feature 032: assinaturas (research R12). O link e sempre o do painel, nunca a pagina do Asaas.
-            [EmailTemplate.PaymentPending] = ("payment-pending", new[] { "userName", "agentName", "planName", "amountLabel", "methodLabel", "dueDate", "planUrl" }),
-            [EmailTemplate.PaymentOverdue] = ("payment-overdue", new[] { "userName", "agentName", "planName", "amountLabel", "overdueSince", "graceEndsAt", "planUrl" }),
+            [EmailTemplate.PaymentPending] = ("payment-pending", new[] { "userName", "agentName", "planName", "amountLabel", "methodLabel", "dueDate", "expiresOn", "planUrl" }),
+            [EmailTemplate.PaymentOverdue] = ("payment-overdue", new[] { "userName", "agentName", "planName", "amountLabel", "expiresOn", "planUrl" }),
             [EmailTemplate.PlanExpired] = ("plan-expired", new[] { "userName", "agentName", "fromPlan", "reasonLabel", "planUrl" }),
             [EmailTemplate.SubscriptionRequired] = ("subscription-required", new[] { "userName", "agentName", "planName", "renewsAt", "planUrl" })
         };

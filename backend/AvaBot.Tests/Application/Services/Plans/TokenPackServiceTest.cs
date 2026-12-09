@@ -20,12 +20,11 @@ public class TokenPackServiceTest
 
     private readonly Mock<IAgentRepository<Agent>> _agentsMock = new();
     private readonly Mock<IAgentTokenPackRepository<AgentTokenPack>> _packsMock = new();
-    private readonly Mock<IAgentTokenBalanceRepository<AgentTokenBalance>> _balancesMock = new();
     private readonly TokenPackService _sut;
 
     public TokenPackServiceTest()
     {
-        _sut = new TokenPackService(_agentsMock.Object, _packsMock.Object, _balancesMock.Object, NullLogger<TokenPackService>.Instance);
+        _sut = new TokenPackService(_agentsMock.Object, _packsMock.Object, NullLogger<TokenPackService>.Instance);
         _packsMock.Setup(r => r.AddAsync(It.IsAny<AgentTokenPack>())).ReturnsAsync((AgentTokenPack p) => p);
     }
 
@@ -43,7 +42,7 @@ public class TokenPackServiceTest
     [InlineData(1_000_000)]
     [InlineData(5_000_000)]
     [InlineData(10_000_000)]
-    public async Task CreditAsync_ShouldCreditTheExtraBalance_AndRecordThePack(long tokens)
+    public async Task CreditAsync_ShouldRecordThePack(long tokens)
     {
         var now = new DateTime(2026, 12, 8, 18, 30, 0, DateTimeKind.Utc);
         AgentTokenPack? pack = null;
@@ -52,7 +51,6 @@ public class TokenPackServiceTest
 
         await _sut.CreditAsync(AgentId, tokens, OwnerId, now);
 
-        _balancesMock.Verify(r => r.AddExtraAsync(AgentId, tokens), Times.Once);
         Assert.NotNull(pack);
         Assert.Equal(AgentId, pack!.AgentId);
         Assert.Equal(tokens, pack.Tokens);
@@ -68,21 +66,7 @@ public class TokenPackServiceTest
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => _sut.CreditAsync(AgentId, tokens, OwnerId, DateTime.UtcNow));
 
         Assert.Equal("Escolha um pacote da lista.", ex.Message);
-        _balancesMock.Verify(r => r.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>()), Times.Never);
         _packsMock.Verify(r => r.AddAsync(It.IsAny<AgentTokenPack>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task CreditAsync_ShouldCreditTheBalanceBeforeRecordingThePack()
-    {
-        var calls = new List<string>();
-        _balancesMock.Setup(r => r.AddExtraAsync(It.IsAny<long>(), It.IsAny<long>())).Callback(() => calls.Add("balance"));
-        _packsMock.Setup(r => r.AddAsync(It.IsAny<AgentTokenPack>())).Callback(() => calls.Add("pack"))
-            .ReturnsAsync((AgentTokenPack p) => p);
-
-        await _sut.CreditAsync(AgentId, 5_000_000, OwnerId, DateTime.UtcNow);
-
-        Assert.Equal(new[] { "balance", "pack" }, calls);
     }
 
     [Fact]

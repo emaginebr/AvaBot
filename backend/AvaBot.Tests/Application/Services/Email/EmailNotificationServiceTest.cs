@@ -270,7 +270,7 @@ public class EmailNotificationServiceTest
         Assert.Equal("Ana", message.Fields["userName"]);
         Assert.Equal("Suporte", message.Fields["agentName"]);
         Assert.Equal("5.000.000 tokens", message.Fields["tokensLabel"]);
-        Assert.Equal("6.000.000 tokens avulsos", message.Fields["extraBalanceLabel"]);
+        Assert.Equal("6.000.000 tokens", message.Fields["balanceLabel"]); // feature 033: saldo valido, sem "avulsos"
         Assert.Equal("Ana", message.Fields["actorName"]);
         Assert.Equal("08/12/2026 às 10:00", message.Fields["purchasedAt"]);
         Assert.Equal("https://homolog.avabot.net/admin/plan", message.Fields["planUrl"]);
@@ -283,7 +283,7 @@ public class EmailNotificationServiceTest
     {
         _sut.EnqueueTokensPurchased(Owner, _agent, 1_000_000, -5, "Ana", PurchasedAt);
 
-        Assert.Equal("0 tokens avulsos", Assert.Single(Drain()).Fields["extraBalanceLabel"]);
+        Assert.Equal("0 tokens", Assert.Single(Drain()).Fields["balanceLabel"]);
     }
 
     // ---------- Rotulos ----------

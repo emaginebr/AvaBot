@@ -38,7 +38,7 @@ import type { BillingCycle, PlanActionInfo, PlanInfo, PlanPreviewInfo, RequiresP
 import { FREE_PLAN_KEY } from '../../types/plan'
 
 const TITLE = 'Plano'
-const DESCRIPTION = 'O que o agente pode usar: nome e imagem, canais, Power BI, MCP e tokens do mês.'
+const DESCRIPTION = 'O que o agente pode usar: nome e imagem, canais, Power BI, MCP e tokens a cada 30 dias.'
 const PAYMENT_UNAVAILABLE = 'Pagamento indisponível no momento.'
 /** Região da confirmação inline da troca (aria-controls do botão do plano). */
 const REVIEW_ID = 'plano-confirmar-troca'

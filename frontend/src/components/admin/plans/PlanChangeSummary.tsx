@@ -78,7 +78,7 @@ const PlanChangeSummary = ({
       )}
 
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1.5 rounded-xl border border-gray-200 px-3.5 py-2.5">
-        <dt className="text-[12.5px] text-ink-3">Tokens do mês</dt>
+        <dt className="text-[12.5px] text-ink-3">Tokens a cada 30 dias</dt>
         <dd className="m-0 text-[13px] font-medium text-ink">
           {formatFromTokens(fromTokens)} <span aria-hidden="true">→</span>
           <span className="sr-only"> para </span> {formatToTokens(newMonthlyTokens)}
@@ -94,7 +94,7 @@ const PlanChangeSummary = ({
       {lost.length > 0 && (
         <p className="m-0 flex gap-2 text-[12.5px] text-ink-2">
           <AdminIcon name="shield" className="mt-0.5 h-4 w-4 text-ok" />
-          <span>As configurações ficam guardadas e voltam se você mudar de plano de novo. Tokens avulsos não mudam.</span>
+          <span>As configurações ficam guardadas e voltam se você mudar de plano de novo. Tokens comprados não mudam.</span>
         </p>
       )}
     </div>

@@ -27,6 +27,8 @@ public interface IAsaasAppService
 
     // Assinaturas
     Task<AsaasSubscriptionInfo> CreateSubscriptionAsync(AsaasSubscriptionRequest request, CancellationToken cancellationToken = default);
+    /// <summary>GET subscriptions/{id} (feature 033: conferir o nextDueDate na conciliacao). 404 devolve nulo.</summary>
+    Task<AsaasSubscriptionInfo?> GetSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default);
     /// <summary>PUT subscriptions/{id}.</summary>
     Task<AsaasSubscriptionInfo> UpdateSubscriptionAsync(string subscriptionId, AsaasSubscriptionUpdateRequest request, CancellationToken cancellationToken = default);
     /// <summary>Apaga a assinatura e as cobrancas pendentes dela. 404 conta como apagada.</summary>

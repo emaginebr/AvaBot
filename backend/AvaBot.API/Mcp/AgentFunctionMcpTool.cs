@@ -3,6 +3,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using AvaBot.Application.Services;
 using AvaBot.Application.Services.AgentFunctions;
+using AvaBot.Application.Services.Plans;
 using AvaBot.DTO;
 
 namespace AvaBot.API.Mcp;
@@ -54,6 +55,11 @@ public sealed class AgentFunctionMcpTool : McpServerTool
         var agent = await services.GetRequiredService<AgentService>().GetByIdAsync(caller.AgentId);
         if (agent == null)
             return McpToolResults.Error(AgentFunctionRunner.NotFoundMessage);
+
+        // Feature 033 (research R4): com a conta congelada, nenhuma ferramenta roda pelo token do agente.
+        var freeze = services.GetService<IAgentFreezeService>();
+        if (freeze != null && await freeze.GetAsync(agent) is { Frozen: true } frozen)
+            return McpToolResults.Error(AgentFreezeService.McpMessage(frozen));
 
         var context = new AgentFunctionContext
         {

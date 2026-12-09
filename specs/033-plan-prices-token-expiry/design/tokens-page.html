@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Tokens de IA · mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!-- Mesmo @theme de frontend/src/index.css (recorte). -->
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef; --color-warn: #9a5b00; --color-warn-bg: #fff4de;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-pop: 0 24px 48px -16px rgb(20 27 86 / 0.35);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+</style>
+<style>
+  .proto-bar{position:sticky;top:0;z-index:50;background:#0f1430;color:#fff;font:500 12.5px/1.4 Geist,system-ui,sans-serif}
+  .proto-bar a{color:#bdd4ff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14)}
+  .proto-bar a:hover{background:rgba(255,255,255,.08)}
+  .frame{background:#fff;border-radius:14px;box-shadow:0 30px 60px -30px rgba(20,27,86,.35);overflow:hidden}
+  .frame iframe{border:0;display:block;transform-origin:0 0}
+  .phone{width:390px;border:10px solid #0f1430;border-radius:34px;overflow:hidden;background:#fff;flex:none}
+  .phone iframe{border:0;display:block;width:370px}
+  svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  body.embed .proto-only{display:none!important}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+</svg>
+
+<nav class="proto-bar proto-only" aria-label="Telas do protótipo">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
+    <b class="mr-2 text-[10.5px] tracking-[.08em] text-[#bdd4ff] uppercase">Tokens de IA · /admin/tokens</b>
+    <a href="#s-dono">Dono · com lotes</a>
+    <a href="#s-membro">Membro · plano sem tokens, sem lotes</a>
+    <a href="frozen-and-tooltip.html" class="ml-auto">Conta congelada e dica →</a>
+  </div>
+</nav>
+
+<div id="gallery" class="proto-only mx-auto flex max-w-[1440px] flex-col gap-14 px-4 py-8">
+  <section id="s-dono" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Dono, Business mensal, com lotes</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Hoje é 09/12/2026. Saldo de 4.200.000 tokens (1.200.000 do plano e 3.000.000 comprados). Um lote comprado expira em 4 dias e ganha o destaque "Expira em breve". A tabela mostra as cinco situações. No celular, cada lote vira um cartão.</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="dono"></div>
+      <div class="phone" data-mobile="dono"></div>
+    </div>
+  </section>
+
+  <section id="s-membro" class="flex flex-col gap-4">
+    <header>
+      <h2 class="font-brand text-[22px] font-semibold">Membro, Basic (sem tokens), nenhum lote</h2>
+      <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Saldo zerado: selo "Sem saldo", nota de plano sem tokens, pacotes sem botão com a nota do dono e o estado vazio da tabela. Mostra também "Mensagens bloqueadas".</p>
+    </header>
+    <div class="flex flex-wrap items-start gap-6">
+      <div class="frame min-w-0 flex-[1_1_760px]" data-desktop="membro"></div>
+      <div class="phone" data-mobile="membro"></div>
+    </div>
+  </section>
+</div>
+
+<div id="embed-root"></div>
+
+<!-- ============================== SHELL ============================== -->
+<template id="shell">
+  <div class="min-h-dvh bg-white font-ui text-ink antialiased lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+    <aside class="flex flex-col gap-1 bg-[linear-gradient(180deg,var(--color-ava-950)_0%,#161f66_60%,var(--color-ava-900)_140%)] px-2.5 py-3.5 text-[13px] text-white/75 max-lg:hidden" aria-label="Menu do painel">
+      <div class="mb-2 flex items-center gap-2.5 px-1.5 text-lg font-bold tracking-[-.025em] text-white"><span class="grid h-8 w-8 place-items-center rounded-[10px] bg-ava-600"><svg class="i h-4 w-4"><use href="#i-bot"/></svg></span>AvaBot</div>
+      <p class="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[.08em] text-ava-200 uppercase">Visão geral</p>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-home"/></svg>Painel</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-chat"/></svg>Sessões</span>
+      <p class="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[.08em] text-ava-200 uppercase">Agentes</p>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-bot"/></svg>Meus agentes</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-cog"/></svg>Configurações</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-spark"/></svg>Modelos de IA</span>
+      <span aria-current="page" class="flex min-h-9 items-center gap-2.5 rounded-lg bg-ava-600 px-2.5 font-medium text-white"><svg class="i h-4 w-4"><use href="#i-database"/></svg>Tokens de IA</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Plano</span>
+      <span class="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5"><svg class="i h-4 w-4"><use href="#i-user"/></svg>Membros</span>
+    </aside>
+    <div class="flex min-h-dvh min-w-0 flex-col">
+      <div class="flex min-h-14 items-center gap-3 border-b border-gray-100 bg-white px-4 sm:px-8">
+        <span class="grid h-11 w-11 place-items-center rounded-xl text-ink-2 lg:hidden" aria-hidden="true"><svg class="i h-5 w-5"><use href="#i-menu"/></svg></span>
+        <span class="font-brand text-[15px] font-semibold lg:hidden">AvaBot</span>
+        <span class="ml-auto inline-flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-1.5 text-[13px] text-ink-2"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span>Ava Atendimento</span>
+      </div>
+      <main class="flex-1 px-4 pt-6 pb-12 sm:px-8 lg:pt-8"><div class="w-full max-w-[1440px]" data-slot></div></main>
+    </div>
+  </div>
+</template>
+
+<!-- ============================== PÁGINA ==============================
+     data-only="dono" / "membro" mantém o elemento só nessa tela.
+-->
+<template id="screen-tokens">
+  <div class="flex flex-col gap-5">
+    <!-- PageHeader -->
+    <header class="relative -mx-4 -mt-6 overflow-hidden bg-white sm:-mx-8 lg:-mt-8">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="absolute -top-[220px] -right-[140px] h-[460px] w-[460px] rounded-full bg-ava-100/70 blur-[56px]"></div>
+        <div class="absolute top-[30px] -left-[120px] h-[300px] w-[300px] rounded-full bg-ava-200/45 blur-[56px]"></div>
+        <div class="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,#1f45f1_1px,transparent_0)] bg-[length:32px_32px] opacity-[0.035]"></div>
+        <div class="absolute bottom-0 left-1/2 h-px w-4/5 -translate-x-1/2 bg-linear-to-r from-transparent via-gray-200 to-transparent"></div>
+      </div>
+      <div class="relative px-4 pt-[22px] pb-5 sm:px-8 md:pt-[26px] md:pb-6">
+        <span class="mb-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-ava-200 bg-ava-50 py-[3px] pr-3 pl-1 text-[12.5px] font-medium text-ava-700"><span class="grid h-5 w-5 place-items-center rounded-full bg-ava-600 text-[9px] font-semibold text-white">AV</span><span class="truncate">Agente ativo · Ava Atendimento</span></span>
+        <h1 class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] md:text-[30px]">Tokens de IA</h1>
+        <p class="mt-2 max-w-[720px] text-sm text-ink-2">Saldo, validade e compra de tokens dos modelos da AvaBot.</p>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:items-start">
+
+      <!-- ===== TokenBalanceSummary ===== -->
+      <section aria-labelledby="tokens-saldo-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-database"/></svg></span>
+          <h2 id="tokens-saldo-titulo" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">Saldo de tokens</h2>
+        </div>
+
+        <!-- dono: ok -->
+        <div data-only="dono">
+          <p class="m-0 flex flex-wrap items-baseline gap-x-2"><strong class="font-brand text-[34px] leading-none font-semibold tracking-[-0.02em] tabular-nums">4.200.000</strong><span class="text-[14px] text-ink-3">tokens disponíveis</span></p>
+          <div aria-hidden="true" class="mt-4 flex h-2 overflow-hidden rounded-full bg-gray-100"><span class="bg-ava-600" style="flex-grow:12"></span><span class="bg-ava-300" style="flex-grow:30"></span></div>
+          <dl class="m-0 mt-3 grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl border border-gray-200 px-3 py-2.5"><dt class="flex items-center gap-1.5 text-[12px] text-ink-3"><span aria-hidden="true" class="h-2 w-2 rounded-[3px] bg-ava-600"></span>Do plano</dt><dd class="m-0 mt-0.5 font-ui-mono text-[15px] font-semibold tabular-nums">1.200.000</dd></div>
+            <div class="rounded-xl border border-gray-200 px-3 py-2.5"><dt class="flex items-center gap-1.5 text-[12px] text-ink-3"><span aria-hidden="true" class="h-2 w-2 rounded-[3px] bg-ava-300"></span>Comprados</dt><dd class="m-0 mt-0.5 font-ui-mono text-[15px] font-semibold tabular-nums">3.000.000</dd></div>
+          </dl>
+          <ul class="m-0 mt-3 flex list-none flex-col gap-1.5 p-0 text-[13px] text-ink-2">
+            <li class="flex items-start gap-2"><svg class="i mt-0.5 h-4 w-4 text-ink-3"><use href="#i-clock"/></svg><span>Próxima expiração: <b class="font-semibold text-ink">3.000.000</b> em <span class="font-ui-mono tabular-nums">13/12/2026 14:10</span></span></li>
+          </ul>
+        </div>
+
+        <!-- membro: exhausted + plano sem tokens -->
+        <div data-only="membro">
+          <p class="m-0 flex flex-wrap items-baseline gap-x-2"><strong class="font-brand text-[34px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-err">0</strong><span class="text-[14px] text-ink-3">tokens disponíveis</span></p>
+          <span class="mt-2 inline-flex items-start gap-1.5 rounded-full bg-err-bg px-2.5 py-[3px] text-left text-xs leading-[1.4] font-medium text-err"><svg class="i mt-[2px] h-3 w-3"><use href="#i-alert"/></svg>Sem saldo: o agente não responde nos modelos da AvaBot</span>
+          <dl class="m-0 mt-3 grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl border border-gray-200 px-3 py-2.5"><dt class="flex items-center gap-1.5 text-[12px] text-ink-3"><span aria-hidden="true" class="h-2 w-2 rounded-[3px] bg-ava-600"></span>Do plano</dt><dd class="m-0 mt-0.5 font-ui-mono text-[15px] font-semibold tabular-nums">0</dd></div>
+            <div class="rounded-xl border border-gray-200 px-3 py-2.5"><dt class="flex items-center gap-1.5 text-[12px] text-ink-3"><span aria-hidden="true" class="h-2 w-2 rounded-[3px] bg-ava-300"></span>Comprados</dt><dd class="m-0 mt-0.5 font-ui-mono text-[15px] font-semibold tabular-nums">0</dd></div>
+          </dl>
+          <div class="mt-3 flex items-start gap-2.5 rounded-xl border border-ava-200 bg-ava-50 px-3.5 py-3 text-[13px] text-ava-900"><svg class="i mt-px h-[18px] w-[18px]"><use href="#i-info"/></svg><div>Este plano não inclui tokens. Compre tokens ou use modelos próprios.</div></div>
+        </div>
+
+        <div class="mt-[18px] border-t border-gray-100 pt-[18px]">
+          <p class="m-0 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-ink-2">
+            <span data-only="dono">Consumo neste mês: <b class="font-semibold text-ink tabular-nums">2.430.000</b></span>
+            <span data-only="membro">Consumo neste mês: <b class="font-semibold text-ink tabular-nums">0</b></span>
+            <span data-only="membro">Mensagens bloqueadas: <b class="font-semibold text-err tabular-nums">12</b></span>
+          </p>
+        </div>
+      </section>
+
+      <!-- ===== TokenPacksCard (origin="tokens", showRecent=false) ===== -->
+      <section aria-labelledby="tokens-comprar-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <div class="mb-4 flex items-center gap-3">
+          <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+          <div class="min-w-0"><h2 id="tokens-comprar-titulo" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">Comprar tokens</h2><p class="mt-[3px] text-[12.5px] text-ink-3">Válidos por 30 dias a partir da confirmação do pagamento.</p></div>
+        </div>
+        <ul class="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-3" aria-label="Pacotes de tokens">
+          <li class="flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 p-3.5">
+            <div><b class="block font-brand text-[15px] font-semibold">1 milhão</b><span class="text-[12px] text-ink-3">tokens</span></div>
+            <span class="font-ui-mono text-[14px] font-semibold tabular-nums">R$ 4,95</span>
+            <a href="#" data-only="dono" title="/admin/plan/checkout?tipo=tokens&agente=12&tokens=1000000&origem=tokens" class="mt-auto inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-ava-600 px-3 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11" aria-label="Comprar 1 milhão de tokens"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Comprar</a>
+          </li>
+          <li class="flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 p-3.5">
+            <div><b class="block font-brand text-[15px] font-semibold">5 milhões</b><span class="text-[12px] text-ink-3">tokens</span></div>
+            <span class="font-ui-mono text-[14px] font-semibold tabular-nums">R$ 24,75</span>
+            <a href="#" data-only="dono" title="/admin/plan/checkout?tipo=tokens&agente=12&tokens=5000000&origem=tokens" class="mt-auto inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-ava-600 px-3 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11" aria-label="Comprar 5 milhões de tokens"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Comprar</a>
+          </li>
+          <li class="flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 p-3.5">
+            <div><b class="block font-brand text-[15px] font-semibold">10 milhões</b><span class="text-[12px] text-ink-3">tokens</span></div>
+            <span class="font-ui-mono text-[14px] font-semibold tabular-nums">R$ 49,50</span>
+            <a href="#" data-only="dono" title="/admin/plan/checkout?tipo=tokens&agente=12&tokens=10000000&origem=tokens" class="mt-auto inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-ava-600 px-3 text-[13px] font-medium text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 pointer-coarse:min-h-11" aria-label="Comprar 10 milhões de tokens"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Comprar</a>
+          </li>
+        </ul>
+        <div data-only="membro" class="mt-3 flex items-start gap-2.5 rounded-xl border border-ava-200 bg-ava-50 px-3.5 py-3 text-[13px] text-ava-900"><svg class="i mt-px h-[18px] w-[18px]"><use href="#i-lock"/></svg><div>Só o dono do agente pode comprar tokens.</div></div>
+      </section>
+    </div>
+
+    <!-- ===== TokenLotsTable ===== -->
+    <section aria-labelledby="tokens-lotes-titulo" class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <div class="mb-4 flex items-center gap-3">
+        <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-clock"/></svg></span>
+        <div class="min-w-0"><h2 id="tokens-lotes-titulo" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">Tokens recebidos</h2><p class="mt-[3px] text-[12.5px] text-ink-3">Cada lote vale até a data de expiração. O consumo usa primeiro o lote que expira antes.</p></div>
+      </div>
+
+      <div data-only="membro" class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-200 px-4 py-9 text-center text-ink-3">
+        <span aria-hidden="true" class="mb-1 grid h-11 w-11 place-items-center rounded-[14px] bg-ava-50 text-ava-700"><svg class="i h-[22px] w-[22px]"><use href="#i-database"/></svg></span>
+        <b class="font-brand text-[14.5px] font-semibold text-ink">Nenhum token recebido ainda.</b>
+      </div>
+
+      <div data-only="dono">
+        <div class="-mx-5 overflow-x-auto max-md:mx-0 max-md:overflow-visible">
+          <table class="w-full border-collapse text-[13.5px] max-md:block">
+            <caption class="sr-only">Lotes de tokens</caption>
+            <thead class="max-md:sr-only">
+              <tr class="[&>th]:border-b [&>th]:border-gray-200 [&>th]:bg-gray-50 [&>th]:px-4 [&>th]:py-2.5 [&>th]:text-xs [&>th]:font-medium [&>th]:whitespace-nowrap [&>th]:text-ink-3 [&>th:first-child]:pl-5 [&>th:last-child]:pr-5">
+                <th scope="col" class="text-left">Origem</th>
+                <th scope="col" class="text-right">Recebidos</th>
+                <th scope="col" class="text-right">Usados</th>
+                <th scope="col" class="text-right">Restantes</th>
+                <th scope="col" class="text-left">Recebido em</th>
+                <th scope="col" class="text-left">Expira em</th>
+                <th scope="col" class="text-left">Situação</th>
+              </tr>
+            </thead>
+            <tbody class="max-md:block" id="lots-body"></tbody>
+          </table>
+        </div>
+        <nav aria-label="Paginação dos lotes de tokens" class="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-ink-3">
+          <p class="m-0 tabular-nums">1–6 de 6</p>
+          <div class="flex items-center gap-2">
+            <button type="button" disabled class="min-h-9 rounded-xl border border-gray-200 bg-white px-3 text-[13px] font-medium text-ink-2 disabled:opacity-50 pointer-coarse:min-h-11">Anterior</button>
+            <button type="button" disabled class="min-h-9 rounded-xl border border-gray-200 bg-white px-3 text-[13px] font-medium text-ink-2 disabled:opacity-50 pointer-coarse:min-h-11">Próxima</button>
+          </div>
+        </nav>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script>
+(() => {
+  /* Lotes do mockup (GET agents/12/token-lots), do mais recente para o mais antigo. */
+  const LOTS = [
+    { source: 'plan', planName: 'Business', granted: 3000000, used: 1800000, remaining: 1200000, expired: 0, revoked: 0, starts: '09/12/2026', expires: '09/01/2027 00:00', status: 'active', soon: false },
+    { source: 'purchase', granted: 5000000, used: 2000000, remaining: 3000000, expired: 0, revoked: 0, starts: '13/11/2026', expires: '13/12/2026 14:10', status: 'active', soon: true },
+    { source: 'plan', planName: 'Business', granted: 3000000, used: 2200000, remaining: 0, expired: 800000, revoked: 0, starts: '09/11/2026', expires: '09/12/2026 00:00', status: 'expired', soon: false },
+    { source: 'purchase', granted: 1000000, used: 1000000, remaining: 0, expired: 0, revoked: 0, starts: '02/11/2026', expires: '02/12/2026 09:30', status: 'exhausted', soon: false },
+    { source: 'plan', planName: 'Pro', granted: 1000000, used: 400000, remaining: 0, expired: 0, revoked: 600000, starts: '20/10/2026', expires: '19/11/2026 00:00', status: 'replaced', soon: false },
+    { source: 'purchase', granted: 1000000, used: 150000, remaining: 0, expired: 0, revoked: 850000, starts: '05/10/2026', expires: '04/11/2026 16:22', status: 'refunded', soon: false },
+  ]
+  const BADGES = {
+    active: ['Ativo', 'bg-ok-bg text-ok', 'check'],
+    exhausted: ['Esgotado', 'bg-gray-100 text-ink-2', 'down'],
+    expired: ['Expirado', 'bg-warn-bg text-warn', 'clock'],
+    refunded: ['Estornado', 'bg-err-bg text-err', 'refresh'],
+    replaced: ['Substituído', 'bg-ava-50 text-ava-700', 'up'],
+  }
+  const n = (v) => new Intl.NumberFormat('pt-BR').format(v)
+  const badge = ([label, cls, icon]) => `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] text-xs leading-[1.4] font-medium whitespace-nowrap ${cls}"><svg class="i h-3 w-3"><use href="#i-${icon}"/></svg>${label}</span>`
+  const soon = badge(['Expira em breve', 'bg-[#ffedd5] text-[#b4440b]', 'clock'])
+  const cell = 'border-b border-gray-100 px-4 py-3 align-middle first:pl-5 last:pr-5 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:px-0 max-md:py-[9px] max-md:text-right max-md:first:pl-0 max-md:last:pr-0 max-md:last:border-b-0'
+  const lbl = (t) => `<span class="hidden flex-none text-left text-xs font-medium whitespace-nowrap text-ink-3 max-md:inline">${t}</span>`
+  const remainingOf = (l) => {
+    if (l.status === 'expired') return `<span class="text-ink-3">${n(l.expired)} expirados</span>`
+    if (l.status === 'refunded' || l.status === 'replaced') return `<span class="text-ink-3">${n(l.revoked)} retirados</span>`
+    return `<span class="font-semibold ${l.remaining ? 'text-ink' : 'text-ink-3'}">${n(l.remaining)}</span>`
+  }
+  const row = (l) => {
+    const origin = l.source === 'plan'
+      ? `<span class="grid h-7 w-7 flex-none place-items-center rounded-lg bg-ava-50 text-ava-700"><svg class="i h-4 w-4"><use href="#i-card"/></svg></span><b class="font-semibold">Plano ${l.planName}</b>`
+      : `<span class="grid h-7 w-7 flex-none place-items-center rounded-lg bg-gray-100 text-ink-2"><svg class="i h-4 w-4"><use href="#i-plus"/></svg></span><b class="font-semibold">Compra</b>`
+    const tr = l.soon ? 'bg-[#fffaf0] hover:bg-[#fff4de] max-md:border-[#f3d79b] max-md:hover:bg-[#fffaf0]' : 'hover:bg-[#f7f9ff] max-md:border-gray-200 max-md:hover:bg-white'
+    return `<tr class="transition-colors duration-100 motion-reduce:transition-none [&:last-child>td]:border-b-0 max-md:mb-2.5 max-md:block max-md:rounded-xl max-md:border max-md:bg-white max-md:px-3.5 max-md:py-1 ${tr}">
+      <td class="${cell} max-md:block max-md:text-left"><div class="flex items-center gap-2.5">${origin}<span class="ml-auto md:hidden">${badge(BADGES[l.status])}</span></div></td>
+      <td class="${cell} text-right whitespace-nowrap">${lbl('Recebidos')}<span class="font-ui-mono tabular-nums">${n(l.granted)}</span></td>
+      <td class="${cell} text-right whitespace-nowrap">${lbl('Usados')}<span class="font-ui-mono tabular-nums">${n(l.used)}</span></td>
+      <td class="${cell} text-right whitespace-nowrap">${lbl('Restantes')}<span class="font-ui-mono tabular-nums">${remainingOf(l)}</span></td>
+      <td class="${cell} whitespace-nowrap">${lbl('Recebido em')}<span class="font-ui-mono text-[12.5px] tabular-nums text-ink-2">${l.starts}</span></td>
+      <td class="${cell} whitespace-nowrap">${lbl('Expira em')}<span class="inline-flex flex-col items-end gap-1 md:items-start max-md:flex-row-reverse max-md:items-center max-md:gap-2"><span class="font-ui-mono text-[12.5px] tabular-nums text-ink-2">${l.expires}</span>${l.soon ? soon : ''}</span></td>
+      <td class="${cell} max-md:hidden">${badge(BADGES[l.status])}</td>
+    </tr>`
+  }
+
+  const params = new URLSearchParams(location.search)
+  const embed = params.get('embed')
+
+  const mount = (screen, target) => {
+    const shell = document.getElementById('shell').content.cloneNode(true)
+    const content = document.getElementById('screen-tokens').content.cloneNode(true)
+    content.querySelectorAll('[data-only]').forEach((el) => {
+      if (!el.dataset.only.split(' ').includes(screen)) el.remove()
+    })
+    const body = content.getElementById ? content.getElementById('lots-body') : content.querySelector('#lots-body')
+    if (body) body.innerHTML = LOTS.map(row).join('')
+    shell.querySelector('[data-slot]').append(content)
+    target.append(shell)
+  }
+
+  if (embed) {
+    document.body.classList.add('embed')
+    document.body.classList.remove('bg-[#e9ecf3]')
+    mount(embed, document.getElementById('embed-root'))
+    const report = () => parent.postMessage({ mockupHeight: document.documentElement.scrollHeight }, '*')
+    addEventListener('load', report)
+    new ResizeObserver(report).observe(document.body)
+    return
+  }
+
+  const frames = []
+  const build = (selector, desktop) => document.querySelectorAll(selector).forEach((box) => {
+    const screen = desktop ? box.dataset.desktop : box.dataset.mobile
+    const f = document.createElement('iframe')
+    f.src = '?embed=' + screen
+    f.title = (desktop ? 'Desktop: ' : 'Celular: ') + screen
+    f.style.width = desktop ? '1280px' : ''
+    f.style.height = '900px'
+    box.append(f)
+    frames.push({ box, f, desktop })
+  })
+  build('[data-desktop]', true)
+  build('[data-mobile]', false)
+
+  const fit = () => frames.forEach(({ box, f, desktop }) => {
+    const h = Number(f.dataset.h || 900)
+    f.style.height = h + 'px'
+    if (desktop) {
+      const scale = Math.min(1, box.clientWidth / 1280)
+      f.style.transform = `scale(${scale})`
+      box.style.height = Math.ceil(h * scale) + 'px'
+    }
+  })
+  addEventListener('message', (e) => {
+    if (!e.data || !e.data.mockupHeight) return
+    const item = frames.find(({ f }) => f.contentWindow === e.source)
+    if (item) { item.f.dataset.h = e.data.mockupHeight; fit() }
+  })
+  addEventListener('resize', fit)
+  fit()
+})()
+</script>
+</body>
+</html>

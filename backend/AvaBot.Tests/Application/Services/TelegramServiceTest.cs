@@ -62,6 +62,7 @@ public class TelegramServiceTest
         public Mock<ITelegramChatRepository<TelegramChat>> Chats { get; } = new(MockBehavior.Strict);
         public Mock<IChatSessionRepository<ChatSession>> Sessions { get; } = new(MockBehavior.Strict);
         public TelegramService Sut { get; }
+        public Mock<IAgentFreezeService> Freeze { get; } = new();
 
         public Context()
         {
@@ -83,8 +84,9 @@ public class TelegramServiceTest
                 Sessions.Object, new Mock<IChatMessageRepository<ChatMessage>>(MockBehavior.Strict).Object, Agents.Object, toolProvider, config,
                 NullLogger<ChatService>.Instance);
 
+            Freeze.Setup(f => f.GetAsync(It.IsAny<Agent>())).ReturnsAsync(AgentFreezeState.NotFrozen);
             Sut = new TelegramService(Chats.Object, Sessions.Object, Agents.Object, chatService, agentService, config,
-                NullLogger<TelegramService>.Instance, policy);
+                NullLogger<TelegramService>.Instance, policy, Freeze.Object);
         }
     }
 
@@ -178,5 +180,36 @@ public class TelegramServiceTest
 
         Assert.False(string.IsNullOrEmpty(operation));
         Assert.Equal("Agente nao possui TelegramBotToken configurado", ex.Message);
+    }
+
+    // ---------- Conta congelada (feature 033, T038) ----------
+
+    [Theory]
+    [InlineData("oi")]
+    [InlineData("/start")]
+    public async Task ProcessUpdateAsync_ShouldIgnoreTheMessageSilently_WhenFrozen(string text)
+    {
+        var ctx = new Context();
+        var agent = BotAgent("pro");
+        ctx.Freeze.Setup(f => f.GetAsync(agent)).ReturnsAsync(new AgentFreezeState(true, new DateOnly(2026, 12, 4)));
+
+        var ex = await Record.ExceptionAsync(() => ctx.Sut.ProcessUpdateAsync(agent, TextUpdate(text)));
+
+        Assert.Null(ex);
+        // Mocks estritos: nenhuma sessao nem chat tocados; a configuracao fica guardada.
+        ctx.Chats.VerifyNoOtherCalls();
+        ctx.Sessions.VerifyNoOtherCalls();
+        ctx.Freeze.Verify(f => f.GetAsync(agent), Times.Once);
+        Assert.Equal("123456:ABCDEF", agent.TelegramBotToken);
+    }
+
+    [Fact]
+    public async Task ProcessUpdateAsync_ShouldNotEvenCheckTheFreeze_WhenThePlanHasNoTelegram()
+    {
+        var ctx = new Context();
+
+        await ctx.Sut.ProcessUpdateAsync(BotAgent("basic"), TextUpdate("oi"));
+
+        ctx.Freeze.Verify(f => f.GetAsync(It.IsAny<Agent>()), Times.Never);
     }
 }

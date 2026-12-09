@@ -25,6 +25,8 @@ public class TelegramService
     private readonly IConfiguration _configuration;
     private readonly ILogger<TelegramService> _logger;
     private readonly IAgentPlanPolicy _planPolicy;
+    // Feature 033: conta congelada (plano pago vencido). Nulo so nos testes antigos.
+    private readonly IAgentFreezeService? _freeze;
 
     public TelegramService(
         ITelegramChatRepository<TelegramChat> telegramChatRepo,
@@ -34,9 +36,11 @@ public class TelegramService
         AgentService agentService,
         IConfiguration configuration,
         ILogger<TelegramService> logger,
-        IAgentPlanPolicy planPolicy)
+        IAgentPlanPolicy planPolicy,
+        IAgentFreezeService? freeze = null)
     {
         _planPolicy = planPolicy;
+        _freeze = freeze;
         _telegramChatRepo = telegramChatRepo;
         _sessionRepo = sessionRepo;
         _agentRepo = agentRepo;
@@ -52,6 +56,13 @@ public class TelegramService
         if (!_planPolicy.Has(agent, DTO.PlanFeature.Telegram))
         {
             _logger.LogInformation("Mensagem do Telegram ignorada: o plano do agente {AgentId} nao inclui o Telegram.", agent.AgentId);
+            return;
+        }
+
+        // Feature 033 (research R4): conta congelada, o bot nao responde (o webhook devolve 200 sem processar).
+        if (_freeze != null && (await _freeze.GetAsync(agent)).Frozen)
+        {
+            _logger.LogInformation("Mensagem do Telegram ignorada: o plano do agente {AgentId} venceu (conta congelada).", agent.AgentId);
             return;
         }
 

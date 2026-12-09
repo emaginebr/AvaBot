@@ -42,8 +42,6 @@ public class Agent
     public BillingCycle BillingCycle { get; set; } = BillingCycle.Monthly;
     public DateTime PlanStartedAt { get; set; }
     public DateTime PlanRenewsAt { get; set; }
-    /// <summary>Saldo de tokens avulsos (research R8). So muda por UPDATE atomico no repositorio.</summary>
-    public long ExtraTokenBalance { get; set; }
     /// <summary>
     /// Feature 030: chave da imagem pronta escolhida (catalogo AgentImagePresetCatalog), inclusive de
     /// personagem retirada. Nula = sem imagem pronta. Nunca coexiste com a imagem propria (AgentImage).
@@ -64,8 +62,13 @@ public class Agent
     public AgentImage? Image { get; set; }
     public ICollection<AgentPlanChange> PlanChanges { get; set; } = new List<AgentPlanChange>();
     public ICollection<AgentTokenPack> TokenPacks { get; set; } = new List<AgentTokenPack>();
+    // Feature 033: lotes de tokens com validade (substituem o saldo avulso extra_token_balance).
+    public ICollection<AgentTokenLot> TokenLots { get; set; } = new List<AgentTokenLot>();
 
-    /// <summary>Data de renovacao do plano: um mes ou um ano apos o inicio (FR-012).</summary>
+    /// <summary>
+    /// Data de renovacao do plano sem periodo pago (Gratuito e criacao do agente): um mes ou um ano apos o inicio.
+    /// Feature 033: o plano pago segue o periodo de 30 dias (PlanPeriod), calculado na confirmacao do pagamento.
+    /// </summary>
     public static DateTime RenewalFor(DateTime startedAt, BillingCycle cycle) =>
         cycle == BillingCycle.Annual ? startedAt.AddYears(1) : startedAt.AddMonths(1);
 

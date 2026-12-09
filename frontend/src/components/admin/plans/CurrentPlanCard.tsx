@@ -4,8 +4,17 @@ import { PLAN_FEATURE_LABELS, PLAN_FEATURES } from '../../../types/plan'
 import AdminIcon from '../AdminIcon'
 import Alert from '../ui/Alert'
 import { Card } from '../ui/Card'
+import { formatDateOnly } from '../payments/paymentFormat'
 import StatusBadge from '../ui/StatusBadge'
-import { CURRENT_PLAN_TITLE_ID, CYCLE_LABELS, formatDate, formatReferencePrice, formatTokenAmount } from './planFormat'
+import { cx } from '../ui/cx'
+import {
+  CURRENT_PLAN_TITLE_ID,
+  CYCLE_LABELS,
+  PLAN_TOKENS_LABEL,
+  formatDate,
+  formatReferencePrice,
+  formatTokenAmount,
+} from './planFormat'
 
 interface CurrentPlanCardProps {
   plan: AgentPlanInfo
@@ -63,12 +72,24 @@ const CurrentPlanCard = ({ plan, agentFeatures, catalog }: CurrentPlanCardProps)
               <dt className="text-[11.5px] text-white/70">Desde</dt>
               <dd className="m-0 mt-0.5 font-ui-mono text-sm font-semibold tabular-nums">{formatDate(plan.startedAt)}</dd>
             </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-3 py-[9px]">
-              <dt className="text-[11.5px] text-white/70">Renova em</dt>
-              <dd className="m-0 mt-0.5 font-ui-mono text-sm font-semibold tabular-nums">{formatDate(plan.renewsAt)}</dd>
+            <div
+              className={cx(
+                'rounded-xl border bg-white/10 px-3 py-[9px]',
+                plan.frozen ? 'border-err-line/60' : 'border-white/15',
+              )}
+            >
+              <dt className="text-[11.5px] text-white/70">Vence em</dt>
+              <dd className="m-0 mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span className="font-ui-mono text-sm font-semibold tabular-nums">
+                  {plan.expiresOn ? formatDateOnly(plan.expiresOn) : '—'}
+                </span>
+                {plan.frozen && (
+                  <span className="rounded-full bg-err-bg px-2 py-px text-[11px] font-semibold text-err">Vencido</span>
+                )}
+              </dd>
             </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-3 py-[9px]">
-              <dt className="text-[11.5px] text-white/70">Tokens do mês</dt>
+            <div className="col-span-2 rounded-xl border border-white/15 bg-white/10 px-3 py-[9px] sm:col-span-1">
+              <dt className="text-[11.5px] text-white/70">{PLAN_TOKENS_LABEL}</dt>
               <dd className="m-0 mt-0.5 text-sm font-semibold">{tokens}</dd>
             </div>
           </dl>

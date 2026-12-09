@@ -7,6 +7,7 @@ using System.Security.Claims;
 using AvaBot.API.Auth;
 using AvaBot.API.WebSocket;
 using AvaBot.Application.Services;
+using AvaBot.Application.Services.Plans;
 using AvaBot.Infra.Interfaces.Repository;
 
 namespace AvaBot.API.Controllers;
@@ -21,6 +22,8 @@ public class SessionController : ControllerBase
     private readonly ChatService _chatService;
     private readonly SessionQueryService _sessionQuery;
     private readonly IMapper _mapper;
+    // Feature 033: conta congelada (plano pago vencido) para como o agente suspenso. Nulo so nos testes antigos.
+    private readonly IAgentFreezeService? _freeze;
 
     public SessionController(
         IChatSessionRepository<ChatSession> sessionRepo,
@@ -28,7 +31,8 @@ public class SessionController : ControllerBase
         AgentService agentService,
         ChatService chatService,
         SessionQueryService sessionQuery,
-        IMapper mapper)
+        IMapper mapper,
+        IAgentFreezeService? freeze = null)
     {
         _sessionRepo = sessionRepo;
         _messageRepo = messageRepo;
@@ -36,7 +40,10 @@ public class SessionController : ControllerBase
         _chatService = chatService;
         _sessionQuery = sessionQuery;
         _mapper = mapper;
+        _freeze = freeze;
     }
+
+    private async Task<bool> IsFrozenAsync(Agent agent) => _freeze != null && (await _freeze.GetAsync(agent)).Frozen;
 
     [AllowAnonymous]
     [HttpPost("sessions/agents/{slug}")]
@@ -74,6 +81,11 @@ public class SessionController : ControllerBase
                 return Created($"/sessions/{panelSession.ChatSessionId}/messages",
                     Result<ChatSessionInfo>.Success(_mapper.Map<ChatSessionInfo>(panelSession), "Sessao iniciada com sucesso"));
             }
+
+            // Feature 033: conta congelada responde como o agente suspenso no site e no widget. O chat do painel abre e
+            // recebe o aviso de plano vencido pelo WebSocket.
+            if (await IsFrozenAsync(agent))
+                return BadRequest(Result<object>.Failure(AgentFreezeService.UnavailableMessage));
 
             // Validate required fields
             var errors = new List<string>();
@@ -153,7 +165,7 @@ public class SessionController : ControllerBase
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));
 
-            if (agent.Status == 0)
+            if (agent.Status == 0 || await IsFrozenAsync(agent))
                 return BadRequest(Result<object>.Failure("Agente temporariamente indisponivel"));
 
             var session = await _sessionRepo.GetByResumeTokenAsync(resumeToken);

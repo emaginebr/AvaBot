@@ -2,8 +2,9 @@ import type { BillingCycle, PlanActionInfo, PlanFeature, PlanInfo, PlanPickerMod
 import { PLAN_FEATURE_LABELS, PLAN_FEATURES } from '../../../types/plan'
 import AdminIcon from '../AdminIcon'
 import Button from '../ui/Button'
+import InfoTooltip from '../ui/InfoTooltip'
 import { cx } from '../ui/cx'
-import { formatPlanPrice, formatPlanTokens, planActionIdOf as actionIdOf } from './planFormat'
+import { CONSULTING_LABEL, CONSULTING_TIP, formatPlanPrice, formatPlanTokens, planActionIdOf as actionIdOf } from './planFormat'
 
 interface PlanCardProps {
   plan: PlanInfo
@@ -196,6 +197,17 @@ const PlanCard = ({
             </li>
           )
         })}
+        {/* Feature 033: informativo, só nos planos com consultoria (o Max). */}
+        {plan.consulting && (
+          <li className="flex items-center gap-2 font-medium text-ava-800">
+            <AdminIcon name="check" className="h-3.5 w-3.5 text-ok" />
+            <span>
+              {CONSULTING_LABEL}
+              <span className="sr-only">: incluído</span>
+            </span>
+            <InfoTooltip label={CONSULTING_LABEL}>{CONSULTING_TIP}</InfoTooltip>
+          </li>
+        )}
       </ul>
 
       {/* 6. Ação (só na troca) */}

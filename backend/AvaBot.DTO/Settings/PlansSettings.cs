@@ -37,10 +37,10 @@ public class PlansSettings
         {
             new() { Key = PlanKeys.Free, Name = "Gratuito", MonthlyPrice = 0, AnnualDiscountPercent = 0, MonthlyTokens = 0, Order = 1 },
             new() { Key = PlanKeys.Basic, Name = "Basic", MonthlyPrice = 120, AnnualDiscountPercent = 20, MonthlyTokens = 0, CustomBranding = true, Order = 2 },
-            new() { Key = PlanKeys.Pro, Name = "Pro", MonthlyPrice = 490, AnnualDiscountPercent = 20, MonthlyTokens = 1_000_000, CustomBranding = true, Telegram = true, Order = 3 },
-            new() { Key = PlanKeys.Business, Name = "Business", MonthlyPrice = 990, AnnualDiscountPercent = 20, MonthlyTokens = 3_000_000, CustomBranding = true, Telegram = true, Whatsapp = true, Mcp = true, Order = 4 },
-            new() { Key = PlanKeys.BusinessBI, Name = "Business + BI", MonthlyPrice = 1990, AnnualDiscountPercent = 20, MonthlyTokens = 5_000_000, CustomBranding = true, Telegram = true, Whatsapp = true, PowerBI = true, Mcp = true, Order = 5 },
-            new() { Key = PlanKeys.Max, Name = "Max", MonthlyPrice = 2500, AnnualDiscountPercent = 20, MonthlyTokens = 10_000_000, CustomBranding = true, Telegram = true, Whatsapp = true, PowerBI = true, Mcp = true, Order = 6 }
+            new() { Key = PlanKeys.Pro, Name = "Pro", MonthlyPrice = 199, AnnualDiscountPercent = 20, MonthlyTokens = 1_000_000, CustomBranding = true, Telegram = true, Order = 3 },
+            new() { Key = PlanKeys.Business, Name = "Business", MonthlyPrice = 399, AnnualDiscountPercent = 20, MonthlyTokens = 3_000_000, CustomBranding = true, Telegram = true, Whatsapp = true, Mcp = true, Order = 4 },
+            new() { Key = PlanKeys.BusinessBI, Name = "Business + BI", MonthlyPrice = 990, AnnualDiscountPercent = 20, MonthlyTokens = 5_000_000, CustomBranding = true, Telegram = true, Whatsapp = true, PowerBI = true, Mcp = true, Order = 5 },
+            new() { Key = PlanKeys.Max, Name = "Max", MonthlyPrice = 2500, AnnualDiscountPercent = 20, MonthlyTokens = 10_000_000, CustomBranding = true, Telegram = true, Whatsapp = true, PowerBI = true, Mcp = true, Consulting = true, Order = 6 }
         }
     };
 
@@ -61,6 +61,11 @@ public class PlanDefinition
     public bool Whatsapp { get; set; }
     public bool PowerBI { get; set; }
     public bool Mcp { get; set; }
+    /// <summary>
+    /// Feature 033 (research R1): item informativo "Consultoria personalizada" (so no Max). Nao e um PlanFeature:
+    /// nao libera nem bloqueia nada e nao entra em lostFeatures nem em MinimumPlanFor.
+    /// </summary>
+    public bool Consulting { get; set; }
     public bool Active { get; set; } = true;
     public int Order { get; set; }
 

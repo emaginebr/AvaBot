@@ -6,6 +6,7 @@ import { useAgentStore } from '../../stores/useAgentStore'
 import { AgentService } from '../../Services/AgentService'
 import type { AgentTestMessage, AgentTestResult } from '../../types/agent'
 import AdminIcon from '../../components/admin/AdminIcon'
+import Alert from '../../components/admin/ui/Alert'
 import Button from '../../components/admin/ui/Button'
 import { Card, CardHeader } from '../../components/admin/ui/Card'
 import { CodeChip } from '../../components/admin/ui/Chip'
@@ -50,6 +51,7 @@ const AgentTestPage = () => {
   // Conversa do teste: vai como histórico a cada pergunta, como no chat real.
   const [history, setHistory] = useState<AgentTestMessage[]>([])
   const [historyAgentId, setHistoryAgentId] = useState<number | null>(selectedAgent?.agentId ?? null)
+  const [testError, setTestError] = useState<string | null>(null)
 
   // Trocar de agente começa uma conversa nova (ajuste de estado durante o render, sem efeito).
   const currentAgentId = selectedAgent?.agentId ?? null
@@ -57,6 +59,7 @@ const AgentTestPage = () => {
     setHistoryAgentId(currentAgentId)
     setHistory([])
     setResult(null)
+    setTestError(null)
   }
 
   if (!selectedAgent) {
@@ -75,9 +78,11 @@ const AgentTestPage = () => {
 
     setLoading(true)
     setResult(null)
+    setTestError(null)
 
     try {
       const res = await AgentService.test(selectedAgent.agentId, question, history)
+      if (!res.sucesso) setTestError(res.mensagem || 'Erro ao executar teste')
       if (res.sucesso) {
         setResult(res.dados)
         setHistory((prev) => [
@@ -100,6 +105,7 @@ const AgentTestPage = () => {
   const handleClear = () => {
     setHistory([])
     setResult(null)
+    setTestError(null)
     setQuery('')
     toast.success('Conversa limpa')
   }
@@ -147,6 +153,13 @@ const AgentTestPage = () => {
             : `Conversa com ${history.length / 2} pergunta(s) anterior(es) enviada(s) como histórico.`}
         </p>
       </Card>
+
+      {/* Recusa do servidor (ex.: plano vencido, feature 033): fica na tela, não só no toast. */}
+      {testError && !loading && (
+        <Alert tone="err" live>
+          {testError}
+        </Alert>
+      )}
 
       <div aria-live="polite" className="flex flex-col gap-5">
         {loading && (

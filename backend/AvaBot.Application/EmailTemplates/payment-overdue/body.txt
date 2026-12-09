@@ -1,9 +1,9 @@
 Olá, {{userName}}!
 
-O pagamento da renovação do plano {{planName}} do agente {{agentName}} venceu em {{overdueSince}} e ainda não foi confirmado.
+O plano {{planName}} do agente {{agentName}} venceu em {{expiresOn}} sem pagamento confirmado, e o agente está congelado: ele não responde no site, no widget, no Telegram, no WhatsApp nem no MCP.
 
 Valor: {{amountLabel}}
 
-Se o pagamento não for confirmado até {{graceEndsAt}}, o agente passa para o plano Gratuito. As configurações continuam guardadas e voltam quando você assinar de novo.
+O painel continua aberto, e a configuração, a base de conhecimento, as integrações e os tokens comprados ficam guardados. Assim que o pagamento for confirmado, o agente volta a funcionar com um novo período de 30 dias.
 
 Pagar agora: {{planUrl}}

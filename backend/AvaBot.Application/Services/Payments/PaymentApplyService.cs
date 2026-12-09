@@ -22,7 +22,7 @@ public class PaymentApplyService
     private readonly IAgentPurchaseRepository<AgentPurchase> _purchases;
     private readonly IAgentRepository<Agent> _agents;
     private readonly IUserRepository<User> _users;
-    private readonly IAgentTokenBalanceRepository<AgentTokenBalance> _balances;
+    private readonly ITokenLotService _tokenLots;
     private readonly TokenPackService _tokenPacks;
     private readonly AgentPlanService _plans;
     private readonly ISubscriptionPaymentHook _subscriptions;
@@ -35,7 +35,7 @@ public class PaymentApplyService
         IAgentPurchaseRepository<AgentPurchase> purchases,
         IAgentRepository<Agent> agents,
         IUserRepository<User> users,
-        IAgentTokenBalanceRepository<AgentTokenBalance> balances,
+        ITokenLotService tokenLots,
         TokenPackService tokenPacks,
         AgentPlanService plans,
         ISubscriptionPaymentHook subscriptions,
@@ -47,7 +47,7 @@ public class PaymentApplyService
         _purchases = purchases;
         _agents = agents;
         _users = users;
-        _balances = balances;
+        _tokenLots = tokenLots;
         _tokenPacks = tokenPacks;
         _plans = plans;
         _subscriptions = subscriptions;
@@ -123,6 +123,7 @@ public class PaymentApplyService
 
         var claimed = false;
         (PlanDefinition From, PlanDefinition To)? planChange = null;
+        AgentTokenLot? tokenLot = null;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             claimed = await _purchases.TryMarkAppliedAsync(purchase.AgentPurchaseId, now);
@@ -132,7 +133,9 @@ public class PaymentApplyService
             switch (purchase.Type)
             {
                 case PurchaseType.TokenPack:
+                    // Feature 033 (FR-015): o pacote vira um lote valido por 720 h a partir da confirmacao.
                     await _tokenPacks.CreditAsync(agent.AgentId, purchase.Tokens ?? 0, actorUserId, now);
+                    tokenLot = await _tokenLots.CreatePurchaseLotAsync(purchase, now);
                     break;
                 case PurchaseType.Renewal:
                     await _subscriptions.OnRenewalPaidAsync(purchase, agent, remote, now);
@@ -169,7 +172,7 @@ public class PaymentApplyService
         // Emails so depois do commit; nunca desfazem nada.
         var note = PaymentNotes.Confirmed(purchase.PaymentMethod, purchase.CardBrand, purchase.CardLast4, now);
         if (purchase.Type == PurchaseType.TokenPack)
-            await NotifyTokensAsync(agent, purchase, actorUserId, now, note);
+            await NotifyTokensAsync(agent, purchase, actorUserId, now, note, tokenLot?.ExpiresAt);
         else if (planChange is { } change)
             await _plans.NotifyPaidPlanChangedAsync(agent, purchase, change.From, change.To, actorUserId, note);
 
@@ -220,9 +223,9 @@ public class PaymentApplyService
     }
 
     /// <summary>
-    /// Estorno ou chargeback de uma compra paga (research R7): marca Refunded e reverte. Tokens: debita do saldo
-    /// avulso o menor valor entre o pacote e o saldo atual. Plano: cancela a assinatura (parte B). Devolve true se
-    /// mudou.
+    /// Estorno ou chargeback de uma compra paga (research R7): marca Refunded e reverte. Feature 033: tokens retira o
+    /// que resta do lote do pacote (Refund); plano retira os lotes do plano daquela compra (PlanRefund) e cancela a
+    /// assinatura (parte B). O que ja foi consumido nao e cobrado de volta. Devolve true se mudou.
     /// </summary>
     public async Task<bool> RevertAsync(AgentPurchase purchase)
     {
@@ -233,7 +236,7 @@ public class PaymentApplyService
             ?? throw new InvalidOperationException("Agente da compra nao encontrado.");
         var now = UtcNow;
         var changed = false;
-        long debited = 0;
+        var revoked = 0;
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
@@ -241,17 +244,9 @@ public class PaymentApplyService
             if (!changed)
                 return;
 
-            if (purchase.Type == PurchaseType.TokenPack)
-            {
-                var state = await _balances.GetAgentQuotaStateAsync(agent.AgentId);
-                debited = Math.Min(purchase.Tokens ?? 0, Math.Max(0, state?.ExtraTokenBalance ?? 0));
-                if (debited > 0)
-                    await _balances.DebitExtraAsync(agent.AgentId, debited);
-            }
-            else
-            {
+            revoked = await _tokenLots.RevokeForRefundAsync(purchase, now);
+            if (purchase.Type != PurchaseType.TokenPack)
                 await _subscriptions.OnPlanRefundedAsync(purchase, agent, now);
-            }
         });
 
         if (!changed)
@@ -259,13 +254,13 @@ public class PaymentApplyService
 
         purchase.PaymentStatus = PurchasePaymentStatus.Refunded;
         purchase.StatusCheckedAt = now;
-        _logger.LogWarning("Compra {PurchaseId} (cobranca {PaymentId}, {Type}) estornada; {Debited} tokens debitados do agente {AgentId}.",
-            purchase.AgentPurchaseId, purchase.AsaasPaymentId, purchase.Type, debited, agent.AgentId);
+        _logger.LogWarning("Compra {PurchaseId} (cobranca {PaymentId}, {Type}) estornada; {Revoked} lotes retirados do agente {AgentId}.",
+            purchase.AgentPurchaseId, purchase.AsaasPaymentId, purchase.Type, revoked, agent.AgentId);
         return true;
     }
 
     // Email so para o dono. Nunca lanca.
-    private async Task NotifyTokensAsync(Agent agent, AgentPurchase purchase, long actorUserId, DateTime now, string note)
+    private async Task NotifyTokensAsync(Agent agent, AgentPurchase purchase, long actorUserId, DateTime now, string note, DateTime? validUntil)
     {
         try
         {
@@ -274,10 +269,10 @@ public class PaymentApplyService
             if (owner == null)
                 return;
             var actor = actorUserId == owner.UserId ? owner : await _users.GetByIdAsync(actorUserId);
-            var state = await _balances.GetAgentQuotaStateAsync(agent.AgentId);
+            var available = await _tokenLots.GetAvailableTokensAsync(agent.AgentId, now);
 
-            _emails.EnqueueTokensPurchased(owner, agent, purchase.Tokens ?? 0, state?.ExtraTokenBalance ?? 0,
-                actor?.Name ?? owner.Name, now, note);
+            _emails.EnqueueTokensPurchased(owner, agent, purchase.Tokens ?? 0, available,
+                actor?.Name ?? owner.Name, now, note, validUntil);
         }
         catch (Exception ex)
         {

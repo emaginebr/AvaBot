@@ -1,8 +1,16 @@
 import type { BillingCycle, PlanFeature, PlanInfo, PlanPreviewInfo } from '../../../../types/plan'
 import CycleToggle from '../../plans/CycleToggle'
 import PlanChangeSummary from '../../plans/PlanChangeSummary'
-import { CYCLE_LABELS, formatPlanPrice, formatPlanTokens, formatReferencePrice } from '../../plans/planFormat'
+import {
+  CONSULTING_SHORT_LABEL,
+  CONSULTING_TIP,
+  CYCLE_LABELS,
+  formatPlanPrice,
+  formatPlanTokens,
+  formatReferencePrice,
+} from '../../plans/planFormat'
 import Alert from '../../ui/Alert'
+import InfoTooltip from '../../ui/InfoTooltip'
 import Button, { ButtonLink } from '../../ui/Button'
 import { Card, CardFooter, CardHeader } from '../../ui/Card'
 import Checkbox from '../../ui/Checkbox'
@@ -100,9 +108,17 @@ const CheckoutPlanStep = ({
             {price.savings && (
               <span className="mt-1 inline-block rounded-md bg-ok-bg px-1.5 py-px text-[11.5px] font-medium text-ok">{price.savings}</span>
             )}
-            <p className="m-0 mt-1.5 w-fit rounded-[9px] bg-white px-2.5 py-1 text-[12.5px] font-medium text-ava-800">
-              {formatPlanTokens(plan.monthlyTokens)}
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <p className="m-0 w-fit rounded-[9px] bg-white px-2.5 py-1 text-[12.5px] font-medium text-ava-800">
+                {formatPlanTokens(plan.monthlyTokens)}
+              </p>
+              {plan.consulting && (
+                <p className="m-0 inline-flex items-center gap-1 rounded-[9px] bg-white py-1 pr-1 pl-2.5 text-[12.5px] font-medium text-ava-800">
+                  {CONSULTING_SHORT_LABEL}
+                  <InfoTooltip label={CONSULTING_SHORT_LABEL}>{CONSULTING_TIP}</InfoTooltip>
+                </p>
+              )}
+            </div>
           </div>
           <ButtonLink to="/admin/plan#plano-trocar-titulo" variant="ghost" size="sm">
             Escolher outro plano

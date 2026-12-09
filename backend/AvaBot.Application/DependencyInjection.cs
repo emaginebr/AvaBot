@@ -60,6 +60,8 @@ public static class DependencyInjection
         // Feature 032: assinaturas e avisos do Asaas.
         services.AddScoped<IAgentSubscriptionRepository<AgentSubscription>, AgentSubscriptionRepository>();
         services.AddScoped<IPaymentEventRepository, PaymentEventRepository>();
+        // Feature 033: lotes de tokens com validade.
+        services.AddScoped<IAgentTokenLotRepository<AgentTokenLot>, AgentTokenLotRepository>();
 
         // Planos dos agentes (feature 028): catalogo validado na subida; regras num servico so.
         services.AddOptions<PlansSettings>()
@@ -69,6 +71,9 @@ public static class DependencyInjection
         services.AddSingleton<IAgentPlanPolicy, AgentPlanPolicy>();
         services.AddScoped<AgentPlanService>();
         services.AddScoped<TokenPackService>();
+        // Feature 033: lotes de tokens (periodo do plano e pacotes) e conta congelada.
+        services.AddScoped<ITokenLotService, TokenLotService>();
+        services.AddScoped<IAgentFreezeService, AgentFreezeService>();
         // Feature 031: historico de compras (trocas de plano e tokens avulsos).
         services.AddScoped<AgentPurchaseService>();
         // Pagamentos pelo Asaas (feature 032, skill dotnet-asaas). Sem Asaas:ApiKey o pagamento fica desligado e a
@@ -77,7 +82,11 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(AsaasSettings.SectionName))
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<AsaasSettings>, AsaasSettingsValidator>();
-        services.Configure<PaymentsSettings>(configuration.GetSection(PaymentsSettings.SectionName));
+        // Feature 033: periodo do plano e validade dos tokens validados na subida.
+        services.AddOptions<PaymentsSettings>()
+            .Bind(configuration.GetSection(PaymentsSettings.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PaymentsSettings>, PaymentsSettingsValidator>();
         services.AddHttpClient(AsaasAppService.HTTP_CLIENT_NAME, (sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<AsaasSettings>>().Value;

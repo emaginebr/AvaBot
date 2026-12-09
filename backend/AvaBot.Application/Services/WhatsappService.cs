@@ -19,6 +19,8 @@ public class WhatsappService
     private readonly WhatsappAccessService _accessService;
     private readonly ILogger<WhatsappService> _logger;
     private readonly IAgentPlanPolicy _planPolicy;
+    // Feature 033: conta congelada (plano pago vencido). Nulo so nos testes antigos.
+    private readonly IAgentFreezeService? _freeze;
     private readonly string _webhookBaseUrl;
     private static readonly long _startTimestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _botLidCache = new();
@@ -32,9 +34,11 @@ public class WhatsappService
         WhatsappAccessService accessService,
         IConfiguration configuration,
         ILogger<WhatsappService> logger,
-        IAgentPlanPolicy planPolicy)
+        IAgentPlanPolicy planPolicy,
+        IAgentFreezeService? freeze = null)
     {
         _planPolicy = planPolicy;
+        _freeze = freeze;
         _wppConnect = wppConnect;
         _agentRepo = agentRepo;
         _agentService = agentService;
@@ -263,6 +267,13 @@ public class WhatsappService
         if (!_planPolicy.Has(resolvedAgent, PlanFeature.Whatsapp))
         {
             _logger.LogInformation("[WhatsApp Webhook] Mensagem ignorada: o plano do agente nao inclui o WhatsApp. agente={Slug}", slug);
+            return;
+        }
+
+        // Feature 033 (research R4): conta congelada, o agente nao responde.
+        if (_freeze != null && (await _freeze.GetAsync(resolvedAgent)).Frozen)
+        {
+            _logger.LogInformation("[WhatsApp Webhook] Mensagem ignorada: o plano do agente venceu (conta congelada). agente={Slug}", slug);
             return;
         }
 

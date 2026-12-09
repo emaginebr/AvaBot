@@ -41,6 +41,13 @@ public class PlanInfo
 
     [JsonPropertyName("mcp")]
     public bool Mcp { get; set; }
+
+    /// <summary>
+    /// Feature 033: item informativo "Consultoria personalizada" (so no Max). Nao e um recurso do plano: nao aparece
+    /// em lostFeatures nem em plan_feature_unavailable.
+    /// </summary>
+    [JsonPropertyName("consulting")]
+    public bool Consulting { get; set; }
 }
 
 public class PlanCatalogInfo
@@ -93,8 +100,21 @@ public class AgentPlanInfo
     [JsonPropertyName("startedAt")]
     public DateTime StartedAt { get; set; }
 
+    /// <summary>Feature 033: fim da cobertura paga (plan_renews_at, UTC, 00:00 de Brasilia do dia seguinte ao vencimento).</summary>
     [JsonPropertyName("renewsAt")]
     public DateTime RenewsAt { get; set; }
+
+    /// <summary>Feature 033: vencimento do periodo pago em vigor (data de Brasilia); nulo no Gratuito.</summary>
+    [JsonPropertyName("expiresOn")]
+    public DateOnly? ExpiresOn { get; set; }
+
+    /// <summary>Feature 033 (research R4): plano pago vencido sem pagamento; o agente nao atende.</summary>
+    [JsonPropertyName("frozen")]
+    public bool Frozen { get; set; }
+
+    /// <summary>Feature 033: compra em aberto para o botao "Pagar agora" quando frozen.</summary>
+    [JsonPropertyName("pendingPurchaseId")]
+    public long? PendingPurchaseId { get; set; }
 
     /// <summary>O usuario e o dono do agente (FR-008).</summary>
     [JsonPropertyName("canChange")]

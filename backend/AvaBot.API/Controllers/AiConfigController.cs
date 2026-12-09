@@ -3,22 +3,28 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AvaBot.API.Auth;
 using AvaBot.Application.Services.AiConfig;
+using AvaBot.Application.Services.Plans;
 using AvaBot.DTO;
 
 namespace AvaBot.API.Controllers;
 
-/// <summary>Tela "Modelos de IA" (feature 027, contracts/api.md). Nenhuma resposta traz chave de API.</summary>
+/// <summary>
+/// Tela "Modelos de IA" (feature 027, contracts/api.md) e saldo/lotes da pagina "Tokens de IA" (feature 033). Nenhuma
+/// resposta traz chave de API.
+/// </summary>
 [Authorize]
 [ApiController]
 public class AiConfigController : ControllerBase
 {
     private readonly AgentAiConfigService _service;
     private readonly IValidator<AgentAiConfigUpdateInfo> _validator;
+    private readonly ITokenLotService _tokenLots;
 
-    public AiConfigController(AgentAiConfigService service, IValidator<AgentAiConfigUpdateInfo> validator)
+    public AiConfigController(AgentAiConfigService service, IValidator<AgentAiConfigUpdateInfo> validator, ITokenLotService tokenLots)
     {
         _service = service;
         _validator = validator;
+        _tokenLots = tokenLots;
     }
 
     [HttpGet("ai/catalog")]
@@ -81,6 +87,24 @@ public class AiConfigController : ControllerBase
         catch (Exception ex)
         {
             return Failure(ex, "obter o saldo de tokens");
+        }
+    }
+
+    /// <summary>
+    /// Feature 033: lotes de tokens do agente para a tabela da pagina "Tokens de IA" (qualquer membro), do mais recente
+    /// para o mais antigo, sem os lotes a liberar. pageSize de 1 a 50 (padrao 20).
+    /// </summary>
+    [HttpGet("agents/{id:long}/token-lots")]
+    public async Task<IActionResult> GetTokenLots(long id, [FromQuery] int page = 1, [FromQuery] int pageSize = TokenLotService.DefaultPageSize)
+    {
+        try
+        {
+            var result = await _tokenLots.ListAsync(id, User.GetUserId(), page, pageSize);
+            return Ok(Result<TokenLotPage>.Success(result, "Lotes obtidos com sucesso"));
+        }
+        catch (Exception ex)
+        {
+            return Failure(ex, "obter os lotes de tokens");
         }
     }
 

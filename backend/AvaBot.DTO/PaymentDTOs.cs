@@ -335,9 +335,12 @@ public class AgentSubscriptionInfo
     [JsonPropertyName("overdueSince")]
     public DateOnly? OverdueSince { get; set; }
 
-    /// <summary>overdueSince + OverdueGraceDays: depois dessa data o agente volta ao Gratuito.</summary>
-    [JsonPropertyName("graceEndsAt")]
-    public DateOnly? GraceEndsAt { get; set; }
+    /// <summary>
+    /// Feature 033 (research R4): plano pago vencido sem pagamento (substitui a tolerancia graceEndsAt da feature
+    /// 032). O agente para em todos os canais ate o pagamento.
+    /// </summary>
+    [JsonPropertyName("frozen")]
+    public bool Frozen { get; set; }
 }
 
 /// <summary>Dados do 409 de POST agents/{id}/subscription: assinatura pendente ou recursos que seriam desligados.</summary>

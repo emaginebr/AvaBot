@@ -10,7 +10,7 @@ import AvatarBubble from '../../chat/AvatarBubble'
 import ChatPanel from '../../chat/ChatPanel'
 import ChatWindow from '../../chat/ChatWindow'
 import AdminIcon from '../AdminIcon'
-import { QuotaAlert } from '../ai/QuotaCard'
+import QuotaAlert from '../tokens/QuotaAlert'
 import { runningLabelFor } from '../mcp/functionLabels'
 import Alert from '../ui/Alert'
 

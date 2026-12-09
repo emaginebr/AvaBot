@@ -111,7 +111,7 @@ const PlanPicker = ({
         </span>
         <span className="inline-flex items-center gap-1.5">
           <AdminIcon name="info" className="h-3.5 w-3.5" />
-          Tokens avulsos ficam em Modelos de IA e não mudam com a troca de plano. Upgrade vale na confirmação do
+          Tokens comprados ficam em Tokens de IA e não mudam com a troca de plano. Upgrade vale na confirmação do
           pagamento; downgrade, na renovação.
         </span>
       </div>

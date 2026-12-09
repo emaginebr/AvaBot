@@ -37,6 +37,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { id: 'agentes', label: 'Meus agentes', to: '/admin/agents', icon: 'bot', requiresAgent: false },
       { id: 'configuracoes', label: 'Configurações', to: '/admin/settings', icon: 'cog', requiresAgent: true },
       { id: 'modelos-ia', label: 'Modelos de IA', to: '/admin/ai-models', icon: 'spark', requiresAgent: true },
+      { id: 'tokens-ia', label: 'Tokens de IA', to: '/admin/tokens', icon: 'database', requiresAgent: true },
       { id: 'plano', label: 'Plano', to: '/admin/plan', icon: 'card', requiresAgent: true },
       { id: 'membros', label: 'Membros', to: '/admin/members', icon: 'user', requiresAgent: true },
       { id: 'mcp', label: 'MCP', to: '/admin/mcp', icon: 'key', requiresAgent: true, feature: 'mcp' },
