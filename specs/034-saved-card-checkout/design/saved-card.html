@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Cartão de crédito salvo (034) · mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!--
+  Mesmo @theme de frontend/src/index.css (só o que estas telas usam). As classes valem direto no
+  código React. Nenhuma cor, fonte, sombra ou ícone novo. Ver spec.md nesta pasta.
+-->
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef; --color-warn: #9a5b00; --color-warn-bg: #fff4de;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --shadow-ava-lg: 0 10px 15px -3px rgb(31 69 241 / 0.25), 0 4px 6px -4px rgb(31 69 241 / 0.25);
+  --animate-modal-fade: modal-fade 0.15s ease both;
+  @keyframes modal-fade { from { opacity: 0; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+/* Botões do kit (buttonStyles.ts), condensados para o mockup. */
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-[7px] whitespace-nowrap border font-medium cursor-pointer transition-[background-color,border-color,color,box-shadow] duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none; }
+  .btn-primary { @apply border-ava-600 bg-ava-600 text-white shadow-ava hover:border-ava-700 hover:bg-ava-700 hover:shadow-ava-lg; }
+  .btn-secondary { @apply border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50; }
+  .btn-ghost { @apply border-transparent bg-transparent text-ava-700 hover:bg-ava-50; }
+  .btn-danger { @apply border-err bg-err text-white hover:border-[#912018] hover:bg-[#912018]; }
+  .btn-dangerGhost { @apply border-err-line bg-white text-err hover:border-[#ef9f98] hover:bg-err-bg; }
+  .btn-sm { @apply min-h-[34px] rounded-[10px] px-3 text-[13px] pointer-coarse:min-h-11; }
+  .btn-md { @apply min-h-10 rounded-xl px-4 text-[13.5px] pointer-coarse:min-h-11; }
+  .btn-lg { @apply min-h-11 rounded-xl px-5 text-[13.5px] font-semibold; }
+  .input { @apply block w-full min-h-10 rounded-xl border border-gray-200 bg-white px-3 text-[13.5px] text-ink placeholder:text-ink-3 focus:border-ava-500 focus:outline-none focus:ring-4 focus:ring-ava-100; }
+  .lbl { @apply mb-1.5 block text-[12.5px] font-medium text-ink-2; }
+}
+</style>
+<style>
+  .proto-bar{position:sticky;top:0;z-index:50;background:#0f1430;color:#fff;font:500 12.5px/1.4 Geist,system-ui,sans-serif}
+  .proto-bar a{color:#bdd4ff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14)}
+  .proto-bar a:hover{background:rgba(255,255,255,.08)}
+  .proto-bar a:focus-visible{outline:2px solid #90b8ff;outline-offset:2px}
+  .phone{width:390px;border:10px solid #0f1430;border-radius:34px;overflow:hidden;background:#fff;flex:none}
+  svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .spin{display:inline-block;width:14px;height:14px;border-radius:9999px;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+
+<!-- Ícones (mesmos nomes do AdminIcon) -->
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+</svg>
+
+<nav class="proto-bar" aria-label="Telas do protótipo">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
+    <b class="mr-2 text-[10.5px] tracking-[.08em] text-[#bdd4ff] uppercase">Cartão salvo · 034</b>
+    <a href="#s-salvo">1 · Cartão salvo selecionado</a>
+    <a href="#s-outro">2 · Outro cartão + Salvar</a>
+    <a href="#s-novo">3 · Sem cartão salvo</a>
+    <a href="#s-estados">4 · Envio e recusa</a>
+    <a href="#s-troca">5 · Troca de cartão</a>
+    <a href="#s-conta">6 · Minha conta</a>
+  </div>
+</nav>
+
+<main class="mx-auto flex max-w-[1440px] flex-col gap-14 px-4 py-8">
+
+<!-- =================================================================== -->
+<!-- 1. Passo 3 com cartão salvo selecionado (desktop + celular)          -->
+<!-- =================================================================== -->
+<section id="s-salvo" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">1 · Passo 3 com o cartão salvo selecionado (pacote de tokens)</h2>
+    <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">O cartão salvo vem selecionado. Nenhum campo de cartão ou de titular é montado. A confirmação é o primário do rodapé (spec §4.2 e §4.4). "Usar outro cartão" é interativo neste mockup.</p>
+  </header>
+  <div class="flex flex-wrap items-start gap-6">
+    <!-- Desktop -->
+    <div class="min-w-0 flex-[1_1_760px] rounded-[14px] bg-white p-6 shadow-[0_30px_60px_-30px_rgba(20,27,86,.35)]">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <section class="min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-card" aria-labelledby="d1-titulo">
+          <div class="mb-4 flex items-center gap-3">
+            <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+            <div>
+              <h2 id="d1-titulo" class="font-brand text-[17px] leading-[1.3] font-semibold tracking-[-0.01em]">Forma de pagamento</h2>
+              <p class="mt-[3px] text-[12.5px] text-ink-3">Escolha como pagar. Tudo acontece aqui no painel.</p>
+            </div>
+          </div>
+
+          <!-- PaymentMethodPicker (sem mudança) -->
+          <fieldset class="m-0 min-w-0 border-0 p-0">
+            <legend class="sr-only">Forma de pagamento</legend>
+            <div class="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+              <label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3.5 hover:border-ava-200">
+                <span class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700" aria-hidden="true"><svg class="i h-[18px] w-[18px]"><use href="#i-qr"/></svg></span>
+                <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">PIX</b><span class="mt-0.5 block text-[12.5px] text-ink-2">Confirmação em poucos segundos.</span></span>
+                <input type="radio" name="d1-forma" class="m-0 mt-0.5 h-[18px] w-[18px] accent-ava-600">
+              </label>
+              <label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3.5 hover:border-ava-200">
+                <span class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700" aria-hidden="true"><svg class="i h-[18px] w-[18px]"><use href="#i-file"/></svg></span>
+                <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">Boleto</b><span class="mt-0.5 block text-[12.5px] text-ink-2">Compensação em até 3 dias úteis.</span></span>
+                <input type="radio" name="d1-forma" class="m-0 mt-0.5 h-[18px] w-[18px] accent-ava-600">
+              </label>
+              <label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+                <span class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-ava-700" aria-hidden="true"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+                <span class="min-w-0 flex-1"><b id="d1-forma-cartao" class="block text-[13.5px] font-semibold">Cartão de crédito</b><span class="mt-0.5 block text-[12.5px] text-ink-2">Aprovação na hora.</span></span>
+                <input type="radio" name="d1-forma" checked class="m-0 mt-0.5 h-[18px] w-[18px] accent-ava-600">
+              </label>
+            </div>
+          </fieldset>
+
+          <!-- Conteúdo da forma: SavedCardOption -->
+          <div role="group" aria-labelledby="d1-forma-cartao" class="mt-4 border-t border-gray-100 pt-4" data-saved-root>
+            <div data-mode="saved" class="flex flex-col">
+              <div class="flex items-center gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+                <span aria-hidden="true" class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+                <span class="min-w-0 flex-1">
+                  <b class="block text-[13.5px] font-semibold text-ink">Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;<span class="font-ui-mono tabular-nums">8275</span></b>
+                  <span class="mt-0.5 block text-[12.5px] text-ink-2">Cartão salvo na sua conta</span>
+                </span>
+                <span class="grid h-[22px] w-[22px] flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-3.5 w-3.5" aria-hidden="true"><use href="#i-check"/></svg><span class="sr-only">Selecionado</span></span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm mt-2 -ml-2 self-start" data-use-other aria-expanded="false" aria-controls="d1-form"><svg class="i h-3.5 w-3.5"><use href="#i-plus"/></svg>Usar outro cartão</button>
+            </div>
+
+            <div data-mode="form" hidden id="d1-form">
+              <div class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                <p class="m-0 text-[13.5px] font-semibold text-ink">Novo cartão</p>
+                <button type="button" class="btn btn-ghost btn-sm" data-use-saved aria-expanded="true" aria-controls="d1-form"><svg class="i h-3.5 w-3.5"><use href="#i-back"/></svg>Usar o cartão salvo</button>
+              </div>
+              <p class="m-0 mb-3.5 flex gap-2 text-[12.5px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg><span>Os dados do cartão são enviados com segurança para o processamento e não ficam guardados no AvaBot.</span></p>
+              <p class="m-0 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-3 text-[12.5px] text-ink-3">CreditCardForm completo (ver a seção 2).</p>
+            </div>
+          </div>
+
+          <!-- Rodapé do passo -->
+          <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+            <button type="button" class="btn btn-ghost btn-md mr-auto max-md:mr-0"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+            <button type="button" class="btn btn-primary btn-lg" data-primary-saved><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Pagar R$&nbsp;24,75 com Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;8275</button>
+            <button type="submit" class="btn btn-primary btn-lg" data-primary-form hidden><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Pagar R$&nbsp;24,75</button>
+          </div>
+        </section>
+
+        <!-- Resumo (OrderSummary, sem mudança) -->
+        <aside class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card lg:sticky lg:top-4" aria-label="Resumo do pedido">
+          <h3 class="font-brand text-[15px] font-semibold">Resumo do pedido</h3>
+          <dl class="mt-3 flex flex-col gap-2 text-[13px]">
+            <div class="flex justify-between gap-3"><dt class="text-ink-3">Pacote</dt><dd class="m-0 text-ink">5.000.000 tokens</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-3">Agente</dt><dd class="m-0 text-ink">Ava Suporte</dd></div>
+          </dl>
+          <div class="mt-4 border-t border-gray-100 pt-3.5">
+            <p class="m-0 text-[12.5px] text-ink-3">Total</p>
+            <p class="m-0 font-brand text-[26px] font-semibold tracking-[-0.02em] tabular-nums">R$ 24,75</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Celular -->
+    <div class="phone" aria-label="Celular 375 px">
+      <div class="flex flex-col gap-4 bg-white p-4">
+        <details class="rounded-2xl border border-gray-200 px-4">
+          <summary class="flex min-h-12 cursor-pointer items-center justify-between text-[13px]"><span class="text-ink-3">Tokens · 5.000.000</span><b class="font-ui-mono tabular-nums">R$ 24,75</b></summary>
+        </details>
+        <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+          <h2 class="font-brand text-[17px] font-semibold">Forma de pagamento</h2>
+          <div class="mt-3 flex items-center gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+            <span aria-hidden="true" class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+            <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">Cartão de crédito</b></span>
+            <input type="radio" checked class="h-[18px] w-[18px] accent-ava-600" aria-label="Cartão de crédito">
+          </div>
+          <div class="mt-4 border-t border-gray-100 pt-4">
+            <div class="flex items-center gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+              <span aria-hidden="true" class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+              <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;<span class="font-ui-mono">8275</span></b><span class="mt-0.5 block text-[12.5px] text-ink-2">Cartão salvo na sua conta</span></span>
+              <span class="grid h-[22px] w-[22px] flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-3.5 w-3.5" aria-hidden="true"><use href="#i-check"/></svg><span class="sr-only">Selecionado</span></span>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm mt-2 -ml-2 min-h-11"><svg class="i h-3.5 w-3.5"><use href="#i-plus"/></svg>Usar outro cartão</button>
+          </div>
+          <div class="-mx-5 mt-5 -mb-5 flex flex-col-reverse gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5">
+            <button type="button" class="btn btn-ghost btn-md w-full min-h-11"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+            <button type="button" class="btn btn-primary btn-lg w-full whitespace-normal text-center"><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Pagar R$&nbsp;24,75 com Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;8275</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =================================================================== -->
+<!-- 2. Outro cartão: CreditCardForm com Salvar marcado + aviso          -->
+<!-- =================================================================== -->
+<section id="s-outro" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">2 · "Usar outro cartão": formulário com a caixa "Salvar" e o aviso de substituição</h2>
+    <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">A caixa começa desmarcada. Marque a caixa para ver o aviso de substituição, que só aparece quando já existe um cartão salvo (spec §3.2). Os campos estão resumidos e são os mesmos de hoje.</p>
+  </header>
+  <div class="max-w-[720px] rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+    <div class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+      <p class="m-0 text-[13.5px] font-semibold text-ink">Novo cartão</p>
+      <button type="button" class="btn btn-ghost btn-sm"><svg class="i h-3.5 w-3.5"><use href="#i-back"/></svg>Usar o cartão salvo</button>
+    </div>
+    <p class="m-0 mb-3.5 flex gap-2 text-[12.5px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg><span>Os dados do cartão são enviados com segurança para o processamento e não ficam guardados no AvaBot.</span></p>
+
+    <form class="flex max-w-[620px] flex-col gap-3.5" onsubmit="return false" novalidate>
+      <div><label class="lbl" for="o-num">Número do cartão <span class="text-err">*</span></label><input id="o-num" class="input font-ui-mono" placeholder="0000 0000 0000 0000" value="4111 1111 1111 3391"></div>
+      <div><label class="lbl" for="o-nome">Nome impresso no cartão <span class="text-err">*</span></label><input id="o-nome" class="input" value="MARIA S SILVA"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="lbl" for="o-val">Validade <span class="text-err">*</span></label><input id="o-val" class="input font-ui-mono" value="08/29"></div>
+        <div><label class="lbl" for="o-cvv">CVV <span class="text-err">*</span></label><input id="o-cvv" type="password" class="input font-ui-mono" value="123"></div>
+      </div>
+      <fieldset class="m-0 flex min-w-0 flex-col gap-3.5 border-0 border-t border-gray-100 p-0 pt-3.5">
+        <legend class="float-left mb-1 w-full p-0 text-[13.5px] font-semibold">Dados do titular</legend>
+        <p class="m-0 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-3 text-[12.5px] text-ink-3">Nome, Email, CPF/CNPJ, CEP, Número e Telefone (sem mudança).</p>
+      </fieldset>
+
+      <!-- Bloco "Salvar" (novo) -->
+      <div class="flex flex-col gap-2.5 border-t border-gray-100 pt-3.5">
+        <label class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-gray-200 px-3.5 text-[13.5px] transition-colors hover:border-ava-200 has-checked:border-ava-300 has-checked:bg-ava-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600 has-disabled:cursor-not-allowed has-disabled:opacity-50">
+          <input id="o-salvar" type="checkbox" class="m-0 h-[18px] w-[18px] accent-ava-600 focus:outline-none" aria-describedby="o-salvar-nota" data-save-toggle>
+          Salvar este cartão para as próximas compras
+        </label>
+        <p id="o-salvar-nota" class="m-0 flex items-start gap-2 text-[12.5px] text-ink-3">
+          <svg class="i mt-px h-3.5 w-3.5 text-ink-3"><use href="#i-lock"/></svg>
+          <span>Guardamos só uma referência segura do Asaas, a bandeira e o final. O número e o código de segurança não ficam no AvaBot.</span>
+        </p>
+        <div id="o-salvar-aviso" role="status" hidden data-save-warning class="flex items-start gap-2.5 rounded-xl border border-[#f3d79b] bg-warn-bg px-3.5 py-3 text-[13px] text-[#6b3f00]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-alert"/></svg>
+          <div class="min-w-0 flex-1">Este cartão vai substituir o Visa <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;2220 salvo.</div>
+        </div>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- =================================================================== -->
+<!-- 3. Sem cartão salvo                                                 -->
+<!-- =================================================================== -->
+<section id="s-novo" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">3 · Sem cartão salvo (primeira compra)</h2>
+    <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Bloco de hoje, sem a linha "Novo cartão / Usar o cartão salvo". A caixa "Salvar" aparece desmarcada e não há aviso de substituição. O primário continua "Pagar R$ 24,75".</p>
+  </header>
+  <div class="max-w-[720px] rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+    <p class="m-0 mb-3.5 flex gap-2 text-[12.5px] text-ink-2"><svg class="i mt-0.5 h-4 w-4 text-ok"><use href="#i-shield"/></svg><span>Os dados do cartão são enviados com segurança para o processamento e não ficam guardados no AvaBot.</span></p>
+    <p class="m-0 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-3 text-[12.5px] text-ink-3">Campos do cartão e "Dados do titular" (sem mudança).</p>
+    <div class="mt-3.5 flex flex-col gap-2.5 border-t border-gray-100 pt-3.5">
+      <label class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-gray-200 px-3.5 text-[13.5px] hover:border-ava-200 has-checked:border-ava-300 has-checked:bg-ava-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+        <input type="checkbox" class="m-0 h-[18px] w-[18px] accent-ava-600 focus:outline-none" aria-describedby="n-nota">
+        Salvar este cartão para as próximas compras
+      </label>
+      <p id="n-nota" class="m-0 flex items-start gap-2 text-[12.5px] text-ink-3"><svg class="i mt-px h-3.5 w-3.5"><use href="#i-lock"/></svg><span>Guardamos só uma referência segura do Asaas, a bandeira e o final. O número e o código de segurança não ficam no AvaBot.</span></p>
+    </div>
+    <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5">
+      <button type="button" class="btn btn-ghost btn-md mr-auto"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+      <button type="button" class="btn btn-primary btn-lg"><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Pagar R$ 24,75</button>
+    </div>
+  </div>
+</section>
+
+<!-- =================================================================== -->
+<!-- 4. Estados: envio e recusa                                          -->
+<!-- =================================================================== -->
+<section id="s-estados" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">4 · Envio com o cartão salvo e recusa</h2>
+    <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">À esquerda, o envio: o primário fica com spinner, desabilitado e com o mesmo texto, e todo o resto fica travado. À direita, a recusa: o alerta aparece, o formulário abre, a caixa "Salvar" fica desmarcada e o foco vai para "Número do cartão" (spec §4.5 e §4.6).</p>
+  </header>
+  <div class="flex flex-wrap items-start gap-6">
+    <!-- Enviando -->
+    <div class="min-w-0 flex-[1_1_440px] rounded-2xl border border-gray-200 bg-white p-5 shadow-card" aria-busy="true">
+      <h3 class="mb-3 font-brand text-[15px] font-semibold">Enviando</h3>
+      <div class="flex items-center gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+        <span aria-hidden="true" class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+        <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;<span class="font-ui-mono">8275</span></b><span class="mt-0.5 block text-[12.5px] text-ink-2">Cartão salvo na sua conta</span></span>
+        <span class="grid h-[22px] w-[22px] flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-3.5 w-3.5" aria-hidden="true"><use href="#i-check"/></svg><span class="sr-only">Selecionado</span></span>
+      </div>
+      <button type="button" disabled class="btn btn-ghost btn-sm mt-2 -ml-2"><svg class="i h-3.5 w-3.5"><use href="#i-plus"/></svg>Usar outro cartão</button>
+      <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5">
+        <button type="button" disabled class="btn btn-ghost btn-md mr-auto"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+        <button type="button" disabled aria-busy="true" class="btn btn-primary btn-lg"><span class="spin" aria-hidden="true"></span>Pagar R$&nbsp;24,75 com Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;8275</button>
+      </div>
+    </div>
+
+    <!-- Recusado -->
+    <div class="min-w-0 flex-[1_1_440px] rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+      <h3 class="mb-3 font-brand text-[15px] font-semibold">Recusado</h3>
+      <div role="alert" class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+        <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-x"/></svg>
+        <div class="min-w-0 flex-1">O cartão salvo foi recusado. Use outro cartão.</div>
+      </div>
+      <div class="mt-4 border-t border-gray-100 pt-4">
+        <div class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <p class="m-0 text-[13.5px] font-semibold">Novo cartão</p>
+          <button type="button" class="btn btn-ghost btn-sm"><svg class="i h-3.5 w-3.5"><use href="#i-back"/></svg>Usar o cartão salvo</button>
+        </div>
+        <label class="lbl" for="r-num">Número do cartão <span class="text-err">*</span></label>
+        <input id="r-num" class="input font-ui-mono ring-4 ring-ava-100 border-ava-500" placeholder="0000 0000 0000 0000">
+        <p class="m-0 mt-3 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-3 text-[12.5px] text-ink-3">… demais campos e "Dados do titular".</p>
+        <div class="mt-3.5 flex flex-col gap-2.5 border-t border-gray-100 pt-3.5">
+          <label class="flex min-h-11 items-center gap-2.5 rounded-xl border border-gray-200 px-3.5 text-[13.5px]">
+            <input type="checkbox" class="m-0 h-[18px] w-[18px] accent-ava-600"> Salvar este cartão para as próximas compras
+          </label>
+        </div>
+      </div>
+      <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5">
+        <button type="button" class="btn btn-ghost btn-md mr-auto"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+        <button type="button" class="btn btn-primary btn-lg"><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Pagar R$ 24,75</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =================================================================== -->
+<!-- 5. Troca do cartão da assinatura                                    -->
+<!-- =================================================================== -->
+<section id="s-troca" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">5 · Troca do cartão da assinatura (<code>/admin/plan/cartao</code>)</h2>
+    <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Mesmo SavedCardOption. Com o cartão salvo selecionado, o primário vira "Usar … na assinatura". Com o formulário aberto, continua "Salvar cartão" (spec §4.8).</p>
+  </header>
+  <div class="grid max-w-[1060px] grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card" aria-labelledby="t-titulo">
+      <div class="mb-4 flex items-center gap-3">
+        <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+        <h2 id="t-titulo" class="font-brand text-[17px] font-semibold tracking-[-0.01em]">Cartão novo</h2>
+      </div>
+      <div class="flex items-center gap-3 rounded-xl border border-ava-500 bg-ava-50 p-3.5 shadow-[inset_0_0_0_1px_var(--color-ava-500)]">
+        <span aria-hidden="true" class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+        <span class="min-w-0 flex-1"><b class="block text-[13.5px] font-semibold">Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;<span class="font-ui-mono">8275</span></b><span class="mt-0.5 block text-[12.5px] text-ink-2">Cartão salvo na sua conta</span></span>
+        <span class="grid h-[22px] w-[22px] flex-none place-items-center rounded-full bg-ava-600 text-white"><svg class="i h-3.5 w-3.5" aria-hidden="true"><use href="#i-check"/></svg><span class="sr-only">Selecionado</span></span>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm mt-2 -ml-2"><svg class="i h-3.5 w-3.5"><use href="#i-plus"/></svg>Usar outro cartão</button>
+      <div class="-mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50 px-5 py-3.5 max-md:flex-col-reverse max-md:items-stretch">
+        <a href="#s-troca" class="btn btn-ghost btn-md mr-auto max-md:mr-0">Cancelar</a>
+        <button type="button" class="btn btn-primary btn-lg max-md:whitespace-normal"><svg class="i h-4 w-4"><use href="#i-lock"/></svg>Usar Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;8275 na assinatura</button>
+      </div>
+    </section>
+    <aside class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card" aria-label="Assinatura">
+      <h3 class="font-brand text-[15px] font-semibold">Assinatura</h3>
+      <dl class="mt-3 flex flex-col gap-2 text-[13px]">
+        <div class="flex justify-between gap-3"><dt class="text-ink-3">Plano</dt><dd class="m-0">Business, mensal</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-ink-3">Cartão atual</dt><dd class="m-0">Cartão Visa •••• 2220</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-ink-3">Próxima cobrança</dt><dd class="m-0 font-ui-mono tabular-nums">08/01/2027</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-ink-3">Valor</dt><dd class="m-0 font-ui-mono tabular-nums">R$ 399,00</dd></div>
+      </dl>
+    </aside>
+  </div>
+</section>
+
+<!-- =================================================================== -->
+<!-- 6. Minha conta: Forma de pagamento                                  -->
+<!-- =================================================================== -->
+<section id="s-conta" class="flex flex-col gap-4">
+  <header>
+    <h2 class="font-brand text-[22px] font-semibold">6 · "Minha conta": cartão "Forma de pagamento"</h2>
+    <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Largura total (<code>lg:col-span-2</code>), entre "Alterar senha" e "Assistentes de IA (MCP)". "Remover cartão" abre a confirmação inline. Ela é interativa neste mockup: "Remover" leva ao estado vazio, e Escape ou "Cancelar" fecham a confirmação (spec §5).</p>
+  </header>
+  <div class="flex max-w-[1060px] flex-col gap-5 rounded-[14px] bg-white p-6 shadow-[0_30px_60px_-30px_rgba(20,27,86,.35)]">
+    <div>
+      <h1 class="font-brand text-[26px] font-semibold tracking-[-0.02em]">Minha conta</h1>
+      <p class="mt-1 text-[13.5px] text-ink-2">Seus dados de acesso, sua senha e a forma de pagamento.</p>
+    </div>
+
+    <!-- Com cartão (interativo) -->
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card" aria-labelledby="c-titulo" data-account>
+      <div class="mb-4 flex items-center gap-3">
+        <span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+        <div>
+          <h2 id="c-titulo" tabindex="-1" class="font-brand text-[17px] font-semibold tracking-[-0.01em] outline-none">Forma de pagamento</h2>
+          <p class="mt-[3px] text-[12.5px] text-ink-3">Cartão de crédito usado nas compras de planos e tokens.</p>
+        </div>
+      </div>
+
+      <div data-has-card>
+        <div class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 p-3.5">
+          <span aria-hidden="true" class="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-ava-50 text-ava-700"><svg class="i h-[18px] w-[18px]"><use href="#i-card"/></svg></span>
+          <div class="min-w-0 flex-[1_1_200px]">
+            <p class="m-0 text-[13.5px] font-semibold">Mastercard <span aria-hidden="true">••••</span><span class="sr-only">final</span>&nbsp;<span class="font-ui-mono tabular-nums">8275</span></p>
+            <p class="m-0 mt-0.5 text-[12.5px] text-ink-3">Salvo em <span class="font-ui-mono tabular-nums">09/12/2026</span></p>
+          </div>
+          <button type="button" id="conta-cartao-remover" class="btn btn-dangerGhost btn-sm max-md:w-full" aria-expanded="false" aria-controls="conta-cartao-confirmar" data-remove-open><svg class="i h-3.5 w-3.5"><use href="#i-trash"/></svg>Remover cartão</button>
+        </div>
+
+        <div id="conta-cartao-confirmar" role="region" aria-labelledby="conta-cartao-confirmar-titulo" hidden data-confirm class="mt-3.5 animate-modal-fade rounded-2xl border border-err-line bg-err-bg/50 p-4 motion-reduce:animate-none md:p-5">
+          <div class="flex items-center gap-3">
+            <span aria-hidden="true" class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[10px] bg-err-bg text-err"><svg class="i h-[18px] w-[18px]"><use href="#i-trash"/></svg></span>
+            <h3 id="conta-cartao-confirmar-titulo" tabindex="-1" class="m-0 font-brand text-[15px] font-semibold outline-none">Remover o cartão salvo?</h3>
+          </div>
+          <div class="mt-3 text-[13px] text-ink-2">As assinaturas já ativas continuam cobrando no cartão delas.</div>
+          <div class="mt-4 flex flex-wrap justify-end gap-2.5 max-md:flex-col-reverse max-md:[&>button]:w-full">
+            <button type="button" class="btn btn-secondary btn-md" data-confirm-cancel>Cancelar</button>
+            <button type="button" class="btn btn-danger btn-md" data-confirm-ok>Remover</button>
+          </div>
+        </div>
+      </div>
+
+      <div data-empty hidden class="flex items-start gap-3 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-3.5">
+        <svg class="i mt-px h-[18px] w-[18px] text-ink-3" aria-hidden="true"><use href="#i-card"/></svg>
+        <p class="m-0 text-[13px] text-ink-2">Nenhum cartão salvo. Você pode salvar um cartão ao pagar com cartão de crédito.</p>
+      </div>
+    </section>
+
+    <!-- Estados estáticos de referência -->
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <p class="m-0 mb-3 text-[11px] font-semibold tracking-[.06em] text-ink-3 uppercase">Referência · sem cartão salvo</p>
+        <div class="flex items-start gap-3 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-3.5">
+          <svg class="i mt-px h-[18px] w-[18px] text-ink-3" aria-hidden="true"><use href="#i-card"/></svg>
+          <p class="m-0 text-[13px] text-ink-2">Nenhum cartão salvo. Você pode salvar um cartão ao pagar com cartão de crédito.</p>
+        </div>
+      </section>
+      <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card">
+        <p class="m-0 mb-3 text-[11px] font-semibold tracking-[.06em] text-ink-3 uppercase">Referência · erro ao carregar</p>
+        <div class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13px] text-[#8a1a12]">
+          <svg class="i mt-px h-[18px] w-[18px]"><use href="#i-x"/></svg>
+          <div class="min-w-0 flex-1">Não foi possível carregar a forma de pagamento.</div>
+          <button type="button" class="btn btn-secondary btn-sm"><svg class="i h-3.5 w-3.5"><use href="#i-refresh"/></svg>Tentar de novo</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Toast (sonner) -->
+    <div role="status" data-toast hidden class="fixed right-6 bottom-6 z-50 flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-4 py-3 text-[13.5px] shadow-[0_24px_48px_-16px_rgb(20_27_86/0.35)]">
+      <svg class="i h-4 w-4 text-ok" aria-hidden="true"><use href="#i-check"/></svg>Cartão removido.
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+  // Seção 1: alterna cartão salvo ↔ formulário (só demonstração; spec §4.2–§4.3).
+  document.querySelectorAll('[data-saved-root]').forEach((root) => {
+    const card = root.closest('section');
+    const saved = root.querySelector('[data-mode="saved"]');
+    const form = root.querySelector('[data-mode="form"]');
+    const pSaved = card.querySelector('[data-primary-saved]');
+    const pForm = card.querySelector('[data-primary-form]');
+    root.querySelector('[data-use-other]').addEventListener('click', () => {
+      saved.hidden = true; form.hidden = false; pSaved.hidden = true; pForm.hidden = false;
+      form.querySelector('[data-use-saved]').focus();
+    });
+    root.querySelector('[data-use-saved]').addEventListener('click', () => {
+      form.hidden = true; saved.hidden = false; pForm.hidden = true; pSaved.hidden = false;
+      saved.querySelector('[data-use-other]').focus();
+    });
+  });
+
+  // Seção 2: aviso de substituição só com a caixa marcada.
+  const toggle = document.querySelector('[data-save-toggle]');
+  const warning = document.querySelector('[data-save-warning]');
+  toggle.addEventListener('change', () => {
+    warning.hidden = !toggle.checked;
+    toggle.setAttribute('aria-describedby', toggle.checked ? 'o-salvar-nota o-salvar-aviso' : 'o-salvar-nota');
+  });
+
+  // Seção 6: InlineConfirm de "Remover cartão".
+  const acc = document.querySelector('[data-account]');
+  const openBtn = acc.querySelector('[data-remove-open]');
+  const confirmBox = acc.querySelector('[data-confirm]');
+  const close = () => { confirmBox.hidden = true; openBtn.hidden = false; openBtn.focus(); };
+  openBtn.addEventListener('click', () => {
+    openBtn.hidden = true; confirmBox.hidden = false;
+    confirmBox.querySelector('h3').focus();
+  });
+  acc.querySelector('[data-confirm-cancel]').addEventListener('click', close);
+  confirmBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  acc.querySelector('[data-confirm-ok]').addEventListener('click', () => {
+    acc.querySelector('[data-has-card]').hidden = true;
+    acc.querySelector('[data-empty]').hidden = false;
+    acc.querySelector('#c-titulo').focus();
+    const toast = document.querySelector('[data-toast]');
+    toast.hidden = false; setTimeout(() => { toast.hidden = true; }, 2600);
+  });
+</script>
+</body>
+</html>

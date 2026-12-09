@@ -49,6 +49,15 @@ public class AgentPurchase
     /// <summary>Quando o credito ou o plano foi aplicado. Garante que se aplica uma vez so.</summary>
     public DateTime? AppliedAt { get; set; }
 
+    // ---------- Feature 034: cartao salvo ----------
+    /// <summary>Compra paga com o cartao salvo da conta (FR-013). Bandeira e final continuam em CardBrand/CardLast4.</summary>
+    public bool PaidWithSavedCard { get; set; }
+    /// <summary>
+    /// A compra salvou o cartao da conta (saveCard aceito, aprovado ou pendente; research R10). Se ela fechar sem
+    /// pagamento, o cartao salvo e apagado enquanto ainda for o dela (SavedCardService.ForgetSavedByPurchaseAsync).
+    /// </summary>
+    public bool SavedCardOnPurchase { get; set; }
+
     public Agent? Agent { get; set; }
     public User? User { get; set; }
     public AgentSubscription? Subscription { get; set; }

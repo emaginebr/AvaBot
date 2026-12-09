@@ -47,10 +47,10 @@ export const formatPlanTokens = (tokens: number) =>
 export const PLAN_TOKENS_LABEL = 'Tokens a cada 30 dias'
 
 /** Feature 033: item informativo do Max (não é um `PlanFeature`). */
-export const CONSULTING_LABEL = 'Consultoria personalizada'
+export const CONSULTING_LABEL = 'Personalizado'
 
 /** Rótulo curto da consultoria onde falta espaço (resumo compacto do checkout). */
-export const CONSULTING_SHORT_LABEL = 'Personalizável'
+export const CONSULTING_SHORT_LABEL = 'Personalizado'
 
 /** Texto da dica da consultoria (contracts/ui.md). */
 export const CONSULTING_TIP =

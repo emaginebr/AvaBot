@@ -43,6 +43,7 @@ import type { StepperStep } from '../../components/admin/ui/Stepper'
 import { useAgentPlan } from '../../hooks/useAgentPlan'
 import { REFUSED_MESSAGE, useCheckout } from '../../hooks/useCheckout'
 import type { CheckoutMethodError, CheckoutMode } from '../../hooks/useCheckout'
+import { useSavedCard } from '../../hooks/useSavedCard'
 import { useSubscription } from '../../hooks/useSubscription'
 import { useAgentStore } from '../../stores/useAgentStore'
 import { usePlanStore } from '../../stores/usePlanStore'
@@ -218,10 +219,15 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         ? { kind: 'subscription', agentId: agent.agentId, planKey, billingCycle: cycle, confirm: confirmOk }
         : null
 
+  // Feature 034: cartão salvo só para o dono e só antes da cobrança (FR-009).
+  const savedCardState = useSavedCard(purchaseId == null && isOwner)
+
   const checkout = useCheckout({
     mode,
     purchaseId,
     loadBilling: purchaseId == null && isOwner,
+    savedCard: savedCardState.card,
+    onSavedCardChanged: savedCardState.reload,
     onPurchase: (id) => {
       setCharged(true)
       // A cobrança existe: os passos 1 a 3 travam e a URL passa a ser `?compra=` (replace).
@@ -255,7 +261,10 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   const stepReady =
     step === 'pagamento' ||
     step === firstStep ||
-    (checkout.billingLoaded && (!needsPreview || currentPreview != null))
+    (checkout.billingLoaded &&
+      (!needsPreview || currentPreview != null) &&
+      // Feature 034: o passo 3 espera o cartão salvo, para não trocar o formulário pelo cartão na frente do usuário.
+      (step !== 'forma' || !isOwner || savedCardState.loaded))
 
   // A URL acompanha o passo resolvido pelas guardas.
   const resolvedUrlStep = step === 'pagamento' ? null : step
@@ -593,6 +602,13 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         onStartCharge={(m) => void checkout.startCharge(m)}
         onSubmitCard={checkout.submitCard}
         onBack={backFromMethod}
+        savedCard={savedCardState.card}
+        usingSavedCard={checkout.usingSavedCard}
+        onUseOtherCard={checkout.chooseOtherCard}
+        onUseSavedCard={checkout.chooseSavedCard}
+        onPayWithSavedCard={() => void checkout.payWithSavedCard()}
+        saveCard={checkout.saveCard}
+        onSaveCardChange={checkout.setSaveCard}
       />
     )
   } else {

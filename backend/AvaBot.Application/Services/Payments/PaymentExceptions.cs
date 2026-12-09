@@ -20,10 +20,28 @@ public class PaymentRefusedException : Exception
 
     public PaymentCheckoutInfo? Checkout { get; }
 
-    public PaymentRefusedException(PaymentCheckoutInfo? checkout) : base(DefaultMessage)
+    public PaymentRefusedException(PaymentCheckoutInfo? checkout) : this(checkout, DefaultMessage) { }
+
+    /// <summary>Feature 034: mensagem fixa propria (ex.: recusa do cartao salvo).</summary>
+    public PaymentRefusedException(PaymentCheckoutInfo? checkout, string message) : base(message)
     {
         Checkout = checkout;
     }
+}
+
+/// <summary>
+/// Feature 034: useSavedCard sem cartao salvo, ou com o cartao ligado a outro cliente do Asaas (o cartao e apagado):
+/// 400 saved_card_unavailable com mensagem fixa. Na troca do cartao da assinatura, o cartao salvo de outro cliente que
+/// nao o da assinatura tambem e 400 saved_card_unavailable, com a mensagem de "outro cadastro de pagador" (research R10).
+/// </summary>
+public class SavedCardUnavailableException : Exception
+{
+    public const string DefaultMessage = "Não há cartão salvo. Use outro cartão.";
+    public const string ErrorCode = "saved_card_unavailable";
+
+    public SavedCardUnavailableException() : base(DefaultMessage) { }
+
+    public SavedCardUnavailableException(string message) : base(message) { }
 }
 
 /// <summary>Ja existe uma compra pendente igual: 409 com o checkout dela.</summary>

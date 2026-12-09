@@ -28,6 +28,7 @@ public class PaymentApplyService
     private readonly ISubscriptionPaymentHook _subscriptions;
     private readonly IEmailNotificationService _emails;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly SavedCardService _savedCards;
     private readonly TimeProvider _time;
     private readonly ILogger<PaymentApplyService> _logger;
 
@@ -41,6 +42,7 @@ public class PaymentApplyService
         ISubscriptionPaymentHook subscriptions,
         IEmailNotificationService emails,
         IUnitOfWork unitOfWork,
+        SavedCardService savedCards,
         TimeProvider time,
         ILogger<PaymentApplyService> logger)
     {
@@ -53,6 +55,7 @@ public class PaymentApplyService
         _subscriptions = subscriptions;
         _emails = emails;
         _unitOfWork = unitOfWork;
+        _savedCards = savedCards;
         _time = time;
         _logger = logger;
     }
@@ -193,7 +196,8 @@ public class PaymentApplyService
 
     /// <summary>
     /// Fecha uma compra pendente como Refused, Expired ou Canceled (atomico: so se ainda estiver Pending). Devolve
-    /// true se mudou.
+    /// true se mudou. Feature 034 (research R10): se a compra salvou o cartao (saved_card_on_purchase), o cartao salvo
+    /// e apagado enquanto ainda for o dela (aviso de recusa ou reprovacao, conciliacao, cobranca cancelada).
     /// </summary>
     public async Task<bool> MarkAsync(AgentPurchase purchase, PurchasePaymentStatus status)
     {
@@ -210,6 +214,9 @@ public class PaymentApplyService
 
         _logger.LogInformation("Compra {PurchaseId} (cobranca {PaymentId}) marcada {Status}.",
             purchase.AgentPurchaseId, purchase.AsaasPaymentId, status.ToKey());
+
+        if (purchase.SavedCardOnPurchase)
+            await _savedCards.ForgetSavedByPurchaseAsync(purchase);
 
         try
         {

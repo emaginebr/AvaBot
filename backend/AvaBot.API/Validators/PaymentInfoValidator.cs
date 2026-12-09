@@ -6,7 +6,8 @@ namespace AvaBot.API.Validators;
 
 /// <summary>
 /// Corpo de pagamento comum (feature 032, contracts/api.md): forma, CPF/CNPJ opcional e, no cartao, cartao e
-/// titular. Mensagens fixas, sem {PropertyValue}; CascadeMode.Stop.
+/// titular. Feature 034: saveCard (so com cartao aberto) e useSavedCard (sem cartao nem titular). Mensagens fixas, sem
+/// {PropertyValue}; CascadeMode.Stop.
 /// </summary>
 public class PaymentInfoValidator : AbstractValidator<PaymentInfo>
 {
@@ -27,7 +28,22 @@ public class PaymentInfoValidator : AbstractValidator<PaymentInfo>
             .When(x => !string.IsNullOrWhiteSpace(x.CpfCnpj))
             .WithMessage(CpfCnpj.InvalidMessage);
 
-        When(x => PaymentEnumNames.ParsePaymentMethod(x.Method) == PaymentMethod.CreditCard, () =>
+        // Feature 034: saveCard e useSavedCard so no cartao de credito.
+        RuleFor(x => x)
+            .Must(x => !(x.SaveCard || x.UseSavedCard) || PaymentEnumNames.ParsePaymentMethod(x.Method) == PaymentMethod.CreditCard)
+            .WithMessage(SavedCardService.CreditCardOnlyMessage)
+            .OverridePropertyName(nameof(PaymentInfo.UseSavedCard));
+
+        // Cartao salvo: sem cartao, sem titular e sem saveCard (o token ja carrega o titular).
+        When(x => PaymentEnumNames.ParsePaymentMethod(x.Method) == PaymentMethod.CreditCard && x.UseSavedCard, () =>
+        {
+            RuleFor(x => x)
+                .Must(x => x.CreditCard == null && x.CreditCardHolder == null && !x.SaveCard)
+                .WithMessage(SavedCardService.SavedCardWithCardDataMessage)
+                .OverridePropertyName(nameof(PaymentInfo.UseSavedCard));
+        });
+
+        When(x => PaymentEnumNames.ParsePaymentMethod(x.Method) == PaymentMethod.CreditCard && !x.UseSavedCard, () =>
         {
             RuleFor(x => x.CreditCard)
                 .NotNull().WithMessage(TokenCheckoutService.CardRequiredMessage)

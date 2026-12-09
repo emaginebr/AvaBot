@@ -141,6 +141,10 @@ public class AgentPurchaseInfo
     [JsonPropertyName("card")]
     public CardSummaryInfo? Card { get; set; }
 
+    /// <summary>Feature 034: compra paga com o cartao salvo da conta (a forma continua "Cartao •••• {final}").</summary>
+    [JsonPropertyName("paidWithSavedCard")]
+    public bool PaidWithSavedCard { get; set; }
+
     /// <summary>Feature 032: vencimento da cobranca.</summary>
     [JsonPropertyName("dueDate")]
     public DateOnly? DueDate { get; set; }

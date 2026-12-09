@@ -3,11 +3,14 @@ import type { FormEvent } from 'react'
 import { useAuthStore } from '../../../stores/useAuthStore'
 import type { CreditCardHolderInfo, CreditCardInfo } from '../../../types/payment'
 import AdminIcon from '../AdminIcon'
+import Alert from '../ui/Alert'
 import Button from '../ui/Button'
+import Checkbox from '../ui/Checkbox'
 import Field from '../ui/Field'
 import { Input } from '../ui/Input'
 import { cx } from '../ui/cx'
 import CpfCnpjField from './CpfCnpjField'
+import SavedCardLabel from './SavedCardLabel'
 import {
   CARD_BRAND_LABELS,
   detectCardBrand,
@@ -54,6 +57,13 @@ interface CreditCardFormProps {
   onSubmit: (card: CreditCardInfo, holder: CreditCardHolderInfo) => Promise<CardSubmitOutcome>
   /** Trava o formulário (ex.: outra ação do diálogo em andamento). */
   disabled?: boolean
+  /** Feature 034: mostra a caixa "Salvar este cartão…" com a nota de segurança. */
+  showSaveOption?: boolean
+  /** Caixa "Salvar" controlada por quem usa (vai na requisição; a recusa a desmarca). */
+  saveCard?: boolean
+  onSaveCardChange?: (value: boolean) => void
+  /** Cartão já salvo: com a caixa marcada, aparece o aviso de substituição. */
+  replacesCard?: { brand: string | null; last4: string } | null
 }
 
 type FieldKey =
@@ -99,6 +109,10 @@ const CreditCardForm = ({
   defaultHolder,
   onSubmit,
   disabled = false,
+  showSaveOption = false,
+  saveCard = false,
+  onSaveCardChange,
+  replacesCard = null,
 }: CreditCardFormProps) => {
   const user = useAuthStore((state) => state.user)
   const [number, setNumber] = useState('')
@@ -208,6 +222,7 @@ const CreditCardForm = ({
   }
 
   const locked = disabled || submitting
+  const showReplaceWarning = showSaveOption && saveCard && replacesCard != null
 
   return (
     <form
@@ -395,6 +410,34 @@ const CreditCardForm = ({
           />
         </Field>
       </fieldset>
+
+      {showSaveOption && (
+        <div className="flex flex-col gap-2.5 border-t border-gray-100 pt-3.5">
+          <Checkbox
+            id={`${idPrefix}-salvar`}
+            checked={saveCard}
+            onChange={(event) => onSaveCardChange?.(event.target.checked)}
+            disabled={locked}
+            aria-describedby={cx(`${idPrefix}-salvar-nota`, showReplaceWarning && `${idPrefix}-salvar-aviso`)}
+            label="Salvar este cartão para as próximas compras"
+            className="has-disabled:cursor-not-allowed has-disabled:opacity-50"
+          />
+          <p id={`${idPrefix}-salvar-nota`} className="m-0 flex items-start gap-2 text-[12.5px] text-ink-3">
+            <AdminIcon name="lock" className="mt-px h-3.5 w-3.5 flex-none text-ink-3" />
+            <span>
+              Guardamos só uma referência segura do Asaas, a bandeira e o final. O número e o código de segurança não ficam no
+              AvaBot.
+            </span>
+          </p>
+          {showReplaceWarning && replacesCard && (
+            <div id={`${idPrefix}-salvar-aviso`}>
+              <Alert tone="warn" live>
+                Este cartão vai substituir o <SavedCardLabel card={replacesCard} /> salvo.
+              </Alert>
+            </div>
+          )}
+        </div>
+      )}
 
       {!hideSubmit && (
         <>

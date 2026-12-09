@@ -567,6 +567,7 @@ public class SubscriptionServiceTest
     public async Task UpdateCard_ShouldSendTheCard_StoreOnlyBrandAndLast4()
     {
         var subscription = _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
         AsaasSubscriptionCreditCardRequest? sent = null;
         string? sentNumber = null;
         _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync("sub_1", It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
@@ -592,6 +593,7 @@ public class SubscriptionServiceTest
     public async Task UpdateCard_ShouldUseTheTypedLast4_WhenTheAsaasDoesNotReturnIt()
     {
         _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
         _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync("sub_1", It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_1" });
 
@@ -605,6 +607,7 @@ public class SubscriptionServiceTest
     public async Task UpdateCard_ShouldThrow402_WhenTheCardIsRefused()
     {
         var subscription = _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
         subscription.CardLast4 = "1234";
         _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
@@ -619,6 +622,7 @@ public class SubscriptionServiceTest
     public async Task UpdateCard_ShouldThrowAFixedBadRequest_WhenTheAsaasRejectsTheData()
     {
         _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
         _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_postalCode" }));
 
@@ -642,6 +646,229 @@ public class SubscriptionServiceTest
     {
         _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
         _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+
+        await Assert.ThrowsAsync<PaymentUnavailableException>(() => Sut.UpdateCardAsync(AgentId, OwnerId, TestCard(), TestHolder(), RemoteIp));
+    }
+
+    // ---------- Troca de cartao com o cartao salvo (feature 034, T024) ----------
+
+    private const string NewToken = "tok_novo_9d1e3f5a-7b2c-4e8d-a6f0-2b4c6d8e0f11";
+    private const string SavedToken = "tok_salvo_1f3e5d7c-9b0a-4c2e-8d6f-4a2c0e8b6d22";
+
+    private (string? Token, string? Number, bool Holder, string? Ip) _cardSent;
+
+    private void CardUpdateReturns(AsaasCreditCardResult? card = null) =>
+        _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync("sub_1", It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<string, AsaasSubscriptionCreditCardRequest, CancellationToken>((_, r, _) =>
+                _cardSent = (r.CreditCardToken, r.CreditCard?.Number, r.CreditCardHolderInfo != null, r.RemoteIp))
+            .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_1", CreditCard = card });
+
+    private void WithSavedCard()
+    {
+        _ctx.Owner.CpfCnpj = ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
+        {
+            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            CreatedAt = Now.AddDays(-2)
+        });
+    }
+
+    [Fact]
+    public async Task UpdateCard_WithSavedCard_ShouldSendTheToken_WithoutTheCard()
+    {
+        WithSavedCard();
+        var subscription = _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+        subscription.CardLast4 = "1111";
+        CardUpdateReturns();
+
+        var card = await Sut.UpdateCardAsync(AgentId, OwnerId, new SubscriptionCardUpdateInfo { UseSavedCard = true }, RemoteIp);
+
+        Assert.Equal((SavedToken, (string?)null, false, RemoteIp), _cardSent);
+        Assert.Equal("4242", card.Last4);
+        Assert.Equal("VISA", card.Brand);
+        Assert.Null(card.CardSaved);
+        Assert.Null(card.CardSavedMessage);
+        Assert.Equal("4242", subscription.CardLast4);
+        Assert.Equal("VISA", subscription.CardBrand);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateCard_WithSaveCard_ShouldSendTheNewToken_AndSaveTheCard()
+    {
+        _ctx.Owner.CpfCnpj = ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasTokenizeResult { CreditCardToken = NewToken, CreditCardBrand = "MASTERCARD", CreditCardNumber = "8829" });
+        UserSavedCard? saved = null;
+        _ctx.SavedCardRepo.Setup(r => r.UpsertAsync(It.IsAny<UserSavedCard>()))
+            .Callback<UserSavedCard>(c => saved = c).ReturnsAsync((UserSavedCard c) => c);
+        CardUpdateReturns();
+
+        var card = await Sut.UpdateCardAsync(AgentId, OwnerId,
+            new SubscriptionCardUpdateInfo { CreditCard = TestCard(), CreditCardHolder = TestHolder(), SaveCard = true }, RemoteIp);
+
+        Assert.Equal((NewToken, (string?)null, false, RemoteIp), _cardSent);
+        Assert.Equal("8829", card.Last4);
+        Assert.Equal("MASTERCARD", card.Brand);
+        Assert.True(card.CardSaved);
+        Assert.Equal(SavedCardService.CardSavedMessage, card.CardSavedMessage);
+        Assert.Equal("enc:" + NewToken, saved!.TokenEncrypted);
+        Assert.Equal("cus_1", saved.AsaasCustomerId);
+    }
+
+    [Fact]
+    public async Task UpdateCard_WithSaveCard_ShouldUseTheOpenCard_AndAnswerNotSaved_WhenTheTokenizationFails()
+    {
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: proibido.", HttpStatusCode.Forbidden, new[] { "invalid_action" }));
+        CardUpdateReturns(new AsaasCreditCardResult { CreditCardNumber = "8829", CreditCardBrand = "MASTERCARD" });
+
+        var card = await Sut.UpdateCardAsync(AgentId, OwnerId,
+            new SubscriptionCardUpdateInfo { CreditCard = TestCard(), CreditCardHolder = TestHolder(), SaveCard = true }, RemoteIp);
+
+        Assert.Equal(((string?)null, "5162306219378829", true, RemoteIp), _cardSent);
+        Assert.False(card.CardSaved);
+        Assert.Equal(SavedCardService.CardNotSavedMessage, card.CardSavedMessage);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateCard_WithSavedCard_Refused_ShouldKeepTheCard_AndAnswerTheSavedCardMessage()
+    {
+        WithSavedCard();
+        var subscription = _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+        subscription.CardLast4 = "1111";
+        _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        var ex = await Assert.ThrowsAsync<PaymentRefusedException>(() =>
+            Sut.UpdateCardAsync(AgentId, OwnerId, new SubscriptionCardUpdateInfo { UseSavedCard = true }, RemoteIp));
+
+        Assert.Equal("O cartão salvo foi recusado. Use outro cartão.", ex.Message);
+        Assert.Null(ex.Checkout);
+        Assert.Equal("1111", subscription.CardLast4);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateCard_WithSaveCard_Refused_ShouldNotSaveTheCard()
+    {
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasTokenizeResult { CreditCardToken = NewToken, CreditCardBrand = "MASTERCARD", CreditCardNumber = "8829" });
+        _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        var ex = await Assert.ThrowsAsync<PaymentRefusedException>(() => Sut.UpdateCardAsync(AgentId, OwnerId,
+            new SubscriptionCardUpdateInfo { CreditCard = TestCard(), CreditCardHolder = TestHolder(), SaveCard = true }, RemoteIp));
+
+        Assert.Equal(PaymentRefusedException.DefaultMessage, ex.Message);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateCard_WithSavedCard_ShouldThrowUnavailable_WithoutCallingTheAsaas_WhenThereIsNone()
+    {
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+
+        await Assert.ThrowsAsync<SavedCardUnavailableException>(() =>
+            Sut.UpdateCardAsync(AgentId, OwnerId, new SubscriptionCardUpdateInfo { UseSavedCard = true }, RemoteIp));
+
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionCreditCardAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionCreditCardRequest>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateCard_ShouldRefuseTheSavedCard_TogetherWithCardData()
+    {
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => Sut.UpdateCardAsync(AgentId, OwnerId,
+            new SubscriptionCardUpdateInfo { CreditCard = TestCard(), CreditCardHolder = TestHolder(), UseSavedCard = true }, RemoteIp));
+
+        Assert.Equal(SavedCardService.SavedCardWithCardDataMessage, ex.Message);
+    }
+
+    // ---------- Troca de cartao com o cliente da assinatura divergente (research R10) ----------
+
+    [Fact]
+    public async Task UpdateCard_WithSavedCard_ShouldRefuse_WhenTheSavedCardIsOfAnotherCustomer_WithoutDeletingIt()
+    {
+        WithSavedCard(); // cartao salvo do cus_1 (cliente atual)
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription(customer: "cus_old"); // assinatura feita com o cliente anterior
+
+        var ex = await Assert.ThrowsAsync<SavedCardUnavailableException>(() =>
+            Sut.UpdateCardAsync(AgentId, OwnerId, new SubscriptionCardUpdateInfo { UseSavedCard = true }, RemoteIp));
+
+        Assert.Equal("O cartão salvo é de outro cadastro de pagador. Use outro cartão.", ex.Message);
+        Assert.Equal(SavedCardService.SavedCardOtherCustomerMessage, ex.Message);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionCreditCardAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionCreditCardRequest>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("cus_1")]  // cliente atual diferente do da assinatura
+    [InlineData(null)]     // sem cliente atual
+    public async Task UpdateCard_WithSaveCard_ShouldTokenizeWithTheSubscriptionCustomer_AndNotSave_WhenItIsNotTheCurrentOne(string? current)
+    {
+        _ctx.Owner.AsaasCustomerId = current;
+        var subscription = _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription(customer: "cus_old");
+        string? tokenizedFor = null;
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<AsaasTokenizeRequest, CancellationToken>((r, _) => tokenizedFor = r.Customer)
+            .ReturnsAsync(new AsaasTokenizeResult { CreditCardToken = NewToken, CreditCardBrand = "MASTERCARD", CreditCardNumber = "8829" });
+        CardUpdateReturns();
+
+        var card = await Sut.UpdateCardAsync(AgentId, OwnerId,
+            new SubscriptionCardUpdateInfo { CreditCard = TestCard(), CreditCardHolder = TestHolder(), SaveCard = true }, RemoteIp);
+
+        Assert.Equal("cus_old", tokenizedFor);
+        Assert.Equal((NewToken, (string?)null, false, RemoteIp), _cardSent);
+        Assert.Equal("8829", card.Last4);
+        Assert.Equal("8829", subscription.CardLast4);
+        Assert.False(card.CardSaved);
+        Assert.Equal(SavedCardService.CardNotSavedMessage, card.CardSavedMessage);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateCard_WithSavedCard_ShouldUseIt_WhenItIsOfTheSubscriptionCustomer()
+    {
+        WithSavedCard();
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription(customer: "cus_1");
+        CardUpdateReturns();
+
+        var card = await Sut.UpdateCardAsync(AgentId, OwnerId, new SubscriptionCardUpdateInfo { UseSavedCard = true }, RemoteIp);
+
+        Assert.Equal(SavedToken, _cardSent.Token);
+        Assert.Equal("4242", card.Last4);
+    }
+
+    [Fact]
+    public async Task UpdateCard_ShouldThrowUnavailable_WhenTheSubscriptionCannotBeReadInTheAsaas()
+    {
+        _ctx.SeedSubscription();
+        _ctx.AsaasMock.Setup(a => a.GetSubscriptionAsync("sub_1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: HTTP 500.", HttpStatusCode.InternalServerError));
 
         await Assert.ThrowsAsync<PaymentUnavailableException>(() => Sut.UpdateCardAsync(AgentId, OwnerId, TestCard(), TestHolder(), RemoteIp));
     }

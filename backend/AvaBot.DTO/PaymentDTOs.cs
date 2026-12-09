@@ -101,7 +101,18 @@ public class PaymentInfo
     [JsonPropertyName("creditCardHolder")]
     public CreditCardHolderInfo? CreditCardHolder { get; set; }
 
-    public override string ToString() => $"PaymentInfo({Method})";
+    /// <summary>
+    /// Feature 034: salvar o cartao para as proximas compras (consentimento explicito). So com credit_card e cartao
+    /// aberto. O cartao so e salvo se o pagamento for aprovado.
+    /// </summary>
+    [JsonPropertyName("saveCard")]
+    public bool SaveCard { get; set; }
+
+    /// <summary>Feature 034: pagar com o cartao salvo da conta. Com true, creditCard e creditCardHolder vazios.</summary>
+    [JsonPropertyName("useSavedCard")]
+    public bool UseSavedCard { get; set; }
+
+    public override string ToString() => $"PaymentInfo({Method}, saveCard={SaveCard}, useSavedCard={UseSavedCard})";
 }
 
 /// <summary>Cartao (numero, nome, validade e CCV). Nunca gravado, logado nem devolvido.</summary>
@@ -194,6 +205,17 @@ public class PaymentCheckoutInfo
 
     [JsonPropertyName("message")]
     public string? Message { get; set; }
+
+    /// <summary>
+    /// Feature 034: nulo sem saveCard; true se o cartao foi salvo; false se nao foi possivel salva-lo (a compra
+    /// seguiu normalmente).
+    /// </summary>
+    [JsonPropertyName("cardSaved")]
+    public bool? CardSaved { get; set; }
+
+    /// <summary>Feature 034: mensagem do resultado de salvar o cartao; nulo sem saveCard.</summary>
+    [JsonPropertyName("cardSavedMessage")]
+    public string? CardSavedMessage { get; set; }
 }
 
 public class PixDisplayInfo
@@ -232,6 +254,31 @@ public class CardSummaryInfo
 
     [JsonPropertyName("last4")]
     public string? Last4 { get; set; }
+
+    /// <summary>Feature 034, so na troca do cartao da assinatura: nulo sem saveCard (omitido no JSON).</summary>
+    [JsonPropertyName("cardSaved")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CardSaved { get; set; }
+
+    /// <summary>Feature 034, so na troca do cartao da assinatura: nulo sem saveCard (omitido no JSON).</summary>
+    [JsonPropertyName("cardSavedMessage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CardSavedMessage { get; set; }
+}
+
+/// <summary>
+/// GET me/saved-card (feature 034): so a bandeira, o final e a data em que foi salvo. O token nunca sai da API.
+/// </summary>
+public class SavedCardInfo
+{
+    [JsonPropertyName("brand")]
+    public string Brand { get; set; } = string.Empty;
+
+    [JsonPropertyName("last4")]
+    public string Last4 { get; set; } = string.Empty;
+
+    [JsonPropertyName("createdAt")]
+    public DateTime CreatedAt { get; set; }
 }
 
 /// <summary>Preco de um pacote de tokens (research R3).</summary>
@@ -389,5 +436,13 @@ public class SubscriptionCardUpdateInfo
     [JsonPropertyName("creditCardHolder")]
     public CreditCardHolderInfo? CreditCardHolder { get; set; }
 
-    public override string ToString() => "SubscriptionCardUpdateInfo(***)";
+    /// <summary>Feature 034: salvar o novo cartao (so com cartao aberto); salvo quando a troca da certo.</summary>
+    [JsonPropertyName("saveCard")]
+    public bool SaveCard { get; set; }
+
+    /// <summary>Feature 034: usar o cartao salvo na assinatura. Com true, creditCard e creditCardHolder vazios.</summary>
+    [JsonPropertyName("useSavedCard")]
+    public bool UseSavedCard { get; set; }
+
+    public override string ToString() => $"SubscriptionCardUpdateInfo(***, saveCard={SaveCard}, useSavedCard={UseSavedCard})";
 }

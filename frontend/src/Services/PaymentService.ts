@@ -6,6 +6,7 @@ import type {
   PaymentCheckoutInfo,
   PaymentInfo,
   PaymentResult,
+  SavedCardInfo,
   SubscriptionCardResultInfo,
   SubscriptionCardUpdateInfo,
   SubscriptionCheckoutInfo,
@@ -136,13 +137,23 @@ export const PaymentService = {
   cancelSubscription: (agentId: number): Promise<PaymentResult<AgentSubscriptionInfo>> =>
     request<AgentSubscriptionInfo>('cancelSubscription', `/agents/${agentId}/subscription`, { method: 'DELETE' }),
 
-  /** Troca o cartão das próximas cobranças; devolve só a bandeira e o final. */
+  /** Feature 034: cartão salvo da conta (bandeira, final e data); `dados` nulo sem cartão. */
+  getSavedCard: (): Promise<PaymentResult<SavedCardInfo | null>> =>
+    request<SavedCardInfo | null>('getSavedCard', '/me/saved-card'),
+
+  /** Feature 034: remove o cartão salvo (200 "Cartão removido.", mesmo sem cartão). */
+  deleteSavedCard: (): Promise<PaymentResult<null>> => request<null>('deleteSavedCard', '/me/saved-card', { method: 'DELETE' }),
+
+  /**
+   * Troca o cartão das próximas cobranças (cartão novo ou `useSavedCard`); devolve a bandeira, o final
+   * e, com `saveCard`, `cardSaved`/`cardSavedMessage`. 402 recusado; 400 `saved_card_unavailable`.
+   */
   updateSubscriptionCard: async (agentId: number, info: SubscriptionCardUpdateInfo): Promise<PaymentResult<CardSummaryInfo>> => {
     const result = await request<SubscriptionCardResultInfo>('updateSubscriptionCard', `/agents/${agentId}/subscription/card`, {
       method: 'PUT',
       body: JSON.stringify(info),
     })
-    // 200 com { card: { brand, last4 } }; nos erros, `dados` vem nulo.
+    // 200 com { card: { brand, last4, cardSaved?, cardSavedMessage? } }; nos erros, `dados` vem nulo.
     return { ...result, dados: (result.sucesso ? (result.dados?.card ?? null) : null) as CardSummaryInfo }
   },
 }

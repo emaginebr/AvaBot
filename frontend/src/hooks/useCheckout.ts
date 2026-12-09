@@ -10,9 +10,15 @@ import type {
   PaymentInfo,
   PaymentMethod,
   PaymentResult,
+  SavedCardInfo,
   SubscriptionConflictInfo,
 } from '../types/payment'
-import { PAYMENT_ERROR_CODES, isPaymentCheckout } from '../types/payment'
+import {
+  PAYMENT_ERROR_CODES,
+  SAVED_CARD_REFUSED_MESSAGE,
+  SAVED_CARD_UNAVAILABLE_MESSAGE,
+  isPaymentCheckout,
+} from '../types/payment'
 import type { BillingCycle } from '../types/plan'
 import { usePaymentStatus } from './usePaymentStatus'
 
@@ -43,6 +49,8 @@ export interface CheckoutMethodError {
   message: string
   /** 503: mostra "Tentar de novo". */
   retry: boolean
+  /** Feature 034: o cartão salvo foi recusado ou sumiu; o formulário abre com o foco no número. */
+  focusCardNumber?: boolean
 }
 
 interface UseCheckoutOptions {
@@ -58,6 +66,17 @@ interface UseCheckoutOptions {
   onConfirmationRequired: () => void
   /** A compra foi paga. Chamado uma vez por compra. */
   onPaid?: (checkout: PaymentCheckoutInfo) => void
+  /** Feature 034: cartão salvo da conta (só bandeira e final); nulo sem cartão ou para quem não é dono. */
+  savedCard?: SavedCardInfo | null
+  /** Feature 034: o cartão salvo mudou (foi salvo agora ou deixou de existir): a página o recarrega. */
+  onSavedCardChanged?: () => void
+}
+
+/** Toast do resultado de "Salvar este cartão" (feature 034, design §4.7). */
+export const notifyCardSaved = (info: { cardSaved?: boolean | null; cardSavedMessage?: string | null } | null | undefined) => {
+  if (!info || info.cardSaved == null) return
+  if (info.cardSaved) toast.success(info.cardSavedMessage || 'Cartão salvo para as próximas compras.')
+  else toast.warning(info.cardSavedMessage || 'Não foi possível salvar o cartão. A compra foi concluída normalmente.')
 }
 
 /**
@@ -68,7 +87,16 @@ interface UseCheckoutOptions {
  * Os dados do cartão só passam por `submitCard`, direto do formulário para a requisição: não entram
  * em estado, store, storage, URL nem log.
  */
-export const useCheckout = ({ mode, purchaseId, loadBilling, onPurchase, onConfirmationRequired, onPaid }: UseCheckoutOptions) => {
+export const useCheckout = ({
+  mode,
+  purchaseId,
+  loadBilling,
+  onPurchase,
+  onConfirmationRequired,
+  onPaid,
+  savedCard = null,
+  onSavedCardChanged,
+}: UseCheckoutOptions) => {
   const [billing, setBilling] = useState<{ hasCpfCnpj: boolean } | null>(null)
   const [payerCpfCnpj, setPayerCpfCnpj] = useState('')
   const [payerError, setPayerError] = useState<string | undefined>()
@@ -84,8 +112,15 @@ export const useCheckout = ({ mode, purchaseId, loadBilling, onPurchase, onConfi
   const [notice, setNotice] = useState<{ purchaseId: number; message: string } | null>(null)
   const [canceling, setCanceling] = useState(false)
   const [refusedSeen, setRefusedSeen] = useState<number | null>(null)
+  /** Feature 034: com cartão salvo, o formulário de outro cartão está aberto. */
+  const [useOtherCard, setUseOtherCard] = useState(false)
+  /** Feature 034: caixa "Salvar este cartão…" (desmarcada a cada abertura do formulário e na recusa). */
+  const [saveCard, setSaveCard] = useState(false)
   // Trava síncrona contra duplo envio (o estado só muda no próximo render).
   const startingRef = useRef(false)
+
+  /** Cartão salvo selecionado (há cartão e o formulário de outro cartão não está aberto). */
+  const usingSavedCard = savedCard != null && !useOtherCard
 
   const status = usePaymentStatus(purchaseId, initialCheckout)
   const checkout = status.checkout
@@ -149,14 +184,40 @@ export const useCheckout = ({ mode, purchaseId, loadBilling, onPurchase, onConfi
   }
 
   /** Trata a resposta do início; devolve o que o formulário do cartão deve limpar. */
-  const handleStartResult = (result: PaymentResult<PaymentCheckoutInfo | SubscriptionConflictInfo>): CardSubmitOutcome => {
-    if (result.sucesso && isPaymentCheckout(result.dados)) {
-      if (result.dados.status === 'refused') {
+  const handleStartResult = (
+    result: PaymentResult<PaymentCheckoutInfo | SubscriptionConflictInfo>,
+    usedSavedCard = false,
+  ): CardSubmitOutcome => {
+    /**
+     * Recusa no cartão. Com o cartão salvo: abre o formulário de outro cartão com o alerta (o cartão
+     * continua salvo). Em qualquer recusa, a caixa "Salvar" fica desmarcada.
+     */
+    const refuse = (message: string | null): CardSubmitOutcome => {
+      setSaveCard(false)
+      if (usedSavedCard) {
+        setUseOtherCard(true)
+        setMethodError({ message: message || SAVED_CARD_REFUSED_MESSAGE, retry: false, focusCardNumber: true })
+      } else {
         setMethodError({ message: REFUSED_MESSAGE, retry: false })
-        return 'refused'
       }
+      return 'refused'
+    }
+
+    if (result.sucesso && isPaymentCheckout(result.dados)) {
+      if (result.dados.status === 'refused') return refuse(null)
+      notifyCardSaved(result.dados)
+      if (result.dados.cardSaved) onSavedCardChanged?.()
       showResult(result.dados)
       return 'success'
+    }
+
+    // Feature 034: o cartão salvo sumiu (removido em outra aba ou ligado a outro cliente).
+    if (result.httpStatus === 400 && result.erros.includes(PAYMENT_ERROR_CODES.savedCardUnavailable)) {
+      setSaveCard(false)
+      setUseOtherCard(true)
+      setMethodError({ message: result.mensagem || SAVED_CARD_UNAVAILABLE_MESSAGE, retry: false, focusCardNumber: true })
+      onSavedCardChanged?.()
+      return 'failed'
     }
 
     if (result.httpStatus === 409) {
@@ -181,10 +242,7 @@ export const useCheckout = ({ mode, purchaseId, loadBilling, onPurchase, onConfi
       return 'failed'
     }
 
-    if (result.httpStatus === 402) {
-      setMethodError({ message: REFUSED_MESSAGE, retry: false })
-      return 'refused'
-    }
+    if (result.httpStatus === 402) return refuse(usedSavedCard ? result.mensagem : null)
     if (result.httpStatus === 503) {
       setMethodError({ message: PAYMENT_UNAVAILABLE_MESSAGE, retry: true })
       return 'failed'
@@ -220,12 +278,43 @@ export const useCheckout = ({ mode, purchaseId, loadBilling, onPurchase, onConfi
     setMethodError(null)
     setCardBusy(true)
     try {
-      const request = sendPayment({ ...basePayment('credit_card'), creditCard: card, creditCardHolder: holder })
+      const request = sendPayment({ ...basePayment('credit_card'), creditCard: card, creditCardHolder: holder, saveCard })
       return request ? handleStartResult(await request) : 'failed'
     } finally {
       startingRef.current = false
       setCardBusy(false)
     }
+  }
+
+  /**
+   * Feature 034: cobra no cartão salvo (sem dados de cartão nem de titular). A trava síncrona impede a
+   * segunda cobrança num clique duplo, antes de o botão ficar desabilitado.
+   */
+  const payWithSavedCard = async () => {
+    if (!mode || !savedCard || startingRef.current) return
+    startingRef.current = true
+    setMethodError(null)
+    setCardBusy(true)
+    try {
+      const request = sendPayment({ ...basePayment('credit_card'), useSavedCard: true, saveCard: false })
+      if (request) handleStartResult(await request, true)
+    } finally {
+      startingRef.current = false
+      setCardBusy(false)
+    }
+  }
+
+  /** "Usar outro cartão": abre o formulário com a caixa "Salvar" desmarcada. */
+  const chooseOtherCard = () => {
+    setSaveCard(false)
+    setUseOtherCard(true)
+  }
+
+  /** "Usar o cartão salvo": fecha o formulário e limpa o alerta. */
+  const chooseSavedCard = () => {
+    setUseOtherCard(false)
+    setSaveCard(false)
+    setMethodError(null)
   }
 
   /** "Tentar de novo" do 503: PIX e boleto geram de novo; no cartão, o usuário reenvia o formulário. */
@@ -311,6 +400,13 @@ export const useCheckout = ({ mode, purchaseId, loadBilling, onPurchase, onConfi
     startCharge,
     submitCard,
     retry,
+    /** Feature 034: cartão salvo selecionado (sem formulário nem dados do titular). */
+    usingSavedCard,
+    payWithSavedCard,
+    chooseOtherCard,
+    chooseSavedCard,
+    saveCard,
+    setSaveCard,
     status,
     checkout,
     /** A compra exibida foi criada neste checkout (e não aberta pela URL). */

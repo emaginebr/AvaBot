@@ -1,8 +1,9 @@
 # Pagamentos (Asaas)
 
 > Cobrança dos planos e dos pacotes de tokens pelo Asaas: formas de pagamento, preço dos tokens,
-> assinatura recorrente com períodos de 30 dias, conta congelada no atraso, avisos (webhook) e
-> conciliação, dados sensíveis, configuração e testes no Sandbox (features 032 e 033).
+> assinatura recorrente com períodos de 30 dias, conta congelada no atraso, cartão de crédito salvo,
+> avisos (webhook) e conciliação, dados sensíveis, configuração e testes no Sandbox (features 032, 033
+> e 034).
 
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-09
@@ -31,6 +32,10 @@ Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails 
 > ao Gratuito: a **conta fica congelada** até o pagamento. Os tokens comprados viram um **lote válido
 > por 30 dias**. Preços novos dos planos em [PLANS.md](PLANS.md#catálogo-e-preços).
 
+> **Feature 034.** O dono pode **salvar o cartão de crédito**, com consentimento, para comprar tokens,
+> assinar, fazer upgrade e trocar o cartão da assinatura sem redigitar. Só o token do Asaas fica
+> guardado, cifrado, com a bandeira e o final. Veja [Cartão salvo](#cartão-salvo).
+
 ---
 
 ## Formas de pagamento
@@ -39,11 +44,12 @@ Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails 
 |---|---|---|---|---|
 | PIX | `pix` | QR Code, "Copiar código PIX", valor e validade | 24 horas | na confirmação (segundos) |
 | Boleto | `boleto` | linha digitável, "Baixar boleto (PDF)" e vencimento | vence em 3 dias corridos; compensação em até 3 dias úteis | na compensação |
-| Cartão de crédito | `credit_card` | formulário no próprio diálogo de pagamento | à vista, sem parcelamento | na hora, se aprovado |
+| Cartão de crédito | `credit_card` | formulário no próprio diálogo de pagamento, ou o cartão salvo da conta (feature 034) | à vista, sem parcelamento | na hora, se aprovado |
 
 - **Sem redirecionamento**: nenhuma página do Asaas é aberta, nem em nova aba nem em quadro embutido.
   No cartão, a pessoa preenche número, nome impresso, validade, CVV e os dados do titular (nome, email,
-  CPF ou CNPJ, CEP, número do endereço e telefone) no painel do AvaBot. O único link externo é o PDF do
+  CPF ou CNPJ, CEP, número do endereço e telefone) no painel do AvaBot. Com um
+  [cartão salvo](#cartão-salvo), ela só confirma o pagamento. O único link externo é o PDF do
   boleto, para baixar; ele não é uma página de pagamento.
 - **Cartão de débito: fora por ora.** No Asaas, o débito só funciona na fatura hospedada por ele, o
   que contraria a regra de não redirecionar. Fica para uma feature futura.
@@ -61,6 +67,180 @@ Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails 
 - **Tela que se atualiza sozinha**: com o diálogo aberto, o painel consulta
   `GET purchases/{id}/payment` a cada 3 segundos, por até 30 minutos, e mostra "Pagamento confirmado"
   sem recarregar a página.
+
+---
+
+## Cartão salvo
+
+Feature 034. Até a feature 033, cada compra com cartão exigia o cartão completo. Agora o usuário pode
+**salvar o cartão** e pagar as próximas compras só com a confirmação. A renovação da assinatura não
+muda: o próprio Asaas continua cobrando o cartão que já está nela.
+
+### Consentimento
+
+- O formulário do cartão tem a caixa **"Salvar este cartão para as próximas compras"**, **desmarcada
+  por padrão**. Nenhum cartão é salvo sem a caixa marcada.
+- A caixa aparece nos quatro fluxos com cartão: pacote de tokens, assinatura nova, upgrade (ou troca de
+  mensal para anual) e troca do cartão da assinatura.
+- Se a conta já tem um cartão salvo, o formulário avisa: "Este cartão vai substituir o Visa •••• 2220
+  salvo.".
+- Com cartão salvo, o checkout vem com ele selecionado ("Mastercard •••• 8275") e oferece "Usar outro
+  cartão". A cobrança só sai pelo botão **"Pagar {valor} com {bandeira} •••• {final}"**. O CVV não é
+  pedido de novo, porque a cobrança com o token do Asaas não o aceita.
+- O cartão é **da conta** (usuário), não do agente, e só aparece no checkout dos agentes de que o
+  usuário é dono.
+- PIX e boleto não mudam.
+
+### O que é guardado
+
+Tabela `avabot_user_saved_cards` (migração `AddUserSavedCards`), com **no máximo um cartão por
+usuário** (índice único `ux_user_saved_cards_user` em `user_id`):
+
+| Coluna | Conteúdo |
+|---|---|
+| `saved_card_id` | identificador |
+| `user_id` | dono do cartão (`avabot_users`) |
+| `asaas_customer_id` | cliente do Asaas que gerou o token |
+| `token_encrypted` | `creditCardToken` do Asaas **cifrado com o `ISecretProtector`** (AES-GCM, a mesma chave das credenciais de integrações) |
+| `brand` | bandeira normalizada em maiúsculas (ex.: `MASTERCARD`) |
+| `last4` | 4 últimos dígitos |
+| `created_at` / `updated_at` | UTC; `updated_at` muda na substituição |
+
+- **Número, validade e CVV continuam nunca guardados**, como na feature 032.
+- O token **nunca sai da API**: não é devolvido em resposta, não vai ao navegador e não é logado. Os
+  logs registram só o id do usuário e a bandeira.
+- Salvar outro cartão **substitui** a linha (`UPSERT` por `user_id`). Remover é `DELETE`: o token
+  não fica guardado depois de removido.
+- Um cartão salvo em homologação (Sandbox) não existe em produção, e vice-versa.
+
+### Fluxo
+
+O corpo de pagamento (`PaymentInfo`) e o da troca de cartão (`SubscriptionCardUpdateInfo`) ganharam
+dois campos, ambos opcionais e falsos por padrão:
+
+- **`saveCard`**: salvar o cartão digitado. Vale só com `method = credit_card` e o cartão aberto
+  (`creditCard` e `creditCardHolder`).
+- **`useSavedCard`**: pagar com o cartão salvo. Vale só com `method = credit_card`, com `creditCard` e
+  `creditCardHolder` vazios e `saveCard` falso (o token já carrega os dados do titular).
+
+**Com `saveCard`** (`SavedCardService.PrepareAsync` e `CommitAsync`):
+
+1. Antes de cobrar, a API **tokeniza** o cartão no Asaas (`POST creditCard/tokenizeCreditCard`, com
+   `customer`, `creditCard`, `creditCardHolderInfo` e `remoteIp`), que devolve o token, a bandeira e o
+   final.
+2. A cobrança (`POST payments`), a assinatura (`POST subscriptions`) ou a troca de cartão
+   (`PUT subscriptions/{id}/creditCard`) é feita **com o token** (`creditCardToken`), no lugar do
+   cartão aberto.
+3. O cartão é **gravado quando a cobrança é aceita**: aprovada ou **pendente** (em análise de risco,
+   `PENDING`, ou a primeira cobrança da assinatura ainda não gerada), ou com a troca de cartão concluída.
+   Só a **recusa imediata** não salva, e o token gerado fica sem uso. A compra registra que salvou o
+   cartão (`saved_card_on_purchase`); se ela for **recusada ou reprovada depois**, o cartão é apagado
+   (veja [Quando o cartão é apagado](#quando-o-cartão-é-apagado)).
+4. A resposta traz `cardSaved` e `cardSavedMessage`.
+
+**Com `useSavedCard`**: a API lê o cartão salvo, confere o cliente do Asaas, decifra o token e cobra
+com ele. A compra segue as mesmas regras da compra com cartão: aplicação só na aprovação, histórico,
+emails, uma única cobrança por confirmação (botão desabilitado no envio, trava de compra por agente e
+idempotência). A compra é marcada com `paid_with_saved_card = true`.
+
+```mermaid
+sequenceDiagram
+    actor Dono
+    participant Painel
+    participant API as API AvaBot
+    participant DB as PostgreSQL
+    participant Asaas
+
+    alt saveCard (cartão digitado, caixa marcada)
+        Painel->>API: POST agents/{id}/token-packs (credit_card, saveCard: true, cartão e titular)
+        API->>Asaas: POST creditCard/tokenizeCreditCard
+        alt tokenização ok
+            Asaas-->>API: creditCardToken, bandeira, final
+            API->>Asaas: POST payments (creditCardToken)
+        else tokenização falhou (ex.: recurso não liberado)
+            API->>Asaas: POST payments (cartão aberto, como na feature 032)
+        end
+        Asaas-->>API: CONFIRMED, PENDING (análise de risco) ou recusa
+        opt aceita (aprovada ou pendente) e com token
+            API->>DB: UPSERT avabot_user_saved_cards (token cifrado, bandeira, final, cliente)
+            API->>DB: compra com saved_card_on_purchase = true
+        end
+        API-->>Painel: PaymentCheckoutInfo com cardSaved (true ou false)
+    else useSavedCard
+        Dono->>Painel: "Pagar R$ 24,75 com Mastercard •••• 8275"
+        Painel->>API: POST agents/{id}/token-packs (credit_card, useSavedCard: true)
+        API->>DB: lê o cartão salvo
+        alt sem cartão ou cliente do Asaas diferente
+            API->>DB: apaga o cartão (se houver)
+            API-->>Painel: 400 saved_card_unavailable
+        else cartão válido
+            API->>Asaas: POST payments (creditCardToken decifrado)
+            Asaas-->>API: aprovada ou recusada
+            API-->>Painel: 201 (paid_with_saved_card) ou 402 payment_refused (cartão continua salvo)
+        end
+    end
+```
+
+### Quando dá errado
+
+| Situação | O que acontece | Resposta |
+|---|---|---|
+| A tokenização falha (ex.: `403`/`invalid_action` com o recurso não liberado na conta), vem sem token, ou faltam o cliente do Asaas ou o IP | a compra **segue com o cartão digitado**, como na feature 032; nada é salvo | `cardSaved = false`, "Não foi possível salvar o cartão. A compra foi concluída normalmente." |
+| A cobrança com o token novo encontra o cliente do Asaas apagado | o cliente é recriado e a cobrança segue com o cartão digitado; nada é salvo | `cardSaved = false` |
+| A gravação do cartão falha depois da aprovação | a compra já foi feita e não é desfeita | `cardSaved = false` |
+| Cobrança com `saveCard` recusada na hora | nada é salvo | `402` `payment_refused`, como na feature 032 |
+| Cobrança com `saveCard` pendente (análise de risco, `PENDING` ou primeira cobrança da assinatura ainda não gerada) | o cartão **é salvo** | `cardSaved = true`, "Cartão salvo para as próximas compras." |
+| Essa compra pendente é **recusada ou reprovada depois** (aviso `PAYMENT_REPROVED_BY_RISK_ANALYSIS` ou `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, cobrança cancelada ou vencida antes de paga) | o cartão salvo por ela **é apagado**, se ainda for o mesmo | — (a compra fica "Recusada", "Cancelada" ou "Expirada") |
+| **Recusa com o cartão salvo** (vencido, sem limite, cancelado) | o cartão **continua salvo**; o painel abre o formulário para outro cartão | `402` `payment_refused`, "O cartão salvo foi recusado. Use outro cartão." |
+| `useSavedCard` sem cartão salvo | — | `400` `saved_card_unavailable`, "Não há cartão salvo. Use outro cartão." |
+| **Cartão salvo ligado a outro cliente do Asaas** (ou token ilegível, ou cliente apagado no Asaas na hora da cobrança) | o cartão **é apagado** | `400` `saved_card_unavailable` |
+
+A validade do cartão não é guardada: um cartão salvo vencido só aparece como recusa na cobrança.
+
+### Quando o cartão é apagado
+
+No Asaas, o token pertence ao cliente que o gerou e é recusado com outro cliente. Por isso, o cartão
+salvo é apagado:
+
+- quando o usuário **remove** o cartão em "Minha conta" (`DELETE me/saved-card`);
+- na **troca do CPF/CNPJ** de pagador (`PUT me/billing-profile` ou um pagamento com outro documento);
+- na **troca do cliente do Asaas** (outro cliente associado à conta, ou o cliente apagado no Asaas e
+  esquecido pela API);
+- quando a cobrança com `useSavedCard` encontra um `asaas_customer_id` diferente do atual;
+- quando a **compra que salvou o cartão** (`saved_card_on_purchase`), aceita como pendente, fecha depois
+  **sem pagamento**: recusada, reprovada na análise de risco, cancelada ou vencida, pelo aviso do Asaas,
+  pela conciliação ou pelo dono. Na assinatura nova ou no upgrade, vale a compra da primeira cobrança.
+  O cartão só é apagado se ainda for o que essa compra salvou: `updated_at` do cartão ≤ `created_at` da
+  compra (o cartão salvo por uma compra é gravado com o `created_at` dela) e o mesmo final e bandeira.
+  Um cartão substituído depois (por outra compra ou pela troca do cartão da assinatura) continua.
+
+Não há expiração automática: fora desses casos, o cartão vale até ser substituído ou removido, mesmo
+depois de uma recusa.
+
+### Troca do cartão da assinatura
+
+O token só vale com o cliente do Asaas que o gerou, e a assinatura pode ser de um cliente anterior do
+usuário (CPF/CNPJ trocado depois de assinar). Por isso, a troca (`PUT agents/{id}/subscription/card`)
+lê o cliente da assinatura no Asaas (`GET subscriptions/{id}`) e o usa no lugar do cliente atual:
+
+- **com `useSavedCard`**: se o cartão salvo for de outro cliente que não o da assinatura, responde
+  `400` `saved_card_unavailable`, "O cartão salvo é de outro cadastro de pagador. Use outro cartão.". O
+  cartão **não** é apagado, porque continua válido para as compras novas;
+- **com `saveCard`**: o cartão é tokenizado com o cliente da assinatura e trocado. Ele só fica salvo se
+  esse cliente for o cliente atual do usuário; senão (inclusive sem cliente atual), a troca segue e a
+  resposta traz `cardSaved = false`;
+- o cartão só é salvo se a troca der certo.
+
+**Assinaturas ativas não mudam** ao remover o cartão: o Asaas continua cobrando nelas o cartão que já
+está na assinatura. Para mudar isso, o dono troca o cartão da assinatura
+(`PUT agents/{id}/subscription/card`). Na tela: "Remover o cartão salvo? As assinaturas já ativas
+continuam cobrando no cartão delas.".
+
+### Em "Minha conta"
+
+O cartão "Forma de pagamento" mostra "{bandeira} •••• {final}, salvo em {data}" e o botão "Remover
+cartão", com confirmação no próprio cartão (sem diálogo modal). Sem cartão salvo: "Nenhum cartão salvo.
+Você pode salvar um cartão ao pagar com cartão de crédito.".
 
 ---
 
@@ -163,6 +343,10 @@ stateDiagram-v2
 - No histórico, as linhas pendentes de PIX ou boleto têm "Ver PIX" ou "Ver boleto", que reabre o
   diálogo, e "Cancelar" (só o dono). A coluna "Forma" mostra "PIX", "Boleto", "Cartão •••• 1234" ou
   "—".
+- **Pago com o cartão salvo** (feature 034): a coluna `avabot_agent_purchases.paid_with_saved_card`
+  (`boolean`, padrão `false`) marca as compras pagas com `useSavedCard`, e o `PurchaseInfo` a devolve
+  como `paidWithSavedCard`. A coluna "Forma" continua "Cartão •••• {final}", e `card_brand` e
+  `card_last4` são preenchidos como antes.
 
 ---
 
@@ -478,7 +662,8 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 
 | Dado | Onde | Observação |
 |---|---|---|
-| Bandeira e 4 últimos dígitos do cartão | `avabot_agent_purchases.card_brand` / `card_last4`, `avabot_agent_subscriptions.card_brand` / `card_last4` | devolvidos pelo Asaas; aparecem só no histórico e na assinatura |
+| Bandeira e 4 últimos dígitos do cartão | `avabot_agent_purchases.card_brand` / `card_last4`, `avabot_agent_subscriptions.card_brand` / `card_last4`, `avabot_user_saved_cards.brand` / `last4` | devolvidos pelo Asaas; aparecem só no histórico, na assinatura, no checkout e em "Minha conta" |
+| Token do cartão salvo, **só com consentimento** (feature 034) | `avabot_user_saved_cards.token_encrypted` | `creditCardToken` do Asaas cifrado com o `ISecretProtector`, ligado ao `asaas_customer_id`; um por usuário; nunca devolvido nem logado |
 | CPF ou CNPJ do pagador | `avabot_users.cpf_cnpj` (só dígitos) | sempre devolvido e logado mascarado |
 | Id do cliente no Asaas | `avabot_users.asaas_customer_id` | `cus_...`; limpo se o Asaas responder 404 |
 | Ids da cobrança e da assinatura | `asaas_payment_id`, `asaas_subscription_id` | `pay_...`, `sub_...` |
@@ -488,8 +673,10 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 
 - **Número do cartão, CVV e validade**: nem em banco, arquivo, cache, fila, exceção, log ou resposta da
   API.
-- **Token do cartão** (`creditCardToken`): nas assinaturas, o próprio Asaas guarda o cartão para as
-  renovações; nos pacotes de tokens, não há cartão salvo para compras futuras.
+- **Token do cartão em claro** (`creditCardToken`): desde a feature 034, a regra "nenhum dado de
+  cartão guardado" passou a **"só o token do Asaas cifrado, a bandeira e o final, com consentimento"**.
+  O token só é gravado com a caixa "Salvar este cartão" marcada e a cobrança aprovada, sempre cifrado.
+  Sem o cartão salvo, nada muda: nas assinaturas, o próprio Asaas guarda o cartão para as renovações.
 - **CEP, número do endereço e telefone do titular**: vão ao Asaas em cada pagamento com cartão e são
   descartados.
 - **Corpo dos avisos do Asaas**, a chave de API e o token do webhook.
@@ -497,7 +684,8 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 ### Como isso é garantido
 
 - Os dados do cartão vão do formulário à API por HTTPS, na mesma requisição do pagamento. A API os
-  repassa ao Asaas (`creditCard`, `creditCardHolderInfo` e `remoteIp`) e descarta tudo.
+  repassa ao Asaas (`creditCard`, `creditCardHolderInfo` e `remoteIp`) e descarta tudo. Com
+  `saveCard`, fica só o token devolvido pelo Asaas, cifrado, depois da aprovação.
 - Os DTOs do cartão sobrescrevem `ToString()` com `"***"`, e os validadores não repetem o valor
   enviado ("Número do cartão inválido.", "Validade do cartão vencida.").
 - Não há middleware que logue o corpo das requisições.
@@ -508,6 +696,11 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
   localStorage, em cookie ou no console, e são apagados depois do envio ou ao fechar o diálogo.
 - O teste de vazamento em `AvaBot.Tests` roda o checkout com o cartão de teste e procura o número e o
   CVV nos logs capturados, nas entidades gravadas e nas respostas serializadas.
+- **Token do cartão salvo** (feature 034): os DTOs do Asaas mascaram o `creditCardToken` no
+  `ToString()`, os DTOs de saída (`PaymentCheckoutInfo`, `CardSummaryInfo`, `SavedCardInfo`) não têm o
+  token, e o token decifrado vive só durante a requisição (o `CardCharge` o apaga da memória depois da
+  cobrança). O teste de vazamento também procura o token nos logs, nas respostas e sem cifrar no
+  repositório.
 
 ---
 
@@ -516,23 +709,58 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 | Método | Rota | Quem | Descrição |
 |---|---|---|---|
 | GET | `plans` | anônimo | catálogo, com `tokenPackPrices` (preço em US$ e R$, `available`, motivo) e `payments` (`enabled`, `methods`, `minimumChargeBrl`) |
-| GET / PUT | `me/billing-profile` | autenticado | CPF ou CNPJ do pagador, mascarado |
+| GET / PUT | `me/billing-profile` | autenticado | CPF ou CNPJ do pagador, mascarado; trocar o documento apaga o cartão salvo |
+| GET | `me/saved-card` | autenticado | cartão salvo: `{ brand, last4, createdAt }`, ou `dados = null` sem cartão; o token nunca aparece (feature 034) |
+| DELETE | `me/saved-card` | autenticado | remove o cartão salvo; `200` "Cartão removido.", mesmo sem cartão; assinaturas ativas não mudam (feature 034) |
 | POST | `agents/{id}/token-packs` | dono | compra de tokens com pagamento; `201` com `PaymentCheckoutInfo` |
 | GET | `agents/{id}/subscription` | membros | assinatura do agente |
 | POST | `agents/{id}/subscription` | dono | upgrade, troca para anual ou primeira assinatura |
 | DELETE | `agents/{id}/subscription` | dono | cancela; o plano vale até `endsAt` |
-| PUT | `agents/{id}/subscription/card` | dono | troca o cartão das próximas cobranças |
+| PUT | `agents/{id}/subscription/card` | dono | troca o cartão das próximas cobranças; aceita `saveCard` e `useSavedCard` |
 | PUT | `agents/{id}/plan` | dono | downgrade agendado (`scheduled`) ou Gratuito; upgrade responde `402` `payment_required` |
 | GET | `purchases/{purchaseId}/payment` | membros | situação atualizada, PIX ou boleto lidos do Asaas |
 | POST | `purchases/{purchaseId}/cancel` | dono | cancela uma compra pendente (renovações não: `400`) |
 | POST | `webhooks/asaas` | Asaas (`asaas-access-token`) | avisos de cobrança |
 
+### Campos do cartão salvo (feature 034)
+
+O `PaymentInfo` (em `POST agents/{id}/token-packs` e `POST agents/{id}/subscription`) e o
+`SubscriptionCardUpdateInfo` (em `PUT agents/{id}/subscription/card`) aceitam:
+
+```json
+{ "method": "credit_card", "useSavedCard": true }
+```
+
+```json
+{ "method": "credit_card", "saveCard": true,
+  "creditCard": { "holderName": "...", "number": "...", "expiryMonth": "05", "expiryYear": "2030", "ccv": "123" },
+  "creditCardHolder": { "name": "...", "email": "...", "cpfCnpj": "...", "postalCode": "...", "addressNumber": "...", "phone": "..." } }
+```
+
+| Campo | Regra | Mensagem de validação (`400`) |
+|---|---|---|
+| `saveCard` | opcional, padrão `false`; só com `credit_card` e o cartão aberto | "O cartão salvo só vale no pagamento com cartão de crédito." |
+| `useSavedCard` | opcional, padrão `false`; só com `credit_card`; `creditCard` e `creditCardHolder` vazios e `saveCard` falso | "O cartão salvo só vale no pagamento com cartão de crédito." ou "Para usar o cartão salvo, não envie os dados de outro cartão." |
+
+Na resposta, o `PaymentCheckoutInfo` e, na troca de cartão, o `CardSummaryInfo` ganham:
+
+| Campo | Valor |
+|---|---|
+| `cardSaved` | `null` sem `saveCard`; `true` se o cartão foi salvo (cobrança aprovada ou pendente); `false` se não foi possível salvar (a compra seguiu normalmente) ou, na troca do cartão, se a assinatura é de outro cliente que não o atual |
+| `cardSavedMessage` | "Cartão salvo para as próximas compras.", "Não foi possível salvar o cartão. A compra foi concluída normalmente." ou `null` |
+
+O `PurchaseInfo` do histórico ganha `paidWithSavedCard` (bool). As rotas de cartão continuam com
+`[SensitivePayload]`.
+
+### Erros
+
 Respostas de erro (envelope `Result`, código em `erros`):
 
 | HTTP | Código | Quando | `dados` |
 |---|---|---|---|
-| 400 | — | dado inválido, pacote abaixo do mínimo, plano gratuito no `POST subscription`, renovação no cancelamento; mensagens fixas, sem eco dos valores | — |
-| 402 | `payment_refused` | cartão recusado (só o código `invalid_creditCard` do Asaas) | `PaymentCheckoutInfo` da compra recusada (nulo na troca de cartão) |
+| 400 | — | dado inválido, pacote abaixo do mínimo, plano gratuito no `POST subscription`, renovação no cancelamento, combinação inválida de `saveCard`/`useSavedCard`; mensagens fixas, sem eco dos valores | — |
+| 400 | `saved_card_unavailable` | `useSavedCard` sem cartão salvo, ou com o cartão ligado a outro cliente do Asaas (o cartão é apagado): "Não há cartão salvo. Use outro cartão." (feature 034). Na troca do cartão da assinatura com o cartão salvo de outro cliente que não o da assinatura: "O cartão salvo é de outro cadastro de pagador. Use outro cartão." (o cartão não é apagado) | — |
+| 402 | `payment_refused` | cartão recusado (só o código `invalid_creditCard` do Asaas). Com o cartão salvo, a mensagem é "O cartão salvo foi recusado. Use outro cartão." e o cartão continua salvo | `PaymentCheckoutInfo` da compra recusada (nulo na troca de cartão) |
 | 402 | `payment_required` | `PUT agents/{id}/plan` com upgrade, mensal → anual ou plano pago sem assinatura | `{ requiresPayment, planKey, billingCycle }` |
 | 403 | — | não é o dono | — |
 | 404 | — | agente ou compra fora do alcance do usuário | — |
@@ -543,7 +771,8 @@ Respostas de erro (envelope `Result`, código em `erros`):
 
 Um erro inesperado responde `500` "Não foi possível concluir o pagamento agora. Tente de novo em
 instantes.". Contrato completo em
-[`specs/032-asaas-payments/contracts/api.md`](../specs/032-asaas-payments/contracts/api.md).
+[`specs/032-asaas-payments/contracts/api.md`](../specs/032-asaas-payments/contracts/api.md) e, para o
+cartão salvo, em [`specs/034-saved-card-checkout/contracts/api.md`](../specs/034-saved-card-checkout/contracts/api.md).
 
 ---
 
@@ -634,9 +863,18 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | 10 | Cancelamento | "Cancelada — vale até ...", sem cobranças pendentes no Sandbox |
 | 11 | Atraso | depois do vencimento, agente congelado em todos os canais, aviso "Pagar agora" e email `payment-overdue`; pagar reativa com um período novo a partir da confirmação (cenários da feature 033 em [`quickstart.md`](../specs/033-plan-prices-token-expiry/quickstart.md)) |
 | 12 | Webhook sem token | `POST /api/webhooks/asaas` sem o header responde `401` |
-| 13 | Dados sensíveis | o número e o CVV do cartão de teste não aparecem nos logs nem no banco; só bandeira e final |
+| 13 | Dados sensíveis | o número e o CVV do cartão de teste não aparecem nos logs nem no banco; só bandeira e final (e, com o cartão salvo, o token cifrado) |
 | 14 | Membro | vê assinatura e histórico, sem botões de pagar ou cancelar |
 | 15 | Pagamento desligado | sem os secrets, "Pagamento indisponível no momento."; downgrade e cancelamento funcionam |
+| 16 | Salvar o cartão (034) | caixa "Salvar" desmarcada; marcada e pago com o Mastercard 5263 8372 5327 8275: "Cartão salvo para as próximas compras." e "Mastercard •••• 8275" em "Minha conta"; `token_encrypted` cifrado no banco |
+| 17 | Comprar com o cartão salvo (034) | cartão salvo já selecionado; "Pagar R$ 24,75 com Mastercard •••• 8275" aprova sem digitar; assinatura e troca de cartão da assinatura também aceitam |
+| 18 | Recusa e substituição (034) | outro cartão que recusa (5184 0197 4037 3151) com "Salvar": recusa e o cartão salvo não muda; outro que aprova com "Salvar": aviso de substituição e o novo cartão em "Minha conta" |
+| 19 | Remover e trocar CPF/CNPJ (034) | "Remover cartão" volta a pedir o cartão completo; trocar o CPF/CNPJ apaga o cartão salvo |
+| 20 | Tokenização indisponível (034) | compra concluída e "Não foi possível salvar o cartão. A compra foi concluída normalmente." |
+
+Cenários do cartão salvo detalhados em
+[`specs/034-saved-card-checkout/quickstart.md`](../specs/034-saved-card-checkout/quickstart.md). No
+cenário 16, procure também o token devolvido pelo Sandbox nos logs da API: ele não deve aparecer.
 
 Busca de vazamento depois dos testes com cartão (cenário 13), trocando pelo número do cartão de teste
 usado:
@@ -678,6 +916,12 @@ LIMIT 50;
 - **Estorno de plano**: o agente vai para o Gratuito em `plan_renews_at`, e não para o plano anterior,
   porque não há histórico de assinaturas por plano.
 - **Cotação manual**: `UsdBrlRate` só muda por deploy.
+- **Tokenização em produção (feature 034)**: a tokenização de cartão
+  (`POST creditCard/tokenizeCreditCard`) pode precisar ser **liberada pelo Asaas** na conta de
+  produção. É um item de lançamento: confirmar no Sandbox e com o suporte do Asaas. Sem a liberação, a
+  chamada falha (por exemplo, `403` ou `invalid_action`), e a compra **continua sem salvar** o cartão
+  (`cardSaved = false`); nenhuma compra é bloqueada.
+- **Um cartão por conta**: salvar outro substitui o anterior. Vários cartões salvos ficam para depois.
 
 ---
 
@@ -692,5 +936,10 @@ LIMIT 50;
   [`specs/033-plan-prices-token-expiry/spec.md`](../specs/033-plan-prices-token-expiry/spec.md)
   ([`research.md`](../specs/033-plan-prices-token-expiry/research.md),
   [`contracts/api.md`](../specs/033-plan-prices-token-expiry/contracts/api.md))
+- Cartão salvo: [`specs/034-saved-card-checkout/spec.md`](../specs/034-saved-card-checkout/spec.md)
+  ([`research.md`](../specs/034-saved-card-checkout/research.md),
+  [`data-model.md`](../specs/034-saved-card-checkout/data-model.md),
+  [`contracts/api.md`](../specs/034-saved-card-checkout/contracts/api.md),
+  [`quickstart.md`](../specs/034-saved-card-checkout/quickstart.md))
 - Planos e histórico de compras: [PLANS.md](PLANS.md)
 - Emails: [EMAILS.md](EMAILS.md)

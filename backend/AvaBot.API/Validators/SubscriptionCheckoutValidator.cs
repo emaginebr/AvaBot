@@ -34,7 +34,10 @@ public class SubscriptionCheckoutValidator : AbstractValidator<SubscriptionCheck
     }
 }
 
-/// <summary>PUT agents/{id}/subscription/card (feature 032, T046): cartao e titular validos. Mensagens fixas.</summary>
+/// <summary>
+/// PUT agents/{id}/subscription/card (feature 032, T046): cartao e titular validos ou, na feature 034, o cartao salvo
+/// (useSavedCard, sem cartao nem titular). Mensagens fixas.
+/// </summary>
 public class SubscriptionCardUpdateValidator : AbstractValidator<SubscriptionCardUpdateInfo>
 {
     public SubscriptionCardUpdateValidator() : this(TimeProvider.System) { }
@@ -44,11 +47,23 @@ public class SubscriptionCardUpdateValidator : AbstractValidator<SubscriptionCar
         ClassLevelCascadeMode = CascadeMode.Stop;
         RuleLevelCascadeMode = CascadeMode.Stop;
 
-        RuleFor(x => x.CreditCard)
-            .NotNull().WithMessage(TokenCheckoutService.CardRequiredMessage)
-            .SetValidator(new CreditCardInfoValidator(time)!);
-        RuleFor(x => x.CreditCardHolder)
-            .NotNull().WithMessage(TokenCheckoutService.CardRequiredMessage)
-            .SetValidator(new CreditCardHolderInfoValidator()!);
+        // Feature 034: com o cartao salvo, sem cartao, sem titular e sem saveCard.
+        When(x => x.UseSavedCard, () =>
+        {
+            RuleFor(x => x)
+                .Must(x => x.CreditCard == null && x.CreditCardHolder == null && !x.SaveCard)
+                .WithMessage(SavedCardService.SavedCardWithCardDataMessage)
+                .OverridePropertyName(nameof(SubscriptionCardUpdateInfo.UseSavedCard));
+        });
+
+        When(x => !x.UseSavedCard, () =>
+        {
+            RuleFor(x => x.CreditCard)
+                .NotNull().WithMessage(TokenCheckoutService.CardRequiredMessage)
+                .SetValidator(new CreditCardInfoValidator(time)!);
+            RuleFor(x => x.CreditCardHolder)
+                .NotNull().WithMessage(TokenCheckoutService.CardRequiredMessage)
+                .SetValidator(new CreditCardHolderInfoValidator()!);
+        });
     }
 }

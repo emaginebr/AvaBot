@@ -15,7 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from '../ui/States'
 import StatusBadge from '../ui/StatusBadge'
 import type { StatusTone } from '../ui/StatusBadge'
 import { cx } from '../ui/cx'
-import { PAYMENT_BADGES } from './purchaseFormat'
+import { PAYMENT_BADGES, purchaseMethodLabel } from './purchaseFormat'
 
 const TYPE_BADGES: Record<PurchaseType, { label: string; tone: StatusTone; icon: AdminIconName }> = {
   upgrade: { label: 'Upgrade', tone: 'ok', icon: 'up' },
@@ -43,19 +43,8 @@ const formatAmount = (amount: number | null, currency: string) =>
     ? '—'
     : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: currency || 'BRL' }).format(amount)
 
-/** "PIX", "Boleto", "Cartão •••• 1234" ou "—". */
-const formatMethod = (purchase: AgentPurchaseInfo) => {
-  switch (purchase.paymentMethod) {
-    case 'pix':
-      return 'PIX'
-    case 'boleto':
-      return 'Boleto'
-    case 'credit_card':
-      return purchase.card?.last4 ? `Cartão •••• ${purchase.card.last4}` : 'Cartão'
-    default:
-      return null
-  }
-}
+/** "PIX", "Boleto", "Cartão •••• 1234" ou "—" (inclusive com o cartão salvo, feature 034). */
+const formatMethod = (purchase: AgentPurchaseInfo) => purchaseMethodLabel(purchase)
 
 /**
  * "Basic → Business, mensal", "Pro, mensal → anual", "Business, mensal" (renovação) ou

@@ -22,6 +22,8 @@ public class TokenCheckoutServiceTest
 
     private AsaasPaymentRequest? _sent;
     private string? _sentCardNumber;
+    private string? _sentToken;
+    private bool _sentHolder;
 
     public TokenCheckoutServiceTest()
     {
@@ -39,6 +41,8 @@ public class TokenCheckoutServiceTest
             {
                 _sent = r;
                 _sentCardNumber = r.CreditCard?.Number;
+                _sentToken = r.CreditCardToken;
+                _sentHolder = r.CreditCardHolderInfo != null;
             })
             .ReturnsAsync((AsaasPaymentRequest r, CancellationToken _) => respond(r));
 
@@ -212,6 +216,392 @@ public class TokenCheckoutServiceTest
         var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, Card(), RemoteIp);
 
         Assert.Equal(TokenCheckoutService.ApplyPendingMessage, checkout.Message);
+    }
+
+    // ---------- Cartao salvo (feature 034, T024) ----------
+
+    private const string NewToken = "tok_novo_0b5d7e21-93aa-4c1f-b6e2-5a8c9d0e1f23";
+    private const string SavedToken = "tok_salvo_6a2e4c80-1b7f-4d39-a5e0-7c3b9f2d8e44";
+
+    private void WithStoredCustomer()
+    {
+        _ctx.Owner.CpfCnpj = ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+    }
+
+    private void TokenizeReturns() =>
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasTokenizeResult { CreditCardToken = NewToken, CreditCardBrand = "MASTERCARD", CreditCardNumber = "8829" });
+
+    private void SeedSavedCard(string customerId = "cus_1") =>
+        _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
+        {
+            UserId = OwnerId, AsaasCustomerId = customerId, TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            CreatedAt = Now.AddDays(-3)
+        });
+
+    private static PaymentInfo SavedCard(string? cpf = null) =>
+        new() { Method = PaymentEnumNames.CreditCard, CpfCnpj = cpf, UseSavedCard = true };
+
+    private static PaymentInfo CardToSave()
+    {
+        var payment = Card();
+        payment.SaveCard = true;
+        return payment;
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldChargeWithTheToken_AndSaveTheCard_WhenApproved()
+    {
+        WithStoredCustomer();
+        TokenizeReturns();
+        UserSavedCard? saved = null;
+        _ctx.SavedCardRepo.Setup(r => r.UpsertAsync(It.IsAny<UserSavedCard>()))
+            .Callback<UserSavedCard>(c => saved = c).ReturnsAsync((UserSavedCard c) => c);
+        CreatedIs(r => Payment("pay_3", AsaasPaymentStatus.CONFIRMED, r.Value, AsaasBillingType.CREDIT_CARD, dueDate: r.DueDate));
+
+        var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+
+        // A cobranca vai com o token, sem o cartao aberto.
+        Assert.Equal(NewToken, _sentToken);
+        Assert.Null(_sentCardNumber);
+        Assert.False(_sentHolder);
+        Assert.Equal(RemoteIp, _sent!.RemoteIp);
+        Assert.Null(_sent.CreditCardToken); // limpo depois do envio
+
+        Assert.True(checkout.CardSaved);
+        Assert.Equal("Cartão salvo para as próximas compras.", checkout.CardSavedMessage);
+        Assert.Equal("paid", checkout.Status);
+        Assert.Equal("8829", checkout.Card!.Last4);
+
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.False(purchase.PaidWithSavedCard);
+        Assert.Equal("8829", purchase.CardLast4);
+        Assert.Equal("MASTERCARD", purchase.CardBrand);
+        Assert.Equal("enc:" + NewToken, saved!.TokenEncrypted);
+        Assert.Equal("cus_1", saved.AsaasCustomerId);
+    }
+
+    // Research R10: com a cobranca aceita (pendente), o cartao e salvo e a compra registra que o salvou.
+    [Theory]
+    [InlineData(AsaasPaymentStatus.AWAITING_RISK_ANALYSIS)]
+    [InlineData(AsaasPaymentStatus.PENDING)]
+    public async Task Start_WithSaveCard_ShouldSaveTheCard_WhileThePaymentIsPending(string status)
+    {
+        var store = StartPendingWithSaveCard(status);
+
+        var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+
+        Assert.Equal(NewToken, _sentToken);
+        Assert.Equal("pending", checkout.Status);
+        Assert.True(checkout.CardSaved);
+        Assert.Equal(SavedCardService.CardSavedMessage, checkout.CardSavedMessage);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.True(purchase.SavedCardOnPurchase);
+        Assert.Equal(PurchasePaymentStatus.Pending, purchase.PaymentStatus);
+        var saved = store[OwnerId];
+        Assert.Equal("enc:" + NewToken, saved.TokenEncrypted);
+        Assert.Equal("cus_1", saved.AsaasCustomerId);
+        Assert.Equal("8829", saved.Last4);
+        // O instante gravado e o created_at da compra (criterio da remocao na recusa posterior).
+        Assert.Equal(purchase.CreatedAt, saved.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldMarkThePurchase_WhenApproved()
+    {
+        WithStoredCustomer();
+        TokenizeReturns();
+        _ctx.UseSavedCardStore();
+        CreatedIs(r => Payment("pay_3", AsaasPaymentStatus.CONFIRMED, r.Value, AsaasBillingType.CREDIT_CARD, dueDate: r.DueDate));
+
+        await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+
+        Assert.True(Assert.Single(_ctx.Purchases.Items).SavedCardOnPurchase);
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldNotSaveTheCard_WhenImmediatelyRefused()
+    {
+        WithStoredCustomer();
+        TokenizeReturns();
+        var store = _ctx.UseSavedCardStore();
+        CreateFails(new AsaasException("Asaas: recusado.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        await Assert.ThrowsAsync<PaymentRefusedException>(() => Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp));
+
+        Assert.Empty(store);
+        Assert.False(Assert.Single(_ctx.Purchases.Items).SavedCardOnPurchase);
+    }
+
+    // Research R10: a compra pendente que salvou o cartao e depois recusada ou reprovada (aviso ou conciliacao).
+    [Theory]
+    [InlineData(AsaasWebhookEvents.PAYMENT_REPROVED_BY_RISK_ANALYSIS)]
+    [InlineData(AsaasWebhookEvents.PAYMENT_CREDIT_CARD_CAPTURE_REFUSED)]
+    public async Task PendingPurchase_ThatSavedTheCard_ShouldDeleteIt_WhenRefusedLater(string eventName)
+    {
+        var store = StartPendingWithSaveCard(AsaasPaymentStatus.AWAITING_RISK_ANALYSIS);
+        await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.NotEmpty(store);
+        _ctx.Time.Advance(TimeSpan.FromMinutes(20));
+
+        await _ctx.Apply.SyncAsync(purchase,
+            Payment("pay_3", AsaasPaymentStatus.AWAITING_RISK_ANALYSIS, purchase.Amount!.Value, AsaasBillingType.CREDIT_CARD), eventName);
+
+        Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
+        Assert.Empty(store);
+        Assert.Contains("Cartao salvo do usuario 7 removido: a compra", _ctx.Logs.All);
+    }
+
+    [Fact]
+    public async Task PendingPurchase_ThatSavedTheCard_ShouldDeleteIt_WhenTheChargeIsCanceledBeforePaid()
+    {
+        var store = StartPendingWithSaveCard(AsaasPaymentStatus.PENDING);
+        await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+
+        await _ctx.Apply.SyncAsync(purchase, null, AsaasWebhookEvents.PAYMENT_DELETED);
+
+        Assert.Equal(PurchasePaymentStatus.Canceled, purchase.PaymentStatus);
+        Assert.Empty(store);
+    }
+
+    [Theory]
+    [InlineData("4242")]
+    [InlineData("8829")] // o mesmo cartao, salvo de novo depois: e outro token, que continua
+    public async Task PendingPurchase_ThatSavedTheCard_ShouldKeepTheCard_WhenItWasReplacedBeforeTheRefusal(string newLast4)
+    {
+        var store = StartPendingWithSaveCard(AsaasPaymentStatus.AWAITING_RISK_ANALYSIS);
+        await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+
+        // Outra compra (ou a troca do cartao da assinatura) salvou um cartao depois.
+        _ctx.Time.Advance(TimeSpan.FromMinutes(5));
+        await _ctx.SavedCardRepo.Object.UpsertAsync(new UserSavedCard
+        {
+            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:tok_outro", Brand = "VISA", Last4 = newLast4,
+            UpdatedAt = _ctx.Time.UtcNow
+        });
+
+        await _ctx.Apply.SyncAsync(purchase,
+            Payment("pay_3", AsaasPaymentStatus.AWAITING_RISK_ANALYSIS, purchase.Amount!.Value, AsaasBillingType.CREDIT_CARD),
+            AsaasWebhookEvents.PAYMENT_REPROVED_BY_RISK_ANALYSIS);
+
+        Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
+        Assert.Equal("enc:tok_outro", store[OwnerId].TokenEncrypted);
+        Assert.Contains("ja foi trocado; mantido", _ctx.Logs.All);
+    }
+
+    [Fact]
+    public async Task PendingPurchase_PaidWithTheSavedCard_ShouldKeepIt_WhenRefusedLater()
+    {
+        WithStoredCustomer();
+        var store = _ctx.UseSavedCardStore();
+        store[OwnerId] = new UserSavedCard
+        {
+            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            CreatedAt = Now.AddDays(-3), UpdatedAt = Now.AddDays(-3)
+        };
+        CreatedIs(r => Payment("pay_3", AsaasPaymentStatus.AWAITING_RISK_ANALYSIS, r.Value, AsaasBillingType.CREDIT_CARD));
+
+        await Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(), RemoteIp);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        await _ctx.Apply.SyncAsync(purchase,
+            Payment("pay_3", AsaasPaymentStatus.AWAITING_RISK_ANALYSIS, purchase.Amount!.Value, AsaasBillingType.CREDIT_CARD),
+            AsaasWebhookEvents.PAYMENT_REPROVED_BY_RISK_ANALYSIS);
+
+        // FR-008: a compra nao salvou o cartao (usou o salvo); ele continua.
+        Assert.False(purchase.SavedCardOnPurchase);
+        Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
+        Assert.Single(store);
+    }
+
+    private Dictionary<long, UserSavedCard> StartPendingWithSaveCard(string status)
+    {
+        WithStoredCustomer();
+        TokenizeReturns();
+        var store = _ctx.UseSavedCardStore();
+        CreatedIs(r =>
+        {
+            var p = Payment("pay_3", status, r.Value, AsaasBillingType.CREDIT_CARD);
+            p.CreditCard = new AsaasCreditCardResult { CreditCardNumber = "8829", CreditCardBrand = "MASTERCARD" };
+            return p;
+        });
+        return store;
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldCompleteWithTheOpenCard_WhenTheTokenizationFails()
+    {
+        WithStoredCustomer();
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: proibido.", HttpStatusCode.Forbidden, new[] { "invalid_action" }));
+        CreatedIs(r =>
+        {
+            var p = Payment("pay_3", AsaasPaymentStatus.CONFIRMED, r.Value, AsaasBillingType.CREDIT_CARD);
+            p.CreditCard = new AsaasCreditCardResult { CreditCardNumber = "8829", CreditCardBrand = "MASTERCARD" };
+            return p;
+        });
+
+        var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+
+        Assert.Null(_sentToken);
+        Assert.Equal("5162306219378829", _sentCardNumber);
+        Assert.Equal("paid", checkout.Status);
+        Assert.False(checkout.CardSaved);
+        Assert.Equal("Não foi possível salvar o cartão. A compra foi concluída normalmente.", checkout.CardSavedMessage);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithoutSaveCard_ShouldLeaveCardSavedNull()
+    {
+        CreatedIs(r => Payment("pay_3", AsaasPaymentStatus.CONFIRMED, r.Value, AsaasBillingType.CREDIT_CARD));
+
+        var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, Card(), RemoteIp);
+
+        Assert.Null(checkout.CardSaved);
+        Assert.Null(checkout.CardSavedMessage);
+        _ctx.AsaasMock.Verify(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_AndRefusedCard_ShouldNotSaveTheCard()
+    {
+        WithStoredCustomer();
+        TokenizeReturns();
+        CreateFails(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        var ex = await Assert.ThrowsAsync<PaymentRefusedException>(() => Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp));
+
+        Assert.Equal(PaymentRefusedException.DefaultMessage, ex.Message);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldFallBackToTheOpenCard_WhenTheCustomerIsRecreated()
+    {
+        WithStoredCustomer();
+        TokenizeReturns();
+        var sent = new List<(string Customer, string? Token, string? Number)>();
+        _ctx.AsaasMock.Setup(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<AsaasPaymentRequest, CancellationToken>((r, _) => sent.Add((r.Customer, r.CreditCardToken, r.CreditCard?.Number)))
+            .Returns((AsaasPaymentRequest r, CancellationToken _) => sent.Count == 1
+                ? Task.FromException<AsaasPaymentInfo>(new AsaasException("Asaas: recurso não encontrado.", HttpStatusCode.NotFound))
+                : Task.FromResult(Payment("pay_1", AsaasPaymentStatus.CONFIRMED, r.Value, AsaasBillingType.CREDIT_CARD)));
+
+        var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, CardToSave(), RemoteIp);
+
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(("cus_1", NewToken, (string?)null), sent[0]);
+        Assert.Equal(("cus_1", (string?)null, "5162306219378829"), sent[1]); // cliente reencontrado pelo CPF
+        Assert.False(checkout.CardSaved);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_ShouldChargeWithTheSavedToken_AndMarkThePurchase()
+    {
+        WithStoredCustomer();
+        SeedSavedCard();
+        CreatedIs(r => Payment("pay_3", AsaasPaymentStatus.CONFIRMED, r.Value, AsaasBillingType.CREDIT_CARD, dueDate: r.DueDate));
+
+        var checkout = await Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(), RemoteIp);
+
+        Assert.Equal(SavedToken, _sentToken);
+        Assert.Null(_sentCardNumber);
+        Assert.False(_sentHolder);
+        Assert.Equal("cus_1", _sent!.Customer);
+        Assert.Equal(AsaasBillingType.CREDIT_CARD, _sent.BillingType);
+        Assert.Equal(RemoteIp, _sent.RemoteIp);
+
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.True(purchase.PaidWithSavedCard);
+        Assert.Equal(PurchasePaymentStatus.Paid, purchase.PaymentStatus);
+        Assert.Equal("4242", purchase.CardLast4);
+        Assert.Equal("VISA", purchase.CardBrand);
+        Assert.Equal("paid", checkout.Status);
+        Assert.Null(checkout.CardSaved);
+        Assert.Null(checkout.CardSavedMessage);
+        _ctx.AsaasMock.Verify(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_Refused_ShouldKeepTheCard_AndAnswerTheSavedCardMessage()
+    {
+        WithStoredCustomer();
+        SeedSavedCard();
+        CreateFails(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        var ex = await Assert.ThrowsAsync<PaymentRefusedException>(() => Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(), RemoteIp));
+
+        Assert.Equal("O cartão salvo foi recusado. Use outro cartão.", ex.Message);
+        Assert.Equal(SavedCardService.SavedCardRefusedMessage, ex.Checkout!.Message);
+        Assert.Equal("refused", ex.Checkout.Status);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
+        Assert.True(purchase.PaidWithSavedCard);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_ShouldThrowUnavailable_WithoutCreatingThePurchase_WhenThereIsNone()
+    {
+        WithStoredCustomer();
+
+        var ex = await Assert.ThrowsAsync<SavedCardUnavailableException>(() => Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(), RemoteIp));
+
+        Assert.Equal(SavedCardUnavailableException.DefaultMessage, ex.Message);
+        Assert.Empty(_ctx.Purchases.Items);
+        _ctx.AsaasMock.Verify(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_ShouldDeleteTheCard_AndThrowUnavailable_WhenTheDocumentChanged()
+    {
+        WithStoredCustomer();
+        SeedSavedCard();
+        _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(ValidCnpj, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_cnpj" });
+
+        await Assert.ThrowsAsync<SavedCardUnavailableException>(() =>
+            Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(ValidCnpj), RemoteIp));
+
+        Assert.Equal("cus_cnpj", _ctx.Owner.AsaasCustomerId);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.AtLeastOnce);
+        Assert.Empty(_ctx.Purchases.Items);
+        _ctx.AsaasMock.Verify(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_ShouldThrowUnavailable_AndCancel_WhenTheAsaasCustomerNoLongerExists()
+    {
+        WithStoredCustomer();
+        SeedSavedCard();
+        CreateFails(new AsaasException("Asaas: recurso não encontrado.", HttpStatusCode.NotFound));
+
+        await Assert.ThrowsAsync<SavedCardUnavailableException>(() => Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(), RemoteIp));
+
+        Assert.Null(_ctx.Owner.AsaasCustomerId);
+        Assert.Equal(PurchasePaymentStatus.Canceled, _ctx.Purchases.Items.Single().PaymentStatus);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.Once);
+        _ctx.AsaasMock.Verify(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("pix", false, true)]
+    [InlineData("boleto", true, false)]
+    public async Task Start_ShouldRefuseSavedCardOptions_OutsideTheCreditCard(string method, bool saveCard, bool useSavedCard)
+    {
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => Sut.StartAsync(AgentId, OwnerId, 5_000_000,
+            new PaymentInfo { Method = method, CpfCnpj = ValidCpf, SaveCard = saveCard, UseSavedCard = useSavedCard }, null));
+
+        Assert.Equal(SavedCardService.CreditCardOnlyMessage, ex.Message);
+        Assert.Empty(_ctx.Purchases.Items);
     }
 
     // ---------- Regras de acesso e entrada ----------

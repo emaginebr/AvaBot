@@ -267,6 +267,122 @@ public class PaymentValidatorsTest
         AssertNoEcho(expired, CardNumber, "2025", "318");
     }
 
+    // ---------- Cartao salvo (feature 034, T026) ----------
+
+    public static IEnumerable<object?[]> SavedCardCombinations() => new[]
+    {
+        // method, card, holder, saveCard, useSavedCard, erro esperado (nulo = valido)
+        new object?[] { "credit_card", true, true, false, false, null },
+        new object?[] { "credit_card", true, true, true, false, null },
+        new object?[] { "credit_card", false, false, false, true, null },
+        new object?[] { "CREDIT_CARD", false, false, false, true, null },
+        new object?[] { "pix", false, false, false, false, null },
+        new object?[] { "pix", false, false, true, false, SavedCardService.CreditCardOnlyMessage },
+        new object?[] { "pix", false, false, false, true, SavedCardService.CreditCardOnlyMessage },
+        new object?[] { "boleto", false, false, true, true, SavedCardService.CreditCardOnlyMessage },
+        new object?[] { "credit_card", true, true, false, true, SavedCardService.SavedCardWithCardDataMessage },
+        new object?[] { "credit_card", true, false, false, true, SavedCardService.SavedCardWithCardDataMessage },
+        new object?[] { "credit_card", false, true, false, true, SavedCardService.SavedCardWithCardDataMessage },
+        new object?[] { "credit_card", false, false, true, true, SavedCardService.SavedCardWithCardDataMessage },
+        new object?[] { "credit_card", false, false, true, false, TokenCheckoutService.CardRequiredMessage },
+        new object?[] { "credit_card", false, false, false, false, TokenCheckoutService.CardRequiredMessage }
+    };
+
+    [Theory]
+    [MemberData(nameof(SavedCardCombinations))]
+    public void Payment_ShouldValidateTheSaveCardAndUseSavedCardCombinations(string method, bool card, bool holder, bool saveCard,
+        bool useSavedCard, string? expected)
+    {
+        var payment = new PaymentInfo
+        {
+            Method = method,
+            CreditCard = card ? Card() : null,
+            CreditCardHolder = holder ? Holder() : null,
+            SaveCard = saveCard,
+            UseSavedCard = useSavedCard
+        };
+
+        var result = _payment.Validate(payment);
+
+        if (expected == null)
+        {
+            Assert.True(result.IsValid, string.Join("; ", result.Errors.Select(e => e.ErrorMessage)));
+        }
+        else
+        {
+            Assert.Equal(expected, Assert.Single(result.Errors).ErrorMessage);
+            AssertNoEcho(result, CardNumber, "318", "2028");
+        }
+    }
+
+    [Fact]
+    public void Payment_WithSavedCard_ShouldNotValidateTheAbsentCard()
+    {
+        // Com o cartao salvo, o CPF/CNPJ opcional ainda e conferido.
+        var result = _payment.Validate(new PaymentInfo { Method = "credit_card", UseSavedCard = true, CpfCnpj = "11222333000199" });
+
+        Assert.Equal(CpfCnpj.InvalidMessage, Assert.Single(result.Errors).ErrorMessage);
+    }
+
+    [Fact]
+    public void Payment_WithSaveCard_ShouldStillValidateTheNestedCard()
+    {
+        var payment = PaymentTestContext.Card();
+        payment.SaveCard = true;
+        payment.CreditCard!.Number = "5162306219378820";
+
+        var result = _payment.Validate(payment);
+
+        Assert.Equal(CreditCardInfoValidator.NumberMessage, Assert.Single(result.Errors).ErrorMessage);
+        AssertNoEcho(result, "5162306219378820");
+    }
+
+    [Fact]
+    public void TokenPackPurchase_AndSubscriptionCheckout_ShouldAcceptTheSavedCard()
+    {
+        var savedCard = new PaymentInfo { Method = "credit_card", UseSavedCard = true };
+
+        Assert.True(new TokenPackPurchaseValidator(Plans).Validate(new TokenPackPurchaseInfo { Tokens = 5_000_000, Payment = savedCard }).IsValid);
+        Assert.True(new SubscriptionCheckoutValidator(Plans, Time)
+            .Validate(new SubscriptionCheckoutInfo { PlanKey = "business", BillingCycle = "monthly", Payment = savedCard }).IsValid);
+
+        var mixed = new SubscriptionCheckoutValidator(Plans, Time).Validate(new SubscriptionCheckoutInfo
+        {
+            PlanKey = "business", BillingCycle = "monthly",
+            Payment = new PaymentInfo { Method = "credit_card", UseSavedCard = true, CreditCard = Card() }
+        });
+        Assert.Equal(SavedCardService.SavedCardWithCardDataMessage, Assert.Single(mixed.Errors).ErrorMessage);
+        AssertNoEcho(mixed, CardNumber, "318");
+    }
+
+    [Theory]
+    [InlineData(true, true, false, false, null)]
+    [InlineData(true, true, true, false, null)]
+    [InlineData(false, false, false, true, null)]
+    [InlineData(true, true, false, true, SavedCardService.SavedCardWithCardDataMessage)]
+    [InlineData(false, true, false, true, SavedCardService.SavedCardWithCardDataMessage)]
+    [InlineData(false, false, true, true, SavedCardService.SavedCardWithCardDataMessage)]
+    [InlineData(false, false, true, false, TokenCheckoutService.CardRequiredMessage)]
+    public void SubscriptionCardUpdate_ShouldValidateTheSavedCardCombinations(bool card, bool holder, bool saveCard, bool useSavedCard,
+        string? expected)
+    {
+        var result = new SubscriptionCardUpdateValidator(Time).Validate(new SubscriptionCardUpdateInfo
+        {
+            CreditCard = card ? Card() : null,
+            CreditCardHolder = holder ? Holder() : null,
+            SaveCard = saveCard,
+            UseSavedCard = useSavedCard
+        });
+
+        if (expected == null)
+            Assert.True(result.IsValid);
+        else
+        {
+            Assert.Equal(expected, Assert.Single(result.Errors).ErrorMessage);
+            AssertNoEcho(result, CardNumber, "318", "2028");
+        }
+    }
+
     // ---------- CPF/CNPJ do pagador ----------
 
     [Theory]

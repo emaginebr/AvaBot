@@ -52,6 +52,18 @@ export interface PaymentInfo {
   creditCard?: CreditCardInfo
   /** Só em `credit_card`. */
   creditCardHolder?: CreditCardHolderInfo
+  /** Feature 034: salva o cartão digitado se a cobrança for aprovada (só em `credit_card`). */
+  saveCard?: boolean
+  /** Feature 034: cobra no cartão salvo, sem `creditCard` nem `creditCardHolder` e com `saveCard` falso. */
+  useSavedCard?: boolean
+}
+
+/** Cartão salvo da conta (`GET /me/saved-card`, feature 034). O token nunca chega ao navegador. */
+export interface SavedCardInfo {
+  /** Em maiúsculas, como vem do Asaas ("MASTERCARD"). */
+  brand: string | null
+  last4: string
+  createdAt: string
 }
 
 export interface PixDisplayInfo {
@@ -73,6 +85,9 @@ export interface BoletoDisplayInfo {
 export interface CardSummaryInfo {
   brand: string | null
   last4: string | null
+  /** Feature 034 (troca de cartão): true salvo, false não salvo, nulo sem pedido de salvar. */
+  cardSaved?: boolean | null
+  cardSavedMessage?: string | null
 }
 
 export interface PaymentCheckoutInfo {
@@ -85,6 +100,9 @@ export interface PaymentCheckoutInfo {
   boleto?: BoletoDisplayInfo | null
   card?: CardSummaryInfo | null
   message?: string | null
+  /** Feature 034: true salvo, false não salvo (a compra segue), nulo sem pedido de salvar. */
+  cardSaved?: boolean | null
+  cardSavedMessage?: string | null
 }
 
 /** Preço de um pacote de tokens (`GET /plans`, `tokenPackPrices`). */
@@ -150,8 +168,14 @@ export interface SubscriptionCheckoutInfo {
 }
 
 export interface SubscriptionCardUpdateInfo {
-  creditCard: CreditCardInfo
-  creditCardHolder: CreditCardHolderInfo
+  /** Ausente com `useSavedCard`. */
+  creditCard?: CreditCardInfo
+  /** Ausente com `useSavedCard`. */
+  creditCardHolder?: CreditCardHolderInfo
+  /** Feature 034: salva o cartão novo se a troca der certo. */
+  saveCard?: boolean
+  /** Feature 034: usa o cartão salvo na assinatura. */
+  useSavedCard?: boolean
 }
 
 /**
@@ -171,7 +195,13 @@ export const PAYMENT_ERROR_CODES = {
   paymentPending: 'payment_pending',
   paymentRefused: 'payment_refused',
   paymentUnavailable: 'payment_unavailable',
+  /** Feature 034: não há cartão salvo (ou ele deixou de valer). */
+  savedCardUnavailable: 'saved_card_unavailable',
 } as const
+
+/** Mensagens fixas da API para o cartão salvo (feature 034); usadas se a resposta vier sem texto. */
+export const SAVED_CARD_REFUSED_MESSAGE = 'O cartão salvo foi recusado. Use outro cartão.'
+export const SAVED_CARD_UNAVAILABLE_MESSAGE = 'Não há cartão salvo. Use outro cartão.'
 
 /** Resposta de `PUT /agents/{id}/subscription/card`. */
 export interface SubscriptionCardResultInfo {

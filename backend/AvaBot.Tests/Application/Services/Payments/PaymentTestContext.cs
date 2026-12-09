@@ -67,6 +67,10 @@ public sealed class PaymentTestContext
     public Mock<IUnitOfWork> UnitOfWork { get; } = new();
     public Mock<IPaymentEventRepository> Events { get; } = new();
     public Mock<IAsaasAppService> AsaasMock { get; } = new();
+    /// <summary>Feature 034: cartao salvo (sem cartao por padrao).</summary>
+    public Mock<IUserSavedCardRepository<UserSavedCard>> SavedCardRepo { get; } = new();
+    /// <summary>Feature 034: cifra reversivel de teste ("enc:" + texto).</summary>
+    public Mock<ISecretProtector> Protector { get; } = new();
 
     /// <summary>Quando preenchido antes de usar o Apply, substitui o SubscriptionService como hook.</summary>
     public Mock<ISubscriptionPaymentHook>? HookMock { get; set; }
@@ -121,6 +125,12 @@ public sealed class PaymentTestContext
         TokenPackRepo.Setup(r => r.AddAsync(It.IsAny<AgentTokenPack>())).ReturnsAsync((AgentTokenPack p) => p);
         TokenLotRepo.BaseAvailable = () => ExtraBalance;
         UnitOfWork.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task>>())).Returns((Func<Task> work) => work());
+        SavedCardRepo.Setup(r => r.GetByUserAsync(It.IsAny<long>())).ReturnsAsync((UserSavedCard?)null);
+        SavedCardRepo.Setup(r => r.DeleteByUserAsync(It.IsAny<long>())).ReturnsAsync(false);
+        SavedCardRepo.Setup(r => r.DeleteByUserIfNotUpdatedAfterAsync(It.IsAny<long>(), It.IsAny<DateTime>())).ReturnsAsync(false);
+        SavedCardRepo.Setup(r => r.UpsertAsync(It.IsAny<UserSavedCard>())).ReturnsAsync((UserSavedCard c) => c);
+        Protector.Setup(p => p.Protect(It.IsAny<string>())).Returns((string plain) => "enc:" + plain);
+        Protector.Setup(p => p.Unprotect(It.IsAny<string>())).Returns((string cipher) => cipher.StartsWith("enc:") ? cipher[4..] : cipher);
         Events.Setup(e => e.TryAddAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<DateTime>()))
             .ReturnsAsync(true);
     }
@@ -148,7 +158,12 @@ public sealed class PaymentTestContext
     public TokenPricing Pricing => _pricing ??= new TokenPricing(Options.Create(Payments));
 
     private PaymentCustomerService? _customers;
-    public PaymentCustomerService Customers => _customers ??= new PaymentCustomerService(Users.Object, Asaas, Logger<PaymentCustomerService>());
+    public PaymentCustomerService Customers => _customers ??= new PaymentCustomerService(Users.Object, Asaas, SavedCardRepo.Object,
+        Logger<PaymentCustomerService>());
+
+    private SavedCardService? _savedCards;
+    public SavedCardService SavedCards => _savedCards ??= new SavedCardService(SavedCardRepo.Object, Asaas, Protector.Object,
+        Logger<SavedCardService>());
 
     private PaymentCheckoutFactory? _checkout;
     public PaymentCheckoutFactory Checkout => _checkout ??= new PaymentCheckoutFactory(Asaas, Logger<PaymentCheckoutFactory>());
@@ -163,7 +178,7 @@ public sealed class PaymentTestContext
     private SubscriptionService? _subscriptionService;
     public SubscriptionService SubscriptionService => _subscriptionService ??= new SubscriptionService(
         Agents.Object, Users.Object, Subscriptions, Purchases, PlanChanges.Object, TokenLots, Policy, Asaas, Emails.Object,
-        UnitOfWork.Object, Options.Create(Payments), Time, Logger<SubscriptionService>());
+        UnitOfWork.Object, SavedCards, Options.Create(Payments), Time, Logger<SubscriptionService>());
 
     private AgentPlanService? _plans;
     public AgentPlanService PlanService => _plans ??= new AgentPlanService(
@@ -176,7 +191,7 @@ public sealed class PaymentTestContext
     private PaymentApplyService? _apply;
     public PaymentApplyService Apply => _apply ??= new PaymentApplyService(
         Purchases, Agents.Object, Users.Object, TokenLots, TokenPacks, PlanService,
-        HookMock?.Object ?? SubscriptionService, Emails.Object, UnitOfWork.Object, Time, Logger<PaymentApplyService>());
+        HookMock?.Object ?? SubscriptionService, Emails.Object, UnitOfWork.Object, SavedCards, Time, Logger<PaymentApplyService>());
 
     private PaymentWebhookService? _webhook;
     public PaymentWebhookService Webhook => _webhook ??= new PaymentWebhookService(
@@ -188,12 +203,12 @@ public sealed class PaymentTestContext
 
     private TokenCheckoutService? _tokenCheckout;
     public TokenCheckoutService TokenCheckout => _tokenCheckout ??= new TokenCheckoutService(
-        Agents.Object, Users.Object, Purchases, Policy, Asaas, Pricing, Customers, Apply, Checkout, Options.Create(Payments), Time,
+        Agents.Object, Users.Object, Purchases, Policy, Asaas, Pricing, Customers, Apply, Checkout, SavedCards, Options.Create(Payments), Time,
         Logger<TokenCheckoutService>());
 
     private SubscriptionCheckoutService? _subscriptionCheckout;
     public SubscriptionCheckoutService SubscriptionCheckout => _subscriptionCheckout ??= new SubscriptionCheckoutService(
-        Agents.Object, Users.Object, Subscriptions, Purchases, Policy, Asaas, PlanService, Customers, Apply, Checkout,
+        Agents.Object, Users.Object, Subscriptions, Purchases, Policy, Asaas, PlanService, Customers, Apply, Checkout, SavedCards,
         Options.Create(Payments), Time, Logger<SubscriptionCheckoutService>());
 
     // ---------- Dados de apoio ----------
@@ -230,6 +245,41 @@ public sealed class PaymentTestContext
             CreatedAt = Now.AddDays(-40),
             Agent = Agent
         });
+
+    /// <summary>
+    /// Feature 034: cartao salvo em memoria, com a semantica do repositorio (um por usuario; o UPSERT usa o updated_at
+    /// informado; o DELETE condicional so apaga com updated_at &lt;= o limite).
+    /// </summary>
+    public Dictionary<long, UserSavedCard> UseSavedCardStore()
+    {
+        var store = new Dictionary<long, UserSavedCard>();
+        SavedCardRepo.Setup(r => r.GetByUserAsync(It.IsAny<long>()))
+            .ReturnsAsync((long id) => store.TryGetValue(id, out var c) ? c : null);
+        SavedCardRepo.Setup(r => r.UpsertAsync(It.IsAny<UserSavedCard>()))
+            .ReturnsAsync((UserSavedCard c) =>
+            {
+                if (c.UpdatedAt == default)
+                    c.UpdatedAt = Time.UtcNow;
+                if (store.TryGetValue(c.UserId, out var existing))
+                    c.CreatedAt = existing.CreatedAt;
+                return store[c.UserId] = c;
+            });
+        SavedCardRepo.Setup(r => r.DeleteByUserAsync(It.IsAny<long>())).ReturnsAsync((long id) => store.Remove(id));
+        SavedCardRepo.Setup(r => r.DeleteByUserIfNotUpdatedAfterAsync(It.IsAny<long>(), It.IsAny<DateTime>()))
+            .ReturnsAsync((long id, DateTime limit) => store.TryGetValue(id, out var c) && c.UpdatedAt <= limit && store.Remove(id));
+        return store;
+    }
+
+    /// <summary>
+    /// Feature 034 (research R10): GET subscriptions/{id} no Asaas devolve a assinatura com o cliente (cus_...), usado na
+    /// troca do cartao da assinatura.
+    /// </summary>
+    public void WithRemoteSubscription(string customer = "cus_1", string asaasId = "sub_1") =>
+        AsaasMock.Setup(a => a.GetSubscriptionAsync(asaasId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasSubscriptionInfo
+            {
+                Id = asaasId, Customer = customer, Status = "ACTIVE", BillingType = AsaasBillingType.CREDIT_CARD
+            });
 
     public static AsaasPaymentInfo Payment(string id = "pay_100", string status = AsaasPaymentStatus.CONFIRMED, decimal value = 24.75m,
         string billingType = AsaasBillingType.PIX, string? subscription = null, string dueDate = "2026-12-08") => new()

@@ -41,6 +41,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
     private readonly IAsaasAppService _asaas;
     private readonly IEmailNotificationService _emails;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly SavedCardService _savedCards;
     private readonly PaymentsSettings _settings;
     private readonly TimeProvider _time;
     private readonly ILogger<SubscriptionService> _logger;
@@ -56,6 +57,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         IAsaasAppService asaas,
         IEmailNotificationService emails,
         IUnitOfWork unitOfWork,
+        SavedCardService savedCards,
         IOptions<PaymentsSettings> settings,
         TimeProvider time,
         ILogger<SubscriptionService> logger)
@@ -70,6 +72,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         _asaas = asaas;
         _emails = emails;
         _unitOfWork = unitOfWork;
+        _savedCards = savedCards;
         _settings = settings.Value;
         _time = time;
         _logger = logger;
@@ -304,9 +307,24 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
     /// PUT agents/{id}/subscription/card (so o dono): troca o cartao das proximas cobrancas. Grava so a bandeira e o
     /// final. Sem assinatura no cartao: ArgumentException (400). Recusado: PaymentRefusedException (402).
     /// </summary>
-    public async Task<CardSummaryInfo> UpdateCardAsync(long agentId, long userId, CreditCardInfo? card, CreditCardHolderInfo? holder,
-        string? remoteIp, CancellationToken cancellationToken = default)
+    public Task<CardSummaryInfo> UpdateCardAsync(long agentId, long userId, CreditCardInfo? card, CreditCardHolderInfo? holder,
+        string? remoteIp, CancellationToken cancellationToken = default) =>
+        UpdateCardAsync(agentId, userId, new SubscriptionCardUpdateInfo { CreditCard = card, CreditCardHolder = holder }, remoteIp,
+            cancellationToken);
+
+    /// <summary>
+    /// Troca o cartao das proximas cobrancas (PUT subscriptions/{id}/creditCard). Feature 034: com useSavedCard, usa o
+    /// token do cartao salvo (SavedCardUnavailableException sem ele); com saveCard, tokeniza o cartao novo e o salva
+    /// quando a troca da certo (CardSummaryInfo.cardSaved). Research R10: o token vale so com o cliente do Asaas que o
+    /// gerou, entao a referencia e o cliente da assinatura (lido no Asaas), nao o cliente atual do usuario:
+    /// - useSavedCard com o cartao salvo de outro cliente: 400 saved_card_unavailable ("outro cadastro de pagador"),
+    ///   sem apagar o cartao;
+    /// - saveCard: tokeniza com o cliente da assinatura e so grava o cartao se ele for o cliente atual do usuario.
+    /// </summary>
+    public async Task<CardSummaryInfo> UpdateCardAsync(long agentId, long userId, SubscriptionCardUpdateInfo info, string? remoteIp,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(info);
         var agent = await LoadOwnedAsync(agentId, userId);
         if (!_asaas.IsConfigured)
             throw new PaymentUnavailableException();
@@ -315,18 +333,18 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         if (subscription == null || subscription.PaymentMethod != PaymentMethod.CreditCard
             || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
             throw new ArgumentException(NoCardSubscriptionMessage);
-        if (card == null || holder == null)
-            throw new ArgumentException(TokenCheckoutService.CardRequiredMessage);
+        SavedCardService.EnsureValidCardInput(PaymentMethod.CreditCard, info.CreditCard, info.CreditCardHolder, info.SaveCard, info.UseSavedCard);
         if (string.IsNullOrWhiteSpace(remoteIp))
             throw new ArgumentException(TokenCheckoutService.RemoteIpMessage);
 
-        var request = new AsaasSubscriptionCreditCardRequest
-        {
-            CreditCard = PaymentCardRules.ToAsaas(card),
-            CreditCardHolderInfo = PaymentCardRules.ToAsaas(holder),
-            RemoteIp = remoteIp
-        };
-        var typedLast4 = PaymentApplyService.Last4(card.Number);
+        var user = await _users.GetByIdAsync(userId)
+            ?? throw new UnauthorizedAccessException("Usuario nao encontrado");
+        var subscriptionCustomerId = await GetSubscriptionCustomerAsync(subscription, cancellationToken);
+        var charge = await _savedCards.PrepareForSubscriptionAsync(user, subscriptionCustomerId, info.CreditCard, info.CreditCardHolder,
+            info.SaveCard, info.UseSavedCard, remoteIp, cancellationToken);
+
+        var request = new AsaasSubscriptionCreditCardRequest { RemoteIp = remoteIp };
+        charge.ApplyTo(request);
 
         AsaasSubscriptionInfo updated;
         try
@@ -335,28 +353,52 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         }
         catch (AsaasException ex) when (ex.IsCardRefused)
         {
-            _logger.LogInformation("Cartao recusado na troca do cartao da assinatura {SubscriptionId}.", subscription.AgentSubscriptionId);
-            throw new PaymentRefusedException(null);
+            charge.Clear();
+            _logger.LogInformation("Cartao recusado na troca do cartao da assinatura {SubscriptionId} (cartao salvo: {SavedCard}).",
+                subscription.AgentSubscriptionId, charge.UsesSavedCard);
+            // Feature 034 (FR-008): na recusa do cartao salvo, ele continua salvo.
+            throw charge.UsesSavedCard
+                ? new PaymentRefusedException(null, SavedCardService.SavedCardRefusedMessage)
+                : new PaymentRefusedException(null);
         }
         catch (AsaasException ex) when (ex.IsBadRequest)
         {
+            charge.Clear();
             _logger.LogWarning("Troca do cartao da assinatura {SubscriptionId} recusada: codigos {Codes}.",
                 subscription.AgentSubscriptionId, string.Join(",", ex.ErrorCodes));
             throw new ArgumentException(TokenCheckoutService.CardDataMessage);
         }
+        catch
+        {
+            charge.Clear();
+            throw;
+        }
         finally
         {
-            // O cartao so vive nesta requisicao.
+            // O cartao e o token so vivem nesta requisicao.
             request.CreditCard = null;
             request.CreditCardHolderInfo = null;
+            request.CreditCardToken = null;
+            charge.ClearOpenCard();
         }
 
-        subscription.CardBrand = PaymentApplyService.Truncate(updated.CreditCard?.CreditCardBrand, 20);
-        subscription.CardLast4 = PaymentApplyService.Last4(updated.CreditCard?.CreditCardNumber) ?? typedLast4;
+        subscription.CardBrand = PaymentApplyService.Truncate(updated.CreditCard?.CreditCardBrand, 20)
+            ?? PaymentApplyService.Truncate(charge.Brand, 20);
+        subscription.CardLast4 = PaymentApplyService.Last4(updated.CreditCard?.CreditCardNumber) ?? charge.KnownLast4;
         await _subscriptions.UpdateAsync(subscription);
 
-        _logger.LogInformation("Cartao da assinatura {SubscriptionId} do agente {AgentId} trocado.", subscription.AgentSubscriptionId, agent.AgentId);
-        return new CardSummaryInfo { Brand = subscription.CardBrand, Last4 = subscription.CardLast4 };
+        // Feature 034: o cartao novo e salvo quando a troca da certo (e o token e do cliente atual do usuario, R10).
+        await _savedCards.CommitAsync(userId, charge, accepted: true, savedAt: UtcNow);
+
+        _logger.LogInformation("Cartao da assinatura {SubscriptionId} do agente {AgentId} trocado (cartao salvo: {SavedCard}).",
+            subscription.AgentSubscriptionId, agent.AgentId, charge.UsesSavedCard);
+        return new CardSummaryInfo
+        {
+            Brand = subscription.CardBrand,
+            Last4 = subscription.CardLast4,
+            CardSaved = charge.CardSaved,
+            CardSavedMessage = charge.CardSavedMessage
+        };
     }
 
     // ---------- ISubscriptionPaymentHook (T039/T040) ----------
@@ -772,8 +814,12 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
         foreach (var pending in (await _purchases.ListBySubscriptionAsync(agentSubscriptionId))
                      .Where(p => p.PaymentStatus == PurchasePaymentStatus.Pending))
         {
-            if (await _purchases.TryUpdateStatusAsync(pending.AgentPurchaseId, PurchasePaymentStatus.Pending, PurchasePaymentStatus.Canceled, now))
-                pending.PaymentStatus = PurchasePaymentStatus.Canceled;
+            if (!await _purchases.TryUpdateStatusAsync(pending.AgentPurchaseId, PurchasePaymentStatus.Pending, PurchasePaymentStatus.Canceled, now))
+                continue;
+            pending.PaymentStatus = PurchasePaymentStatus.Canceled;
+            // Feature 034 (research R10): a primeira cobranca cancelada antes de paga leva o cartao que ela salvou.
+            if (pending.SavedCardOnPurchase)
+                await _savedCards.ForgetSavedByPurchaseAsync(pending);
         }
     }
 
@@ -919,6 +965,31 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions
                 subscription.AgentSubscriptionId, ex.GetType().Name, status);
             return false;
         }
+    }
+
+    // Cliente do Asaas da assinatura (research R10): a AgentSubscription nao guarda o id; vem do GET subscriptions/{id}.
+    private async Task<string> GetSubscriptionCustomerAsync(AgentSubscription subscription, CancellationToken cancellationToken)
+    {
+        AsaasSubscriptionInfo? remote;
+        try
+        {
+            remote = await _asaas.GetSubscriptionAsync(subscription.AsaasSubscriptionId!, cancellationToken);
+        }
+        catch (AsaasException ex)
+        {
+            _logger.LogWarning("Assinatura {SubscriptionId} indisponivel no Asaas para a troca do cartao: HTTP {Status}.",
+                subscription.AgentSubscriptionId, (int?)ex.StatusCode);
+            throw new PaymentUnavailableException();
+        }
+
+        if (remote == null || remote.Deleted)
+            throw new ArgumentException(NoCardSubscriptionMessage);
+        if (string.IsNullOrWhiteSpace(remote.Customer))
+        {
+            _logger.LogWarning("Assinatura {SubscriptionId} sem cliente na resposta do Asaas.", subscription.AgentSubscriptionId);
+            throw new PaymentUnavailableException();
+        }
+        return remote.Customer.Trim();
     }
 
     private async Task<Agent> LoadOwnedAsync(long agentId, long userId)

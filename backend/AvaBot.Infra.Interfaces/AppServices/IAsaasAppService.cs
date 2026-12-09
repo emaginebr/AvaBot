@@ -25,6 +25,13 @@ public interface IAsaasAppService
     /// <summary>Linha digitavel do boleto (o PDF esta em AsaasPaymentInfo.BankSlipUrl).</summary>
     Task<AsaasBoletoInfo> GetBoletoAsync(string paymentId, CancellationToken cancellationToken = default);
 
+    // Cartao (feature 034)
+    /// <summary>
+    /// POST creditCard/tokenizeCreditCard: gera o token do cartao para o cliente. Exige RemoteIp. O corpo e a resposta
+    /// nunca sao logados; o token so e devolvido ao chamador.
+    /// </summary>
+    Task<AsaasTokenizeResult> TokenizeCreditCardAsync(AsaasTokenizeRequest request, CancellationToken cancellationToken = default);
+
     // Assinaturas
     Task<AsaasSubscriptionInfo> CreateSubscriptionAsync(AsaasSubscriptionRequest request, CancellationToken cancellationToken = default);
     /// <summary>GET subscriptions/{id} (feature 033: conferir o nextDueDate na conciliacao). 404 devolve nulo.</summary>
