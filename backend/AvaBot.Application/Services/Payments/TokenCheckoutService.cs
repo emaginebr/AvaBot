@@ -15,7 +15,9 @@ namespace AvaBot.Application.Services.Payments;
 /// <summary>
 /// Compra de pacote de tokens com pagamento (feature 032, T024/T032/T050): PIX, boleto ou cartao de credito sem
 /// sair do painel. O credito so entra na confirmacao (PaymentApplyService). Do cartao, so a bandeira e o final
-/// devolvidos pelo Asaas sao gravados; o objeto do cartao nunca vai para log, banco ou excecao.
+/// devolvidos pelo Asaas sao gravados; o objeto do cartao nunca vai para log, banco ou excecao. Feature 034: cartao
+/// salvo (SavedCardService), com o token cifrado gravado quando a cobranca e aceita (aprovada ou pendente, research
+/// R10); se a compra fechar depois sem pagamento, o PaymentApplyService apaga o cartao que ela salvou.
 /// </summary>
 public class TokenCheckoutService
 {
@@ -38,6 +40,7 @@ public class TokenCheckoutService
     private readonly PaymentCustomerService _customers;
     private readonly PaymentApplyService _apply;
     private readonly PaymentCheckoutFactory _checkout;
+    private readonly SavedCardService _savedCards;
     private readonly PaymentsSettings _settings;
     private readonly TimeProvider _time;
     private readonly ILogger<TokenCheckoutService> _logger;
@@ -52,6 +55,7 @@ public class TokenCheckoutService
         PaymentCustomerService customers,
         PaymentApplyService apply,
         PaymentCheckoutFactory checkout,
+        SavedCardService savedCards,
         IOptions<PaymentsSettings> settings,
         TimeProvider time,
         ILogger<TokenCheckoutService> logger)
@@ -65,6 +69,7 @@ public class TokenCheckoutService
         _customers = customers;
         _apply = apply;
         _checkout = checkout;
+        _savedCards = savedCards;
         _settings = settings.Value;
         _time = time;
         _logger = logger;
@@ -90,7 +95,9 @@ public class TokenCheckoutService
 
     /// <summary>
     /// Cria a compra e a cobranca. So o dono. Lanca PaymentUnavailableException (503), PaymentPendingConflictException
-    /// (409, com o checkout da pendente), PaymentRefusedException (402) ou ArgumentException (400, mensagem fixa).
+    /// (409, com o checkout da pendente), PaymentRefusedException (402), SavedCardUnavailableException (400) ou
+    /// ArgumentException (400, mensagem fixa). Feature 034: saveCard tokeniza e salva o cartao com a cobranca aceita
+    /// (aprovada ou pendente; so a recusa imediata nao salva, research R10); useSavedCard cobra no cartao salvo.
     /// </summary>
     public async Task<PaymentCheckoutInfo> StartAsync(long agentId, long userId, long tokens, PaymentInfo? payment, string? remoteIp,
         CancellationToken cancellationToken = default)
@@ -108,13 +115,9 @@ public class TokenCheckoutService
 
         var method = PaymentEnumNames.ParsePaymentMethod(payment?.Method)
             ?? throw new ArgumentException(PaymentMethodRequiredMessage);
-        if (method == PaymentMethod.CreditCard)
-        {
-            if (payment!.CreditCard == null || payment.CreditCardHolder == null)
-                throw new ArgumentException(CardRequiredMessage);
-            if (string.IsNullOrWhiteSpace(remoteIp))
-                throw new ArgumentException(RemoteIpMessage);
-        }
+        SavedCardService.EnsureValidCardInput(method, payment!.CreditCard, payment.CreditCardHolder, payment.SaveCard, payment.UseSavedCard);
+        if (method == PaymentMethod.CreditCard && string.IsNullOrWhiteSpace(remoteIp))
+            throw new ArgumentException(RemoteIpMessage);
 
         var gate = AgentLocks.GetOrAdd(agent.AgentId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
@@ -124,7 +127,13 @@ public class TokenCheckoutService
 
             var user = await _users.GetByIdAsync(userId)
                 ?? throw new UnauthorizedAccessException("Usuario nao encontrado");
-            var customerId = await EnsureCustomerAsync(user, payment!.CpfCnpj, cancellationToken);
+            var customerId = await EnsureCustomerAsync(user, payment.CpfCnpj, cancellationToken);
+
+            // Feature 034: cartao salvo, tokenizacao nova ou cartao aberto (antes da compra: sem cartao salvo, 400).
+            var charge = method == PaymentMethod.CreditCard
+                ? await _savedCards.PrepareAsync(user, payment.CreditCard, payment.CreditCardHolder, payment.SaveCard,
+                    payment.UseSavedCard, remoteIp, cancellationToken)
+                : null;
 
             var now = _time.GetUtcNow().UtcDateTime;
             var price = _pricing.PriceBrl(tokens);
@@ -140,7 +149,8 @@ public class TokenCheckoutService
                 PaymentMethod = method,
                 DueDate = dueDate,
                 UserId = userId,
-                CreatedAt = now
+                CreatedAt = now,
+                PaidWithSavedCard = charge?.UsesSavedCard == true
             });
             purchase.Agent ??= agent;
 
@@ -158,28 +168,30 @@ public class TokenCheckoutService
                 Description = $"AvaBot: {EmailFormatting.FormatNumber(tokens)} tokens para o agente {agent.Name}",
                 ExternalReference = $"{PaymentWebhookService.PurchaseReferencePrefix}{purchase.AgentPurchaseId}"
             };
-            if (method == PaymentMethod.CreditCard)
+            if (charge != null)
             {
-                request.CreditCard = PaymentCardRules.ToAsaas(payment.CreditCard!);
-                request.CreditCardHolderInfo = PaymentCardRules.ToAsaas(payment.CreditCardHolder!);
+                charge.ApplyTo(request);
                 request.RemoteIp = remoteIp;
             }
 
             AsaasPaymentInfo created;
             try
             {
-                created = await CreatePaymentAsync(user, request, cancellationToken);
+                created = await CreatePaymentAsync(user, request, charge, cancellationToken);
             }
             catch (AsaasException ex)
             {
-                await HandleCreateFailureAsync(purchase, method, ex, cancellationToken);
+                charge?.Clear();
+                await HandleCreateFailureAsync(purchase, method, ex, charge, cancellationToken);
                 throw; // inalcancavel: HandleCreateFailureAsync sempre lanca
             }
             finally
             {
-                // O cartao so vive nesta requisicao.
+                // O cartao e o token so vivem nesta requisicao.
                 request.CreditCard = null;
                 request.CreditCardHolderInfo = null;
+                request.CreditCardToken = null;
+                charge?.ClearOpenCard();
             }
 
             purchase.AsaasPaymentId = created.Id;
@@ -189,6 +201,22 @@ public class TokenCheckoutService
                 purchase.CardBrand = PaymentApplyService.Truncate(created.CreditCard.CreditCardBrand, 20);
                 purchase.CardLast4 = PaymentApplyService.Last4(created.CreditCard.CreditCardNumber);
             }
+            if (charge != null && string.IsNullOrWhiteSpace(purchase.CardLast4))
+            {
+                // Cobranca com token: a bandeira e o final do cartao salvo ou da tokenizacao.
+                purchase.CardBrand ??= PaymentApplyService.Truncate(charge.Brand, 20);
+                purchase.CardLast4 = charge.KnownLast4;
+            }
+
+            // Feature 034 (research R10): a cobranca foi aceita (aprovada ou pendente; a recusa imediata lanca acima),
+            // entao o cartao e salvo, e a compra registra que o salvou (na mesma gravacao da cobranca, antes de o aviso
+            // do Asaas poder fecha-la). Se ela fechar sem pagamento, o PaymentApplyService.MarkAsync apaga o cartao.
+            if (charge != null)
+            {
+                await _savedCards.CommitAsync(userId, charge, accepted: true, savedAt: purchase.CreatedAt);
+                purchase.SavedCardOnPurchase = charge.CardSaved == true;
+            }
+
             purchase.StatusCheckedAt = now;
             await _purchases.UpdateAsync(purchase);
 
@@ -211,7 +239,10 @@ public class TokenCheckoutService
                 }
             }
 
-            return await _checkout.BuildAsync(purchase, created, message, cancellationToken);
+            var checkout = await _checkout.BuildAsync(purchase, created, message, cancellationToken);
+            checkout.CardSaved = charge?.CardSaved;
+            checkout.CardSavedMessage = charge?.CardSavedMessage;
+            return checkout;
         }
         finally
         {
@@ -269,8 +300,10 @@ public class TokenCheckoutService
         }
     }
 
-    // Um cliente que nao existe mais no ambiente e recriado uma vez.
-    private async Task<AsaasPaymentInfo> CreatePaymentAsync(User user, AsaasPaymentRequest request, CancellationToken cancellationToken)
+    // Um cliente que nao existe mais no ambiente e recriado uma vez. O token pertence ao cliente antigo (feature 034):
+    // o cartao salvo nao serve mais (o PaymentCustomerService o apaga) e o token novo volta ao cartao aberto.
+    private async Task<AsaasPaymentInfo> CreatePaymentAsync(User user, AsaasPaymentRequest request, CardCharge? charge,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -279,18 +312,38 @@ public class TokenCheckoutService
         catch (AsaasException ex) when (ex.IsInvalidCustomer)
         {
             await _customers.ForgetCustomerAsync(user);
+            if (charge?.UsesSavedCard == true)
+                throw;
             request.Customer = await EnsureCustomerAsync(user, null, cancellationToken);
+            if (charge != null && charge.UsesToken && charge.FallBackToOpenCard())
+                charge.ApplyTo(request);
             return await _asaas.CreatePaymentAsync(request, cancellationToken);
         }
     }
 
-    private async Task HandleCreateFailureAsync(AgentPurchase purchase, PaymentMethod method, AsaasException ex, CancellationToken cancellationToken)
+    private async Task HandleCreateFailureAsync(AgentPurchase purchase, PaymentMethod method, AsaasException ex, CardCharge? charge,
+        CancellationToken cancellationToken)
     {
         if (method == PaymentMethod.CreditCard && ex.IsCardRefused)
         {
             await _apply.MarkAsync(purchase, PurchasePaymentStatus.Refused);
-            _logger.LogInformation("Cartao recusado na compra {PurchaseId}.", purchase.AgentPurchaseId);
+            _logger.LogInformation("Cartao recusado na compra {PurchaseId} (cartao salvo: {SavedCard}).",
+                purchase.AgentPurchaseId, charge?.UsesSavedCard == true);
+            if (charge?.UsesSavedCard == true)
+            {
+                // Feature 034 (FR-008): o cartao salvo continua salvo.
+                var refused = await _checkout.BuildAsync(purchase, message: SavedCardService.SavedCardRefusedMessage,
+                    cancellationToken: cancellationToken);
+                throw new PaymentRefusedException(refused, SavedCardService.SavedCardRefusedMessage);
+            }
             throw new PaymentRefusedException(await _checkout.BuildAsync(purchase, cancellationToken: cancellationToken));
+        }
+
+        if (charge?.UsesSavedCard == true && ex.IsInvalidCustomer)
+        {
+            // O cliente do cartao salvo nao existe mais: o cartao ja foi apagado (ForgetCustomerAsync).
+            await _apply.MarkAsync(purchase, PurchasePaymentStatus.Canceled);
+            throw new SavedCardUnavailableException();
         }
 
         await _apply.MarkAsync(purchase, PurchasePaymentStatus.Canceled);

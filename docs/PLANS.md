@@ -27,7 +27,7 @@ limite de agentes no Gratuito.
 > [PAYMENTS.md](PAYMENTS.md).
 
 > **Feature 033.** Preços novos (Pro R$ 199, Business R$ 399, Business + BI R$ 990), o item
-> "Consultoria personalizada" no Max, o plano pago em **períodos de 30 dias** a partir da confirmação
+> "Personalizado" no Max, o plano pago em **períodos de 30 dias** a partir da confirmação
 > do pagamento, a **conta congelada** no lugar da queda para o Gratuito, e os **tokens em lotes com
 > validade** (o saldo avulso sem validade deixou de existir), com a página **"Tokens de IA"**. Não há
 > migração de saldos nem regra de transição: ainda não havia clientes em produção.
@@ -67,17 +67,17 @@ limite de agentes no Gratuito.
 | WhatsApp | — | — | — | ✓ | ✓ | ✓ |
 | MCP | — | — | — | ✓ | ✓ | ✓ |
 | Power BI | — | — | — | — | ✓ | ✓ |
-| Consultoria personalizada | — | — | — | — | — | ✓ |
+| Personalizado | — | — | — | — | — | ✓ |
 | Modelos próprios (chave do usuário) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Compra de tokens (válidos por 30 dias) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 Não dependem do plano: a descrição do agente, o prompt de sistema, a base de conhecimento, a coleta
 de dados do visitante, os membros e convites, e o chat do site, do widget e do dashboard.
 
-### Consultoria personalizada (só no Max)
+### Personalizado (só no Max)
 
-- Feature 033. O cartão do Max mostra o item **"Consultoria personalizada"** com um ícone de ajuda
-  (`InfoTooltip`). Onde falta espaço (resumo compacto do checkout), o rótulo é **"Personalizável"**, com
+- Feature 033. O cartão do Max mostra o item **"Personalizado"** com um ícone de ajuda
+  (`InfoTooltip`). Onde falta espaço (resumo compacto do checkout), o rótulo é **"Personalizado"**, com
   a mesma dica.
 - A dica diz: "Um consultor da AvaBot acompanha a sua conta e adapta o agente às necessidades do seu
   negócio: configuração, base de conhecimento, integrações e ajustes ao longo do uso."
@@ -698,7 +698,7 @@ editar a configuração do ambiente e reiniciar a API, sem migração. Os arquiv
 | `AnnualDiscountPercent` | desconto do ciclo anual, de 0 a 100 |
 | `MonthlyTokens` | tokens dos modelos da AvaBot creditados a cada período de 30 dias, ≥ 0 |
 | `CustomBranding`, `Telegram`, `Whatsapp`, `PowerBI`, `Mcp` | recursos liberados |
-| `Consulting` | mostra o item informativo "Consultoria personalizada" (feature 033; `true` só no Max); não é um recurso do `IAgentPlanPolicy` |
+| `Consulting` | mostra o item informativo "Personalizado" (feature 033; `true` só no Max); não é um recurso do `IAgentPlanPolicy` |
 | `Active` | `false` retira o plano do catálogo |
 | `Order` | ordem de exibição; também decide o "plano mínimo" de cada recurso |
 

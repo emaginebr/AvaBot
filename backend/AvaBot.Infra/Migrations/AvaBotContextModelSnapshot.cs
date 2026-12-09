@@ -684,6 +684,10 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("paid_at");
 
+                    b.Property<bool>("PaidWithSavedCard")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paid_with_saved_card");
+
                     b.Property<int?>("PaymentMethod")
                         .HasColumnType("integer")
                         .HasColumnName("payment_method");
@@ -691,6 +695,10 @@ namespace AvaBot.Infra.Migrations
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("integer")
                         .HasColumnName("payment_status");
+
+                    b.Property<bool>("SavedCardOnPurchase")
+                        .HasColumnType("boolean")
+                        .HasColumnName("saved_card_on_purchase");
 
                     b.Property<DateTime?>("StatusCheckedAt")
                         .HasColumnType("timestamp without time zone")
@@ -1673,6 +1681,61 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_users", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.UserSavedCard", b =>
+                {
+                    b.Property<long>("SavedCardId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("saved_card_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("SavedCardId"));
+
+                    b.Property<string>("AsaasCustomerId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("asaas_customer_id");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("brand");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Last4")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("last4");
+
+                    b.Property<string>("TokenEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("token_encrypted");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("SavedCardId")
+                        .HasName("avabot_user_saved_cards_pkey");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_user_saved_cards_user");
+
+                    b.ToTable("avabot_user_saved_cards", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.WhatsappAccessRequest", b =>
                 {
                     b.Property<long>("WhatsappAccessRequestId")
@@ -2238,6 +2301,17 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Agent");
 
                     b.Navigation("ChatSession");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.UserSavedCard", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("fk_user_saved_card");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.WhatsappAccessRequest", b =>

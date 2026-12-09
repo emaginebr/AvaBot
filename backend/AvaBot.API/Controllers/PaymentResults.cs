@@ -24,10 +24,14 @@ internal static class PaymentResults
         PaymentRefusedException refused => controller.StatusCode(StatusCodes.Status402PaymentRequired, new Result<PaymentCheckoutInfo?>
         {
             Sucesso = false,
-            Mensagem = PaymentRefusedException.DefaultMessage,
+            // Mensagens fixas: a padrao ou, no cartao salvo (feature 034), "O cartao salvo foi recusado. Use outro cartao.".
+            Mensagem = refused.Message,
             Erros = new[] { "payment_refused" },
             Dados = refused.Checkout
         }),
+        // Feature 034: cartao salvo inexistente ou ligado a outro cliente do Asaas.
+        SavedCardUnavailableException unavailable => controller.BadRequest(
+            Result<object>.Failure(unavailable.Message, new[] { SavedCardUnavailableException.ErrorCode })),
         PaymentPendingConflictException pending => controller.Conflict(new Result<PaymentCheckoutInfo>
         {
             Sucesso = false,

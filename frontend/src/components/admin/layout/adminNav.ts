@@ -36,11 +36,16 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { id: 'agentes', label: 'Meus agentes', to: '/admin/agents', icon: 'bot', requiresAgent: false },
       { id: 'configuracoes', label: 'Configurações', to: '/admin/settings', icon: 'cog', requiresAgent: true },
-      { id: 'modelos-ia', label: 'Modelos de IA', to: '/admin/ai-models', icon: 'spark', requiresAgent: true },
-      { id: 'tokens-ia', label: 'Tokens de IA', to: '/admin/tokens', icon: 'database', requiresAgent: true },
       { id: 'plano', label: 'Plano', to: '/admin/plan', icon: 'card', requiresAgent: true },
       { id: 'membros', label: 'Membros', to: '/admin/members', icon: 'user', requiresAgent: true },
-      { id: 'mcp', label: 'MCP', to: '/admin/mcp', icon: 'key', requiresAgent: true, feature: 'mcp' },
+    ],
+  },
+  {
+    id: 'ai',
+    label: 'AI',
+    items: [
+      { id: 'modelos-ia', label: 'Modelos de IA', to: '/admin/ai-models', icon: 'spark', requiresAgent: true },
+      { id: 'tokens-ia', label: 'Tokens', to: '/admin/tokens', icon: 'database', requiresAgent: true },
       { id: 'teste', label: 'Teste do agente', to: '/admin/knowledge/test', icon: 'flask', requiresAgent: true },
     ],
   },
@@ -67,6 +72,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         feature: 'whatsapp',
       },
       { id: 'powerbi', label: 'Power BI', to: '/admin/powerbi', icon: 'chart', requiresAgent: true, feature: 'powerBI' },
+      { id: 'mcp', label: 'MCP', to: '/admin/mcp', icon: 'key', requiresAgent: true, feature: 'mcp' },
     ],
   },
   {

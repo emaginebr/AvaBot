@@ -23,6 +23,8 @@ public class SubscriptionCheckoutServiceTest
 
     private AsaasSubscriptionRequest? _sent;
     private string? _sentCardNumber;
+    private string? _sentToken;
+    private bool _sentHolder;
     private readonly List<AsaasPaymentInfo> _firstCharges = new();
 
     public SubscriptionCheckoutServiceTest()
@@ -30,7 +32,13 @@ public class SubscriptionCheckoutServiceTest
         _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(ValidCpf, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_1" });
         _ctx.AsaasMock.Setup(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<AsaasSubscriptionRequest, CancellationToken>((r, _) => { _sent = r; _sentCardNumber = r.CreditCard?.Number; })
+            .Callback<AsaasSubscriptionRequest, CancellationToken>((r, _) =>
+            {
+                _sent = r;
+                _sentCardNumber = r.CreditCard?.Number;
+                _sentToken = r.CreditCardToken;
+                _sentHolder = r.CreditCardHolderInfo != null;
+            })
             .ReturnsAsync((AsaasSubscriptionRequest r, CancellationToken _) => new AsaasSubscriptionInfo
             {
                 Id = "sub_new",
@@ -331,5 +339,272 @@ public class SubscriptionCheckoutServiceTest
         _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
         await Assert.ThrowsAsync<PaymentUnavailableException>(() => Start());
         Assert.Empty(_ctx.Subscriptions.Items);
+    }
+
+    // ---------- Cartao salvo (feature 034, T024) ----------
+
+    private const string NewToken = "tok_novo_3c9e1a57-24bd-4f80-9e6a-1d2b3c4d5e66";
+    private const string SavedToken = "tok_salvo_8b4f2d16-7ce0-4a95-b3d1-6e7f8a9b0c77";
+
+    private void WithStoredCustomer()
+    {
+        _ctx.Owner.CpfCnpj = ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+    }
+
+    private void SeedSavedCard() =>
+        _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
+        {
+            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            CreatedAt = Now.AddDays(-3)
+        });
+
+    private static PaymentInfo SavedCard() => new() { Method = PaymentEnumNames.CreditCard, UseSavedCard = true };
+
+    private static PaymentInfo CardToSave()
+    {
+        var payment = Card();
+        payment.SaveCard = true;
+        return payment;
+    }
+
+    private void FirstTokenChargeIs(string status) =>
+        _firstCharges.Add(Payment("pay_first", status, 990m, AsaasBillingType.CREDIT_CARD, "sub_new"));
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldSubscribeWithTheToken_AndSaveTheCard_WhenTheFirstChargeIsApproved()
+    {
+        WithStoredCustomer();
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasTokenizeResult { CreditCardToken = NewToken, CreditCardBrand = "mastercard", CreditCardNumber = "8829" });
+        UserSavedCard? saved = null;
+        _ctx.SavedCardRepo.Setup(r => r.UpsertAsync(It.IsAny<UserSavedCard>()))
+            .Callback<UserSavedCard>(c => saved = c).ReturnsAsync((UserSavedCard c) => c);
+        FirstTokenChargeIs(AsaasPaymentStatus.CONFIRMED);
+
+        var checkout = await Start(payment: CardToSave());
+
+        Assert.Equal(NewToken, _sentToken);
+        Assert.Null(_sentCardNumber);
+        Assert.False(_sentHolder);
+        Assert.Equal(RemoteIp, _sent!.RemoteIp);
+        Assert.Null(_sent.CreditCardToken); // limpo depois do envio
+
+        Assert.Equal("paid", checkout.Status);
+        Assert.True(checkout.CardSaved);
+        Assert.Equal(SavedCardService.CardSavedMessage, checkout.CardSavedMessage);
+        var subscription = Assert.Single(_ctx.Subscriptions.Items);
+        Assert.Equal("8829", subscription.CardLast4);
+        Assert.Equal("MASTERCARD", subscription.CardBrand);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.False(purchase.PaidWithSavedCard);
+        Assert.Equal("8829", purchase.CardLast4);
+        Assert.Equal("enc:" + NewToken, saved!.TokenEncrypted);
+    }
+
+    // Research R10: a assinatura aceita salva o cartao mesmo com a primeira cobranca ainda nao gerada.
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldSaveTheCard_WhenTheFirstChargeIsNotGeneratedYet()
+    {
+        var store = WithSaveCardStore();
+
+        var checkout = await Start(payment: CardToSave()); // primeira cobranca ainda nao gerada
+
+        Assert.Equal(SubscriptionCheckoutService.FirstChargePendingMessage, checkout.Message);
+        Assert.True(checkout.CardSaved);
+        Assert.Equal(SavedCardService.CardSavedMessage, checkout.CardSavedMessage);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.True(purchase.SavedCardOnPurchase);
+        Assert.Equal("8829", purchase.CardLast4);
+        Assert.Equal("enc:" + NewToken, store[OwnerId].TokenEncrypted);
+        Assert.Equal(purchase.CreatedAt, store[OwnerId].UpdatedAt);
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldSaveTheCard_WhenTheFirstChargeIsPending()
+    {
+        var store = WithSaveCardStore();
+        FirstTokenChargeIs(AsaasPaymentStatus.AWAITING_RISK_ANALYSIS);
+
+        var checkout = await Start(payment: CardToSave());
+
+        Assert.Equal("pending", checkout.Status);
+        Assert.True(checkout.CardSaved);
+        Assert.True(Assert.Single(_ctx.Purchases.Items).SavedCardOnPurchase);
+        Assert.Single(store);
+        Assert.Equal(AgentSubscriptionStatus.Pending, Assert.Single(_ctx.Subscriptions.Items).Status);
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldNotSaveTheCard_WhenImmediatelyRefused()
+    {
+        var store = WithSaveCardStore();
+        _ctx.AsaasMock.Setup(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: recusado.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        await Assert.ThrowsAsync<PaymentRefusedException>(() => Start(payment: CardToSave()));
+
+        Assert.Empty(store);
+    }
+
+    // Research R10: a primeira cobranca pendente (assinatura nova ou upgrade) e reprovada depois.
+    [Fact]
+    public async Task FirstCharge_ThatSavedTheCard_ShouldDeleteIt_AndFailTheSubscription_WhenRefusedLater()
+    {
+        var store = WithSaveCardStore();
+        _ctx.Agent.PlanKey = PlanKeys.Pro;
+        _ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
+        FirstTokenChargeIs(AsaasPaymentStatus.AWAITING_RISK_ANALYSIS);
+        await Start(payment: CardToSave());
+        var purchase = _ctx.Purchases.Items.Single(p => p.SavedCardOnPurchase);
+
+        await _ctx.Apply.SyncAsync(purchase,
+            Payment("pay_first", AsaasPaymentStatus.AWAITING_RISK_ANALYSIS, 990m, AsaasBillingType.CREDIT_CARD, "sub_new"),
+            AsaasWebhookEvents.PAYMENT_REPROVED_BY_RISK_ANALYSIS);
+
+        Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
+        Assert.Equal(AgentSubscriptionStatus.Failed, _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new").Status);
+        Assert.Empty(store);
+    }
+
+    [Fact]
+    public async Task FirstCharge_ThatSavedTheCard_ShouldKeepIt_WhenTheCardWasReplacedBeforeTheRefusal()
+    {
+        var store = WithSaveCardStore();
+        FirstTokenChargeIs(AsaasPaymentStatus.AWAITING_RISK_ANALYSIS);
+        await Start(payment: CardToSave());
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        _ctx.Time.Advance(TimeSpan.FromMinutes(3));
+        store[OwnerId] = new UserSavedCard
+        {
+            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:tok_outro", Brand = "VISA", Last4 = "4242",
+            CreatedAt = _ctx.Time.UtcNow, UpdatedAt = _ctx.Time.UtcNow
+        };
+
+        await _ctx.Apply.SyncAsync(purchase,
+            Payment("pay_first", AsaasPaymentStatus.AWAITING_RISK_ANALYSIS, 990m, AsaasBillingType.CREDIT_CARD, "sub_new"),
+            AsaasWebhookEvents.PAYMENT_CREDIT_CARD_CAPTURE_REFUSED);
+
+        Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
+        Assert.Equal("enc:tok_outro", store[OwnerId].TokenEncrypted);
+    }
+
+    [Fact]
+    public async Task FirstCharge_ThatSavedTheCard_ShouldDeleteIt_WhenTheOwnerCancelsThePendingSubscription()
+    {
+        var store = WithSaveCardStore();
+        await Start(payment: CardToSave()); // primeira cobranca ainda nao gerada
+
+        await _ctx.SubscriptionService.CancelForOwnerAsync(AgentId, OwnerId);
+
+        Assert.Equal(PurchasePaymentStatus.Canceled, Assert.Single(_ctx.Purchases.Items).PaymentStatus);
+        Assert.Empty(store);
+    }
+
+    private Dictionary<long, UserSavedCard> WithSaveCardStore()
+    {
+        WithStoredCustomer();
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasTokenizeResult { CreditCardToken = NewToken, CreditCardBrand = "MASTERCARD", CreditCardNumber = "8829" });
+        return _ctx.UseSavedCardStore();
+    }
+
+    [Fact]
+    public async Task Start_WithSaveCard_ShouldSubscribeWithTheOpenCard_WhenTheTokenizationFails()
+    {
+        WithStoredCustomer();
+        _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: proibido.", HttpStatusCode.Forbidden, new[] { "invalid_action" }));
+        FirstChargeIs(AsaasPaymentStatus.CONFIRMED, 990m, AsaasBillingType.CREDIT_CARD);
+
+        var checkout = await Start(payment: CardToSave());
+
+        Assert.Null(_sentToken);
+        Assert.Equal("5162306219378829", _sentCardNumber);
+        Assert.Equal("paid", checkout.Status);
+        Assert.False(checkout.CardSaved);
+        Assert.Equal(SavedCardService.CardNotSavedMessage, checkout.CardSavedMessage);
+    }
+
+    [Fact]
+    public async Task Start_Upgrade_WithSavedCard_ShouldSubscribeWithTheSavedToken_AndMarkThePurchase()
+    {
+        WithStoredCustomer();
+        SeedSavedCard();
+        _ctx.Agent.PlanKey = PlanKeys.Pro;
+        var current = _ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
+        FirstTokenChargeIs(AsaasPaymentStatus.CONFIRMED);
+
+        var checkout = await Start(payment: SavedCard());
+
+        Assert.Equal(SavedToken, _sentToken);
+        Assert.Null(_sentCardNumber);
+        Assert.False(_sentHolder);
+        Assert.Equal("cus_1", _sent!.Customer);
+        Assert.Equal("paid", checkout.Status);
+        Assert.Null(checkout.CardSaved);
+        Assert.Null(checkout.CardSavedMessage);
+
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.Equal(PurchaseType.Upgrade, purchase.Type);
+        Assert.True(purchase.PaidWithSavedCard);
+        Assert.Equal("4242", purchase.CardLast4);
+        Assert.Equal("VISA", purchase.CardBrand);
+        var created = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        Assert.Equal("4242", created.CardLast4);
+        Assert.Equal(AgentSubscriptionStatus.Replaced, current.Status);
+        Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
+        _ctx.AsaasMock.Verify(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        _ctx.SavedCardRepo.Verify(r => r.UpsertAsync(It.IsAny<UserSavedCard>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_Refused_ShouldKeepTheCard_AndAnswerTheSavedCardMessage()
+    {
+        WithStoredCustomer();
+        SeedSavedCard();
+        _ctx.AsaasMock.Setup(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        var ex = await Assert.ThrowsAsync<PaymentRefusedException>(() => Start(payment: SavedCard()));
+
+        Assert.Equal("O cartão salvo foi recusado. Use outro cartão.", ex.Message);
+        Assert.Equal(SavedCardService.SavedCardRefusedMessage, ex.Checkout!.Message);
+        Assert.Equal("refused", ex.Checkout.Status);
+        var purchase = Assert.Single(_ctx.Purchases.Items);
+        Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
+        Assert.True(purchase.PaidWithSavedCard);
+        Assert.Equal(AgentSubscriptionStatus.Failed, _ctx.Subscriptions.Items.Single().Status);
+        Assert.Equal(PlanKeys.Free, _ctx.Agent.PlanKey);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_ShouldThrowUnavailable_WithoutCreatingTheSubscription_WhenThereIsNone()
+    {
+        WithStoredCustomer();
+
+        await Assert.ThrowsAsync<SavedCardUnavailableException>(() => Start(payment: SavedCard()));
+
+        Assert.Empty(_ctx.Subscriptions.Items);
+        Assert.Empty(_ctx.Purchases.Items);
+        _ctx.AsaasMock.Verify(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_WithSavedCard_ShouldThrowUnavailable_WhenTheAsaasCustomerNoLongerExists()
+    {
+        WithStoredCustomer();
+        SeedSavedCard();
+        _ctx.AsaasMock.Setup(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: recurso não encontrado.", HttpStatusCode.NotFound));
+
+        await Assert.ThrowsAsync<SavedCardUnavailableException>(() => Start(payment: SavedCard()));
+
+        Assert.Null(_ctx.Owner.AsaasCustomerId);
+        Assert.Equal(AgentSubscriptionStatus.Failed, _ctx.Subscriptions.Items.Single().Status);
+        Assert.Equal(PurchasePaymentStatus.Canceled, _ctx.Purchases.Items.Single().PaymentStatus);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.Once);
+        _ctx.AsaasMock.Verify(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -176,16 +176,68 @@ public class AsaasPaymentRequest
     [JsonPropertyName("creditCardHolderInfo")]
     public AsaasCreditCardHolderInfo? CreditCardHolderInfo { get; set; }
 
+    /// <summary>Feature 034: token do cartao salvo, no lugar de creditCard + creditCardHolderInfo. Nunca logado.</summary>
+    [JsonPropertyName("creditCardToken")]
+    public string? CreditCardToken { get; set; }
+
     /// <summary>IP do comprador: obrigatorio no cartao.</summary>
     [JsonPropertyName("remoteIp")]
     public string? RemoteIp { get; set; }
 
-    public override string ToString() => "***";
+    public override string ToString() => $"AsaasPaymentRequest({BillingType}, creditCardToken={AsaasTokenMask.Mask(CreditCardToken)})";
+}
+
+/// <summary>Mascara do creditCardToken nos ToString() (feature 034, research R6).</summary>
+public static class AsaasTokenMask
+{
+    public static string Mask(string? token) => string.IsNullOrEmpty(token) ? "-" : "***";
 }
 
 /// <summary>
-/// Resultado do cartao devolvido pelo Asaas. So a bandeira e o final: o creditCardToken nao e lido de proposito
-/// (research R4, o AvaBot nao guarda token de cartao).
+/// POST creditCard/tokenizeCreditCard (feature 034, research R1): gera o token do cartao para o cliente. Nunca
+/// gravado, logado nem devolvido.
+/// </summary>
+public sealed class AsaasTokenizeRequest
+{
+    [JsonPropertyName("customer")]
+    public string Customer { get; set; } = string.Empty;
+
+    [JsonPropertyName("creditCard")]
+    public AsaasCreditCardInfo? CreditCard { get; set; }
+
+    [JsonPropertyName("creditCardHolderInfo")]
+    public AsaasCreditCardHolderInfo? CreditCardHolderInfo { get; set; }
+
+    /// <summary>IP do comprador: obrigatorio.</summary>
+    [JsonPropertyName("remoteIp")]
+    public string? RemoteIp { get; set; }
+
+    public override string ToString() => "AsaasTokenizeRequest(***)";
+}
+
+/// <summary>
+/// Resposta da tokenizacao: o final, a bandeira e o token. O token so e gravado cifrado (ISecretProtector) e nunca
+/// aparece em log, excecao ou resposta da API.
+/// </summary>
+public sealed class AsaasTokenizeResult
+{
+    /// <summary>Ultimos 4 digitos.</summary>
+    [JsonPropertyName("creditCardNumber")]
+    public string? CreditCardNumber { get; set; }
+
+    [JsonPropertyName("creditCardBrand")]
+    public string? CreditCardBrand { get; set; }
+
+    [JsonPropertyName("creditCardToken")]
+    public string? CreditCardToken { get; set; }
+
+    public override string ToString() => $"AsaasTokenizeResult({CreditCardBrand}, creditCardToken={AsaasTokenMask.Mask(CreditCardToken)})";
+}
+
+/// <summary>
+/// Resultado do cartao devolvido pelo Asaas nas cobrancas e assinaturas. So a bandeira e o final: o creditCardToken
+/// da resposta nao e lido de proposito. O token do cartao salvo (feature 034) vem so da tokenizacao
+/// (AsaasTokenizeResult, research R1).
 /// </summary>
 public class AsaasCreditCardResult
 {
@@ -299,10 +351,14 @@ public class AsaasSubscriptionRequest
     [JsonPropertyName("creditCardHolderInfo")]
     public AsaasCreditCardHolderInfo? CreditCardHolderInfo { get; set; }
 
+    /// <summary>Feature 034: token do cartao salvo, no lugar de creditCard + creditCardHolderInfo. Nunca logado.</summary>
+    [JsonPropertyName("creditCardToken")]
+    public string? CreditCardToken { get; set; }
+
     [JsonPropertyName("remoteIp")]
     public string? RemoteIp { get; set; }
 
-    public override string ToString() => "***";
+    public override string ToString() => $"AsaasSubscriptionRequest({BillingType}, creditCardToken={AsaasTokenMask.Mask(CreditCardToken)})";
 }
 
 /// <summary>PUT subscriptions/{id}: valor, ciclo e se as cobrancas ja geradas mudam junto.</summary>
@@ -337,16 +393,24 @@ public sealed class AsaasSubscriptionCreditCardRequest
     [JsonPropertyName("creditCardHolderInfo")]
     public AsaasCreditCardHolderInfo? CreditCardHolderInfo { get; set; }
 
+    /// <summary>Feature 034: token do cartao salvo, no lugar de creditCard + creditCardHolderInfo. Nunca logado.</summary>
+    [JsonPropertyName("creditCardToken")]
+    public string? CreditCardToken { get; set; }
+
     [JsonPropertyName("remoteIp")]
     public string? RemoteIp { get; set; }
 
-    public override string ToString() => "***";
+    public override string ToString() => $"AsaasSubscriptionCreditCardRequest(creditCardToken={AsaasTokenMask.Mask(CreditCardToken)})";
 }
 
 public class AsaasSubscriptionInfo
 {
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
+
+    /// <summary>Cliente (cus_...) da assinatura. Feature 034 (research R10): o token do cartao so vale com ele.</summary>
+    [JsonPropertyName("customer")]
+    public string? Customer { get; set; }
 
     [JsonPropertyName("status")]
     public string? Status { get; set; }

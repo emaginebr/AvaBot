@@ -16,6 +16,25 @@ export const PAYMENT_BADGES: Record<PurchasePaymentStatus, { label: string; tone
   not_charged: { label: 'Sem cobrança', tone: 'idle', icon: 'card' },
 }
 
+/**
+ * Forma de pagamento da compra no histórico: "PIX", "Boleto", "Cartão •••• 1234", "Cartão" ou nulo.
+ * Feature 034: a compra com o cartão salvo (`paidWithSavedCard`) mostra o mesmo "Cartão •••• {final}".
+ */
+export const purchaseMethodLabel = (
+  purchase: Pick<AgentPurchaseInfo, 'paymentMethod' | 'card' | 'paidWithSavedCard'>,
+): string | null => {
+  switch (purchase.paymentMethod) {
+    case 'pix':
+      return 'PIX'
+    case 'boleto':
+      return 'Boleto'
+    case 'credit_card':
+      return purchase.card?.last4 ? `Cartão •••• ${purchase.card.last4}` : 'Cartão'
+    default:
+      return null
+  }
+}
+
 /** "Pagamento de 5.000.000 tokens", "Renovação do plano Pro" ou "Pagamento do plano Business". */
 export const purchaseTitleOf = (row: Pick<AgentPurchaseInfo, 'type' | 'tokens' | 'toPlan' | 'fromPlan'>) => {
   if (row.type === 'token_pack') return row.tokens != null ? `Pagamento de ${integerFormat.format(row.tokens)} tokens` : 'Pagamento de tokens'

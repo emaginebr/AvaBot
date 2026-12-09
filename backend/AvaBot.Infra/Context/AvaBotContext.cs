@@ -41,6 +41,7 @@ public class AvaBotContext : DbContext
     public DbSet<AgentSubscription> AgentSubscriptions { get; set; }
     public DbSet<PaymentEvent> PaymentEvents { get; set; }
     public DbSet<AgentTokenLot> AgentTokenLots { get; set; }
+    public DbSet<UserSavedCard> UserSavedCards { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -384,6 +385,10 @@ public class AvaBotContext : DbContext
                 .HasDatabaseName("ux_agent_purchases_asaas_payment")
                 .HasFilter("asaas_payment_id IS NOT NULL");
             entity.HasIndex(e => e.AgentSubscriptionId).HasDatabaseName("ix_agent_purchases_subscription");
+            // Feature 034: compra paga com o cartao salvo.
+            entity.Property(e => e.PaidWithSavedCard).HasColumnName("paid_with_saved_card").IsRequired();
+            // Feature 034 (research R10): a compra salvou o cartao (apagado se ela fechar sem pagamento).
+            entity.Property(e => e.SavedCardOnPurchase).HasColumnName("saved_card_on_purchase").IsRequired();
 
             entity.HasOne(e => e.Subscription)
                 .WithMany()
@@ -565,6 +570,28 @@ public class AvaBotContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.UserId)
                 .HasConstraintName("fk_user_password_reset")
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // UserSavedCard (feature 034): cartao salvo da conta, so o token do Asaas cifrado, a bandeira e o final.
+        modelBuilder.Entity<UserSavedCard>(entity =>
+        {
+            entity.ToTable("avabot_user_saved_cards");
+            entity.HasKey(e => e.SavedCardId).HasName("avabot_user_saved_cards_pkey");
+            entity.Property(e => e.SavedCardId).HasColumnName("saved_card_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
+            entity.Property(e => e.AsaasCustomerId).HasColumnName("asaas_customer_id").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.TokenEncrypted).HasColumnName("token_encrypted").HasMaxLength(600).IsRequired();
+            entity.Property(e => e.Brand).HasColumnName("brand").HasMaxLength(30).IsRequired();
+            entity.Property(e => e.Last4).HasColumnName("last4").HasMaxLength(4).IsRequired();
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasIndex(e => e.UserId).IsUnique().HasDatabaseName("ux_user_saved_cards_user");
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .HasConstraintName("fk_user_saved_card")
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 

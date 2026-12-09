@@ -24,6 +24,7 @@ public class PaymentController : ControllerBase
     private readonly SubscriptionCheckoutService _subscriptionCheckout;
     private readonly IValidator<SubscriptionCheckoutInfo> _subscriptionValidator;
     private readonly IValidator<SubscriptionCardUpdateInfo> _cardValidator;
+    private readonly SavedCardService _savedCards;
 
     public PaymentController(
         PaymentQueryService queryService,
@@ -32,7 +33,8 @@ public class PaymentController : ControllerBase
         SubscriptionService subscriptionService,
         SubscriptionCheckoutService subscriptionCheckout,
         IValidator<SubscriptionCheckoutInfo> subscriptionValidator,
-        IValidator<SubscriptionCardUpdateInfo> cardValidator)
+        IValidator<SubscriptionCardUpdateInfo> cardValidator,
+        SavedCardService savedCards)
     {
         _queryService = queryService;
         _customerService = customerService;
@@ -41,6 +43,7 @@ public class PaymentController : ControllerBase
         _subscriptionCheckout = subscriptionCheckout;
         _subscriptionValidator = subscriptionValidator;
         _cardValidator = cardValidator;
+        _savedCards = savedCards;
     }
 
     /// <summary>Pagamento da compra (PIX e boleto lidos do Asaas na hora). Membros do agente; os demais recebem 404.</summary>
@@ -98,6 +101,42 @@ public class PaymentController : ControllerBase
             await _billingValidator.ValidateAndThrowAsync(info);
             var result = await _customerService.UpdateProfileAsync(User.GetUserId(), info.CpfCnpj);
             return Ok(Result<BillingProfileInfo>.Success(result, "Dados do pagador atualizados"));
+        }
+        catch (Exception ex)
+        {
+            return PaymentResults.Failure(this, ex);
+        }
+    }
+
+    /// <summary>
+    /// Cartao salvo do usuario logado (feature 034): bandeira, final e data; dados nulo sem cartao. O token nunca
+    /// aparece.
+    /// </summary>
+    [HttpGet("me/saved-card")]
+    public async Task<IActionResult> GetSavedCard()
+    {
+        try
+        {
+            var result = await _savedCards.GetInfoAsync(User.GetUserId());
+            return Ok(Result<SavedCardInfo?>.Success(result, result == null ? "Nenhum cartão salvo" : "Cartão salvo obtido com sucesso"));
+        }
+        catch (Exception ex)
+        {
+            return PaymentResults.Failure(this, ex);
+        }
+    }
+
+    /// <summary>
+    /// Remove o cartao salvo do usuario logado (feature 034). 200 "Cartão removido." mesmo sem cartao. As assinaturas
+    /// ativas continuam cobrando no cartao delas.
+    /// </summary>
+    [HttpDelete("me/saved-card")]
+    public async Task<IActionResult> DeleteSavedCard()
+    {
+        try
+        {
+            await _savedCards.DeleteAsync(User.GetUserId());
+            return Ok(Result<object?>.Success(null, SavedCardService.RemovedMessage));
         }
         catch (Exception ex)
         {
@@ -166,8 +205,9 @@ public class PaymentController : ControllerBase
     }
 
     /// <summary>
-    /// Troca o cartao das proximas cobrancas. So o dono. Responde 200 com card { brand, last4 }. 400 sem assinatura no
-    /// cartao; 402 cartao recusado; 503 pagamento desligado.
+    /// Troca o cartao das proximas cobrancas. So o dono. Responde 200 com card { brand, last4 } (feature 034: e
+    /// cardSaved/cardSavedMessage com saveCard). Aceita o cartao salvo (useSavedCard). 400 sem assinatura no cartao ou
+    /// saved_card_unavailable; 402 cartao recusado; 503 pagamento desligado.
     /// </summary>
     [SensitivePayload]
     [HttpPut("agents/{id:long}/subscription/card")]
@@ -176,7 +216,7 @@ public class PaymentController : ControllerBase
         try
         {
             await _cardValidator.ValidateAndThrowAsync(info, cancellationToken);
-            var card = await _subscriptionService.UpdateCardAsync(id, User.GetUserId(), info.CreditCard, info.CreditCardHolder,
+            var card = await _subscriptionService.UpdateCardAsync(id, User.GetUserId(), info,
                 PaymentResults.RemoteIp(HttpContext), cancellationToken);
             return Ok(Result<SubscriptionCardResultInfo>.Success(new SubscriptionCardResultInfo { Card = card }, "Cartão da assinatura atualizado"));
         }

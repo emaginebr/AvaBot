@@ -37,7 +37,7 @@ public class PaymentControllerTest
         var time = new FixedTimeProvider { Now = ctx.Time.Now };
         var controller = new PaymentController(ctx.Query, ctx.Customers, new BillingProfileValidator(), ctx.SubscriptionService,
             ctx.SubscriptionCheckout, new SubscriptionCheckoutValidator(Options.Create(ctx.Plans), time),
-            new SubscriptionCardUpdateValidator(time)).WithUser(userId);
+            new SubscriptionCardUpdateValidator(time), ctx.SavedCards).WithUser(userId);
         controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse(remoteIp);
         return controller;
     }
@@ -256,6 +256,7 @@ public class PaymentControllerTest
     public async Task UpdateSubscriptionCard_ShouldReturnTheCardSummary()
     {
         _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
         _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync("sub_1", It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_1", CreditCard = new AsaasCreditCardResult { CreditCardNumber = "8829", CreditCardBrand = "MASTERCARD" } });
 
@@ -274,6 +275,7 @@ public class PaymentControllerTest
         var (noSubscription, _) = Read<object>(await Create(_ctx).UpdateSubscriptionCard(AgentId, info, default));
 
         _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
         _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync(It.IsAny<string>(), It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
         var refused = Assert.IsType<ObjectResult>(await Create(_ctx).UpdateSubscriptionCard(AgentId, info, default));
@@ -302,5 +304,160 @@ public class PaymentControllerTest
         Assert.Equal(500, status);
         Assert.Equal("Não foi possível concluir o pagamento agora. Tente de novo em instantes.", body.Mensagem);
         Assert.DoesNotContain("5162306219378829", System.Text.Json.JsonSerializer.Serialize(body));
+    }
+
+    // ---------- Cartao salvo (feature 034, T026) ----------
+
+    private const string SavedToken = "tok_salvo_2c4e6a8b-0d1f-4e3a-9b5c-7d9e1f3a5b88";
+
+    private void SeedSavedCard() =>
+        _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
+        {
+            SavedCardId = 1, UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "MASTERCARD",
+            Last4 = "8275", CreatedAt = new DateTime(2026, 12, 9, 14, 2, 0, DateTimeKind.Utc)
+        });
+
+    [Fact]
+    public async Task GetSavedCard_ShouldReturnBrandLast4AndDate_WithoutTheToken()
+    {
+        SeedSavedCard();
+
+        var (status, body) = Read<SavedCardInfo?>(await Create(_ctx).GetSavedCard());
+
+        Assert.Equal(200, status);
+        Assert.True(body.Sucesso);
+        Assert.Equal("MASTERCARD", body.Dados!.Brand);
+        Assert.Equal("8275", body.Dados.Last4);
+        Assert.Equal(new DateTime(2026, 12, 9, 14, 2, 0, DateTimeKind.Utc), body.Dados.CreatedAt);
+        var json = System.Text.Json.JsonSerializer.Serialize(body);
+        Assert.DoesNotContain(SavedToken, json);
+        Assert.DoesNotContain("enc:", json);
+        Assert.DoesNotContain("cus_1", json);
+    }
+
+    [Fact]
+    public async Task GetSavedCard_ShouldReturnNullData_WithoutASavedCard()
+    {
+        var (status, body) = Read<SavedCardInfo?>(await Create(_ctx).GetSavedCard());
+
+        Assert.Equal(200, status);
+        Assert.True(body.Sucesso);
+        Assert.Null(body.Dados);
+    }
+
+    [Fact]
+    public async Task GetSavedCard_ShouldReadTheCardOfTheLoggedUser()
+    {
+        SeedSavedCard();
+
+        var (_, body) = Read<SavedCardInfo?>(await Create(_ctx, MemberId).GetSavedCard());
+
+        Assert.Null(body.Dados);
+        _ctx.SavedCardRepo.Verify(r => r.GetByUserAsync(MemberId), Times.Once);
+        _ctx.SavedCardRepo.Verify(r => r.GetByUserAsync(OwnerId), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeleteSavedCard_ShouldReturn200_EvenWithoutACard(bool existed)
+    {
+        _ctx.SavedCardRepo.Setup(r => r.DeleteByUserAsync(OwnerId)).ReturnsAsync(existed);
+
+        var (status, body) = Read<object?>(await Create(_ctx).DeleteSavedCard());
+
+        Assert.Equal(200, status);
+        Assert.True(body.Sucesso);
+        Assert.Equal("Cartão removido.", body.Mensagem);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.Once);
+    }
+
+    [Fact]
+    public async Task SavedCardRoutes_ShouldReturn500_WithAFixedMessage_OnUnexpectedErrors()
+    {
+        _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ThrowsAsync(new Exception("detalhe interno " + SavedToken));
+        _ctx.SavedCardRepo.Setup(r => r.DeleteByUserAsync(OwnerId)).ThrowsAsync(new Exception("detalhe interno " + SavedToken));
+
+        var (getStatus, get) = Read<object>(await Create(_ctx).GetSavedCard());
+        var (deleteStatus, delete) = Read<object>(await Create(_ctx).DeleteSavedCard());
+
+        Assert.Equal(500, getStatus);
+        Assert.Equal(500, deleteStatus);
+        Assert.DoesNotContain(SavedToken, System.Text.Json.JsonSerializer.Serialize(get));
+        Assert.DoesNotContain(SavedToken, System.Text.Json.JsonSerializer.Serialize(delete));
+    }
+
+    [Fact]
+    public async Task StartSubscription_ShouldReturn400_SavedCardUnavailable_WithoutASavedCard()
+    {
+        _ctx.Owner.CpfCnpj = ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+
+        var (status, body) = Read<object>(await Create(_ctx).StartSubscription(AgentId,
+            Subscribe(new PaymentInfo { Method = "credit_card", UseSavedCard = true }), default));
+
+        Assert.Equal(400, status);
+        Assert.Equal("Não há cartão salvo. Use outro cartão.", body.Mensagem);
+        Assert.Equal(new[] { "saved_card_unavailable" }, body.Erros);
+    }
+
+    [Fact]
+    public async Task StartSubscription_ShouldReturn402_WithTheSavedCardMessage_WhenTheSavedCardIsRefused()
+    {
+        _ctx.Owner.CpfCnpj = ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+        SeedSavedCard();
+        _ctx.AsaasMock.Setup(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+
+        var result = Assert.IsType<ObjectResult>(await Create(_ctx).StartSubscription(AgentId,
+            Subscribe(new PaymentInfo { Method = "credit_card", UseSavedCard = true }), default));
+
+        Assert.Equal(402, result.StatusCode);
+        var body = Assert.IsType<Result<PaymentCheckoutInfo?>>(result.Value);
+        Assert.Equal("O cartão salvo foi recusado. Use outro cartão.", body.Mensagem);
+        Assert.Equal(new[] { "payment_refused" }, body.Erros);
+        Assert.Equal("refused", body.Dados!.Status);
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StartSubscription_ShouldReturn400_WhenTheSavedCardComesWithCardData()
+    {
+        var payment = Card();
+        payment.UseSavedCard = true;
+
+        var (status, body) = Read<object>(await Create(_ctx).StartSubscription(AgentId, Subscribe(payment), default));
+
+        Assert.Equal(400, status);
+        Assert.Equal(SavedCardService.SavedCardWithCardDataMessage, body.Mensagem);
+        Assert.DoesNotContain("5162306219378829", System.Text.Json.JsonSerializer.Serialize(body));
+    }
+
+    [Fact]
+    public async Task UpdateSubscriptionCard_WithSavedCard_ShouldReturnTheSummary_AndMapTheRefusal()
+    {
+        _ctx.Owner.CpfCnpj = ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+        SeedSavedCard();
+        _ctx.SeedSubscription();
+        _ctx.WithRemoteSubscription();
+        var info = new SubscriptionCardUpdateInfo { UseSavedCard = true };
+        _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync("sub_1", It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasSubscriptionInfo { Id = "sub_1" });
+
+        var (okStatus, ok) = Read<SubscriptionCardResultInfo>(await Create(_ctx).UpdateSubscriptionCard(AgentId, info, default));
+
+        _ctx.AsaasMock.Setup(a => a.UpdateSubscriptionCreditCardAsync("sub_1", It.IsAny<AsaasSubscriptionCreditCardRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
+        var refused = Assert.IsType<ObjectResult>(await Create(_ctx).UpdateSubscriptionCard(AgentId, info, default));
+
+        Assert.Equal(200, okStatus);
+        Assert.Equal("8275", ok.Dados!.Card.Last4);
+        Assert.Equal("MASTERCARD", ok.Dados.Card.Brand);
+        Assert.Null(ok.Dados.Card.CardSaved);
+        Assert.DoesNotContain("cardSaved", System.Text.Json.JsonSerializer.Serialize(ok.Dados.Card));
+        Assert.Equal(402, refused.StatusCode);
+        Assert.Equal(SavedCardService.SavedCardRefusedMessage, Assert.IsType<Result<PaymentCheckoutInfo?>>(refused.Value).Mensagem);
     }
 }

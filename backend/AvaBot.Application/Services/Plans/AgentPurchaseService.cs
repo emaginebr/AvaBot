@@ -140,6 +140,7 @@ public class AgentPurchaseService
         Card = string.IsNullOrWhiteSpace(purchase.CardLast4) && string.IsNullOrWhiteSpace(purchase.CardBrand)
             ? null
             : new CardSummaryInfo { Brand = purchase.CardBrand, Last4 = purchase.CardLast4 },
+        PaidWithSavedCard = purchase.PaidWithSavedCard,
         DueDate = purchase.DueDate,
         PaidAt = purchase.PaidAt,
         CanReopen = purchase.PaymentStatus == PurchasePaymentStatus.Pending

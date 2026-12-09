@@ -38,6 +38,7 @@ public class SubscriptionCheckoutService
     private readonly PaymentCustomerService _customers;
     private readonly PaymentApplyService _apply;
     private readonly PaymentCheckoutFactory _checkout;
+    private readonly SavedCardService _savedCards;
     private readonly PaymentsSettings _settings;
     private readonly TimeProvider _time;
     private readonly ILogger<SubscriptionCheckoutService> _logger;
@@ -53,6 +54,7 @@ public class SubscriptionCheckoutService
         PaymentCustomerService customers,
         PaymentApplyService apply,
         PaymentCheckoutFactory checkout,
+        SavedCardService savedCards,
         IOptions<PaymentsSettings> settings,
         TimeProvider time,
         ILogger<SubscriptionCheckoutService> logger)
@@ -67,6 +69,7 @@ public class SubscriptionCheckoutService
         _customers = customers;
         _apply = apply;
         _checkout = checkout;
+        _savedCards = savedCards;
         _settings = settings.Value;
         _time = time;
         _logger = logger;
@@ -75,7 +78,9 @@ public class SubscriptionCheckoutService
     /// <summary>
     /// Cria a assinatura e a primeira cobranca. So o dono. Lanca PaymentUnavailableException (503),
     /// PlanChangeConfirmationRequiredException (409 com lostFeatures), SubscriptionPendingConflictException (409 com o
-    /// pendingPurchaseId), PaymentRefusedException (402) ou ArgumentException (400, mensagem fixa).
+    /// pendingPurchaseId), PaymentRefusedException (402), SavedCardUnavailableException (400) ou ArgumentException (400,
+    /// mensagem fixa). Feature 034: saveCard tokeniza e salva o cartao com a assinatura criada (primeira cobranca aprovada,
+    /// pendente ou ainda nao gerada; so a recusa imediata nao salva, research R10); useSavedCard assina no cartao salvo.
     /// </summary>
     public async Task<PaymentCheckoutInfo> StartAsync(long agentId, long userId, string? planKey, string? billingCycle, bool confirm,
         PaymentInfo? payment, string? remoteIp, CancellationToken cancellationToken = default)
@@ -95,13 +100,9 @@ public class SubscriptionCheckoutService
 
         var method = PaymentEnumNames.ParsePaymentMethod(payment?.Method)
             ?? throw new ArgumentException(TokenCheckoutService.PaymentMethodRequiredMessage);
-        if (method == PaymentMethod.CreditCard)
-        {
-            if (payment!.CreditCard == null || payment.CreditCardHolder == null)
-                throw new ArgumentException(TokenCheckoutService.CardRequiredMessage);
-            if (string.IsNullOrWhiteSpace(remoteIp))
-                throw new ArgumentException(TokenCheckoutService.RemoteIpMessage);
-        }
+        SavedCardService.EnsureValidCardInput(method, payment!.CreditCard, payment.CreditCardHolder, payment.SaveCard, payment.UseSavedCard);
+        if (method == PaymentMethod.CreditCard && string.IsNullOrWhiteSpace(remoteIp))
+            throw new ArgumentException(TokenCheckoutService.RemoteIpMessage);
 
         var gate = AgentLocks.GetOrAdd(agent.AgentId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
@@ -121,7 +122,13 @@ public class SubscriptionCheckoutService
 
             var user = await _users.GetByIdAsync(userId)
                 ?? throw new UnauthorizedAccessException("Usuario nao encontrado");
-            var customerId = await EnsureCustomerAsync(user, payment!.CpfCnpj, cancellationToken);
+            var customerId = await EnsureCustomerAsync(user, payment.CpfCnpj, cancellationToken);
+
+            // Feature 034: cartao salvo, tokenizacao nova ou cartao aberto (antes de criar a assinatura).
+            var charge = method == PaymentMethod.CreditCard
+                ? await _savedCards.PrepareAsync(user, payment.CreditCard, payment.CreditCardHolder, payment.SaveCard,
+                    payment.UseSavedCard, remoteIp, cancellationToken)
+                : null;
 
             var now = _time.GetUtcNow().UtcDateTime;
             var amount = AgentPurchaseService.Amount(target, cycle);
@@ -156,7 +163,8 @@ public class SubscriptionCheckoutService
                 AgentSubscriptionId = subscription.AgentSubscriptionId,
                 DueDate = dueDate,
                 UserId = userId,
-                CreatedAt = now
+                CreatedAt = now,
+                PaidWithSavedCard = charge?.UsesSavedCard == true
             });
             purchase.Agent ??= agent;
 
@@ -170,28 +178,30 @@ public class SubscriptionCheckoutService
                 Description = $"AvaBot: plano {target.Name} ({EmailNotificationService.CycleLabel(target, cycle)}) do agente {agent.Name}",
                 ExternalReference = $"{SubscriptionService.SubscriptionReferencePrefix}{subscription.AgentSubscriptionId}"
             };
-            if (method == PaymentMethod.CreditCard)
+            if (charge != null)
             {
-                request.CreditCard = PaymentCardRules.ToAsaas(payment.CreditCard!);
-                request.CreditCardHolderInfo = PaymentCardRules.ToAsaas(payment.CreditCardHolder!);
+                charge.ApplyTo(request);
                 request.RemoteIp = remoteIp;
             }
 
             AsaasSubscriptionInfo created;
             try
             {
-                created = await CreateSubscriptionAsync(user, request, cancellationToken);
+                created = await CreateSubscriptionAsync(user, request, charge, cancellationToken);
             }
             catch (AsaasException ex)
             {
-                await HandleCreateFailureAsync(subscription, purchase, method, ex, cancellationToken);
+                charge?.Clear();
+                await HandleCreateFailureAsync(subscription, purchase, method, ex, charge, cancellationToken);
                 throw; // inalcancavel: HandleCreateFailureAsync sempre lanca
             }
             finally
             {
-                // O cartao so vive nesta requisicao.
+                // O cartao e o token so vivem nesta requisicao.
                 request.CreditCard = null;
                 request.CreditCardHolderInfo = null;
+                request.CreditCardToken = null;
+                charge?.ClearOpenCard();
             }
 
             subscription.AsaasSubscriptionId = created.Id;
@@ -200,7 +210,32 @@ public class SubscriptionCheckoutService
                 subscription.CardBrand = PaymentApplyService.Truncate(created.CreditCard.CreditCardBrand, 20);
                 subscription.CardLast4 = PaymentApplyService.Last4(created.CreditCard.CreditCardNumber);
             }
+            if (charge != null && string.IsNullOrWhiteSpace(subscription.CardLast4))
+            {
+                // Assinatura com token: a bandeira e o final do cartao salvo ou da tokenizacao.
+                subscription.CardBrand ??= PaymentApplyService.Truncate(charge.Brand, 20);
+                subscription.CardLast4 = charge.KnownLast4;
+            }
             await _subscriptions.UpdateAsync(subscription);
+
+            // Feature 034 (research R10): a assinatura foi aceita (a recusa imediata lanca acima), entao o cartao e salvo
+            // mesmo com a primeira cobranca pendente ou ainda nao gerada. A compra da primeira cobranca registra que o
+            // salvou: se ela fechar sem pagamento, o PaymentApplyService.MarkAsync apaga o cartao.
+            if (charge != null)
+            {
+                await _savedCards.CommitAsync(userId, charge, accepted: true, savedAt: purchase.CreatedAt);
+                if (charge.CardSaved == true)
+                {
+                    purchase.SavedCardOnPurchase = true;
+                    // Bandeira e final do cartao salvo, conferidos se a compra fechar sem pagamento (R10).
+                    if (string.IsNullOrWhiteSpace(purchase.CardLast4) && !string.IsNullOrWhiteSpace(subscription.CardLast4))
+                    {
+                        purchase.CardBrand = subscription.CardBrand;
+                        purchase.CardLast4 = subscription.CardLast4;
+                    }
+                    await _purchases.UpdateAsync(purchase);
+                }
+            }
 
             // Primeira cobranca: gerada pelo Asaas na criacao.
             var first = await ReadFirstPaymentAsync(created.Id, cancellationToken);
@@ -247,7 +282,10 @@ public class SubscriptionCheckoutService
                 subscription.AgentSubscriptionId, target.Key, cycle.ToKey(), method.ToKey(), amount, agent.AgentId, created.Id,
                 first?.Id, first?.Status, purchase.AgentPurchaseId);
 
-            return await _checkout.BuildAsync(purchase, first, message, cancellationToken);
+            var checkout = await _checkout.BuildAsync(purchase, first, message, cancellationToken);
+            checkout.CardSaved = charge?.CardSaved;
+            checkout.CardSavedMessage = charge?.CardSavedMessage;
+            return checkout;
         }
         finally
         {
@@ -334,8 +372,10 @@ public class SubscriptionCheckoutService
         }
     }
 
-    // Um cliente que nao existe mais no ambiente e recriado uma vez.
-    private async Task<AsaasSubscriptionInfo> CreateSubscriptionAsync(User user, AsaasSubscriptionRequest request, CancellationToken cancellationToken)
+    // Um cliente que nao existe mais no ambiente e recriado uma vez. O token pertence ao cliente antigo (feature 034):
+    // o cartao salvo nao serve mais (o PaymentCustomerService o apaga) e o token novo volta ao cartao aberto.
+    private async Task<AsaasSubscriptionInfo> CreateSubscriptionAsync(User user, AsaasSubscriptionRequest request, CardCharge? charge,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -344,14 +384,18 @@ public class SubscriptionCheckoutService
         catch (AsaasException ex) when (ex.IsInvalidCustomer)
         {
             await _customers.ForgetCustomerAsync(user);
+            if (charge?.UsesSavedCard == true)
+                throw;
             request.Customer = await EnsureCustomerAsync(user, null, cancellationToken);
+            if (charge != null && charge.UsesToken && charge.FallBackToOpenCard())
+                charge.ApplyTo(request);
             return await _asaas.CreateSubscriptionAsync(request, cancellationToken);
         }
     }
 
     // Cartao recusado: a assinatura nao e criada no Asaas; assinatura Failed e compra Refused (402).
     private async Task HandleCreateFailureAsync(AgentSubscription subscription, AgentPurchase purchase, PaymentMethod method,
-        AsaasException ex, CancellationToken cancellationToken)
+        AsaasException ex, CardCharge? charge, CancellationToken cancellationToken)
     {
         var refused = method == PaymentMethod.CreditCard && ex.IsCardRefused;
         await _apply.MarkAsync(purchase, refused ? PurchasePaymentStatus.Refused : PurchasePaymentStatus.Canceled);
@@ -365,8 +409,22 @@ public class SubscriptionCheckoutService
 
         if (refused)
         {
-            _logger.LogInformation("Cartao recusado na assinatura {SubscriptionId} (compra {PurchaseId}).", subscription.AgentSubscriptionId, purchase.AgentPurchaseId);
+            _logger.LogInformation("Cartao recusado na assinatura {SubscriptionId} (compra {PurchaseId}, cartao salvo: {SavedCard}).",
+                subscription.AgentSubscriptionId, purchase.AgentPurchaseId, charge?.UsesSavedCard == true);
+            if (charge?.UsesSavedCard == true)
+            {
+                // Feature 034 (FR-008): o cartao salvo continua salvo.
+                var checkout = await _checkout.BuildAsync(purchase, message: SavedCardService.SavedCardRefusedMessage,
+                    cancellationToken: cancellationToken);
+                throw new PaymentRefusedException(checkout, SavedCardService.SavedCardRefusedMessage);
+            }
             throw new PaymentRefusedException(await _checkout.BuildAsync(purchase, cancellationToken: cancellationToken));
+        }
+
+        if (charge?.UsesSavedCard == true && ex.IsInvalidCustomer)
+        {
+            // O cliente do cartao salvo nao existe mais: o cartao ja foi apagado (ForgetCustomerAsync).
+            throw new SavedCardUnavailableException();
         }
 
         _logger.LogWarning("Assinatura {SubscriptionId} nao criada no Asaas: HTTP {Status}, codigos {Codes}.",

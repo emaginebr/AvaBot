@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { PaymentService } from '../Services/PaymentService'
-import type {
-  AgentSubscriptionInfo,
-  CardSummaryInfo,
-  CreditCardHolderInfo,
-  CreditCardInfo,
-  PaymentResult,
-} from '../types/payment'
+import type { AgentSubscriptionInfo, CardSummaryInfo, PaymentResult, SubscriptionCardUpdateInfo } from '../types/payment'
 
 interface LoadedState {
   key: string
@@ -65,13 +59,16 @@ export const useSubscription = (agentId: number | null) => {
     }
   }, [agentId])
 
-  /** Troca o cartão das próximas cobranças; recarrega a assinatura no sucesso. */
+  /**
+   * Troca o cartão das próximas cobranças (cartão novo, com `saveCard` opcional, ou `useSavedCard`);
+   * recarrega a assinatura no sucesso.
+   */
   const updateCard = useCallback(
-    async (creditCard: CreditCardInfo, creditCardHolder: CreditCardHolderInfo): Promise<PaymentResult<CardSummaryInfo>> => {
+    async (info: SubscriptionCardUpdateInfo): Promise<PaymentResult<CardSummaryInfo>> => {
       if (agentId == null) {
         return { sucesso: false, mensagem: 'Selecione um agente.', erros: [], dados: null as unknown as CardSummaryInfo, httpStatus: 0 }
       }
-      const result = await PaymentService.updateSubscriptionCard(agentId, { creditCard, creditCardHolder })
+      const result = await PaymentService.updateSubscriptionCard(agentId, info)
       if (result.sucesso) reload()
       return result
     },

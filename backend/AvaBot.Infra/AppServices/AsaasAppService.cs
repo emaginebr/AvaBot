@@ -162,6 +162,21 @@ public class AsaasAppService : IAsaasAppService
         return SendAsync<AsaasSubscriptionInfo>(HttpMethod.Put, $"subscriptions/{Escape(subscriptionId)}/creditCard", request, cancellationToken);
     }
 
+    // ---------- Cartao (feature 034) ----------
+
+    public async Task<AsaasTokenizeResult> TokenizeCreditCardAsync(AsaasTokenizeRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.RemoteIp))
+            throw new ArgumentException(RemoteIpRequiredMessage, nameof(request));
+
+        var result = await SendAsync<AsaasTokenizeResult>(HttpMethod.Post, "creditCard/tokenizeCreditCard", request, cancellationToken);
+        // So a bandeira: nunca o token, o corpo da requisicao nem o da resposta.
+        _logger.LogInformation("Asaas ({Environment}) tokenizou um cartão {Brand} do cliente {CustomerId}",
+            _settings.Environment, result.CreditCardBrand, request.Customer);
+        return result;
+    }
+
     // ---------- HTTP ----------
 
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? payload, CancellationToken cancellationToken)

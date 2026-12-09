@@ -118,6 +118,23 @@ export const CARD_BRAND_LABELS: Record<CardBrand, string> = {
   jcb: 'JCB',
 }
 
+/**
+ * Bandeira do cartão salvo para exibição (feature 034, design §2): "MASTERCARD" → "Mastercard",
+ * "AMEX" → "American Express". Bandeira desconhecida: só a inicial maiúscula; sem bandeira, "Cartão".
+ */
+export const savedCardBrandName = (brand: string | null | undefined) => {
+  const key = (brand ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '')
+  if (!key) return 'Cartão'
+  if (key === 'americanexpress') return CARD_BRAND_LABELS.amex
+  if (key === 'dinersclub') return CARD_BRAND_LABELS.diners
+  if (key in CARD_BRAND_LABELS) return CARD_BRAND_LABELS[key as CardBrand]
+  return cardBrandName(brand?.trim())
+}
+
+/** "Mastercard •••• 8275" (texto puro, para strings; na tela, use `SavedCardLabel`). */
+export const savedCardText = (card: { brand: string | null; last4: string }) =>
+  `${savedCardBrandName(card.brand)} •••• ${card.last4}`
+
 // Ordem importa: Elo e Hipercard têm prefixos que caem nas faixas de Visa/Mastercard/Discover.
 const BRAND_PATTERNS: [CardBrand, RegExp][] = [
   ['elo', /^(4011(78|79)|43(1274|8935)|45(1416|7393|763(1|2))|50(4175|6699|67[0-7]\d|9\d{3})|627780|63(6297|6368)|650(0(3[1-3]|[4-9]\d)|4(0[5-9]|[1-3]\d|8[5-9]|9\d)|5([0-2]\d|3[0-8]|4[1-9]|[5-8]\d|9[0-8])|7(0\d|1[0-8]|2[0-7])|9(0[1-9]|[1-6]\d|7[0-8]))|6516(5[2-9]|[6-7]\d)|6550([0-1]\d|2[1-9]|[3-4]\d|5[0-8]))/],

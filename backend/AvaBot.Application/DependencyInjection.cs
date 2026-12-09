@@ -55,6 +55,8 @@ public static class DependencyInjection
         services.AddScoped<IAgentTokenPackRepository<AgentTokenPack>, AgentTokenPackRepository>();
         services.AddScoped<IAgentImageRepository<AgentImage>, AgentImageRepository>();
         services.AddScoped<IAgentPurchaseRepository<AgentPurchase>, AgentPurchaseRepository>();
+        // Feature 034: cartao salvo da conta (token do Asaas cifrado).
+        services.AddScoped<IUserSavedCardRepository<UserSavedCard>, UserSavedCardRepository>();
         // Feature 031 (research R6): transacao compartilhada pelos repositorios do escopo.
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         // Feature 032: assinaturas e avisos do Asaas.
@@ -104,6 +106,7 @@ public static class DependencyInjection
         services.AddScoped<IPlanSubscriptions>(sp => sp.GetRequiredService<SubscriptionService>());
         services.AddScoped<SubscriptionCheckoutService>();
         services.AddScoped<PaymentCustomerService>();
+        services.AddScoped<SavedCardService>();
         services.AddScoped<PaymentCheckoutFactory>();
         services.AddScoped<PaymentApplyService>();
         services.AddScoped<PaymentWebhookService>();

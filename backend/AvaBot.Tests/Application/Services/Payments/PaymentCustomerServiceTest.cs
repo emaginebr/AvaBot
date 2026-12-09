@@ -177,4 +177,112 @@ public class PaymentCustomerServiceTest
 
         _ctx.Users.Verify(u => u.UpdateBillingAsync(It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
     }
+
+    // ---------- Cartao salvo (feature 034, FR-012, T027) ----------
+
+    private void HasSavedCard() =>
+        _ctx.SavedCardRepo.Setup(r => r.DeleteByUserAsync(PaymentTestContext.OwnerId)).ReturnsAsync(true);
+
+    [Fact]
+    public async Task UpdateProfile_ShouldDeleteTheSavedCard_WhenTheDocumentChanges()
+    {
+        _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCnpj;
+        _ctx.Owner.AsaasCustomerId = "cus_old";
+        HasSavedCard();
+
+        await Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, PaymentTestContext.ValidCpf);
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(PaymentTestContext.OwnerId), Times.Once);
+        Assert.Contains("Cartao salvo do usuario 7 removido: o pagador mudou.", _ctx.Logs.All);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_ShouldDeleteTheSavedCard_WhenTheFirstDocumentIsInformed()
+    {
+        await Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, PaymentTestContext.ValidCpf);
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(PaymentTestContext.OwnerId), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_ShouldKeepTheSavedCard_WhenTheDocumentIsTheSame()
+    {
+        _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+
+        await Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, "529.982.247-25");
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_ShouldKeepTheSavedCard_WhenTheDocumentIsInvalid()
+    {
+        _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, "52998224724"));
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task EnsureCustomer_ShouldDeleteTheSavedCard_WhenAnotherDocumentIsUsed()
+    {
+        _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCnpj;
+        _ctx.Owner.AsaasCustomerId = "cus_cnpj";
+        HasSavedCard();
+        _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(PaymentTestContext.ValidCpf, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_cpf" });
+
+        await Sut.EnsureCustomerAsync(_ctx.Owner, PaymentTestContext.ValidCpf);
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(PaymentTestContext.OwnerId), Times.Once);
+    }
+
+    [Fact]
+    public async Task EnsureCustomer_ShouldKeepTheSavedCard_WhenNoPreviousCustomerIsKnown_ForTheSameDocument()
+    {
+        // Mesmo CPF e nenhum cliente guardado (ForgetCustomerAsync ja apagou o cartao): a busca associa outro cliente.
+        _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
+        _ctx.Owner.AsaasCustomerId = " ";
+        _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(PaymentTestContext.ValidCpf, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_new" });
+
+        await Sut.EnsureCustomerAsync(_ctx.Owner, null);
+
+        // Sem cliente anterior conhecido, nada a comparar: o cartao fica (a divergencia e pega na hora de cobrar).
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+        Assert.Equal("cus_new", _ctx.Owner.AsaasCustomerId);
+    }
+
+    [Fact]
+    public async Task EnsureCustomer_ShouldKeepTheSavedCard_WhenTheStoredCustomerIsReused()
+    {
+        _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_1";
+
+        await Sut.EnsureCustomerAsync(_ctx.Owner, PaymentTestContext.ValidCpf);
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ForgetCustomer_ShouldDeleteTheSavedCard()
+    {
+        _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
+        _ctx.Owner.AsaasCustomerId = "cus_gone";
+        HasSavedCard();
+
+        await Sut.ForgetCustomerAsync(_ctx.Owner);
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(PaymentTestContext.OwnerId), Times.Once);
+    }
+
+    [Fact]
+    public async Task ForgetCustomer_ShouldKeepTheSavedCard_WithoutACustomer()
+    {
+        await Sut.ForgetCustomerAsync(_ctx.Owner);
+
+        _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
+    }
 }

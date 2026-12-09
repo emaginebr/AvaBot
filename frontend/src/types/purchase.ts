@@ -28,6 +28,8 @@ export interface AgentPurchaseInfo {
   paymentMethod?: PaymentMethod | null
   /** Bandeira e final do cartão; nulo fora do cartão. */
   card?: CardSummaryInfo | null
+  /** Feature 034: paga com o cartão salvo (o texto da forma de pagamento não muda). */
+  paidWithSavedCard?: boolean
   /** Vencimento do PIX ou do boleto. */
   dueDate?: string | null
   paidAt?: string | null
