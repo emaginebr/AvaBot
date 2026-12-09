@@ -49,6 +49,8 @@ public static class DependencyInjection
         services.AddScoped<IWhatsappSenderStateRepository<WhatsappSenderState>, WhatsappSenderStateRepository>();
         services.AddScoped<IKnowledgeChunkRepository, KnowledgeChunkRepository>();
         services.AddScoped<IPasswordResetRepository<PasswordReset>, PasswordResetRepository>();
+        // Feature 036: codigos de confirmacao do e-mail (so o hash).
+        services.AddScoped<IEmailVerificationCodeRepository<EmailVerificationCode>, EmailVerificationCodeRepository>();
         services.AddScoped<IAiUsageRepository<AiUsageRecord>, AiUsageRepository>();
         services.AddScoped<IAgentTokenBalanceRepository<AgentTokenBalance>, AgentTokenBalanceRepository>();
         services.AddScoped<IAgentPlanChangeRepository<AgentPlanChange>, AgentPlanChangeRepository>();
@@ -123,6 +125,7 @@ public static class DependencyInjection
         services.AddScoped<AgentImageService>();
 
         // Domain Services
+        services.AddScoped<IEmailVerificationService, EmailVerificationService>();
         services.AddScoped<UserService>();
         services.AddScoped<SessionQueryService>();
         services.AddScoped<AiUsageQueryService>();

@@ -26,6 +26,9 @@ public class AuthController : ControllerBase
     private readonly IValidator<UserPasswordChangeInfo> _passwordValidator;
     private readonly IValidator<ForgotPasswordInfo> _forgotValidator;
     private readonly IValidator<ResetPasswordInfo> _resetValidator;
+    private readonly IEmailVerificationService _emailVerification;
+    private readonly IValidator<EmailVerificationConfirmInfo> _confirmValidator;
+    private readonly IValidator<EmailVerificationChangeEmailInfo> _changeEmailValidator;
     private readonly ILogger<AuthController> _logger;
 
     public AuthController(
@@ -38,6 +41,9 @@ public class AuthController : ControllerBase
         IValidator<UserPasswordChangeInfo> passwordValidator,
         IValidator<ForgotPasswordInfo> forgotValidator,
         IValidator<ResetPasswordInfo> resetValidator,
+        IEmailVerificationService emailVerification,
+        IValidator<EmailVerificationConfirmInfo> confirmValidator,
+        IValidator<EmailVerificationChangeEmailInfo> changeEmailValidator,
         ILogger<AuthController> logger)
     {
         _userService = userService;
@@ -49,6 +55,9 @@ public class AuthController : ControllerBase
         _passwordValidator = passwordValidator;
         _forgotValidator = forgotValidator;
         _resetValidator = resetValidator;
+        _emailVerification = emailVerification;
+        _confirmValidator = confirmValidator;
+        _changeEmailValidator = changeEmailValidator;
         _logger = logger;
     }
 
@@ -106,7 +115,8 @@ public class AuthController : ControllerBase
         }
     }
 
-    [Authorize]
+    // Feature 036: a conta pendente tambem consulta e edita o nome (policy PendingEmail).
+    [Authorize(Policy = EmailVerifiedRequirement.PendingEmailPolicy)]
     [HttpGet("me")]
     public async Task<IActionResult> Me()
     {
@@ -129,7 +139,7 @@ public class AuthController : ControllerBase
         }
     }
 
-    [Authorize]
+    [Authorize(Policy = EmailVerifiedRequirement.PendingEmailPolicy)]
     [HttpPut("me")]
     public async Task<IActionResult> UpdateMe([FromBody] UserUpdateInfo info)
     {
@@ -236,6 +246,169 @@ public class AuthController : ControllerBase
             _logger.LogError(ex, "Erro ao redefinir a senha");
             return StatusCode(500, Result<object>.Failure("Erro ao redefinir a senha"));
         }
+    }
+
+    // ---------- Feature 036: confirmacao do e-mail (policy PendingEmail) ----------
+
+    /// <summary>Situacao da confirmacao, usada pela tela ao recarregar.</summary>
+    [Authorize(Policy = EmailVerifiedRequirement.PendingEmailPolicy)]
+    [HttpGet("email-verification")]
+    public async Task<IActionResult> GetEmailVerification()
+    {
+        try
+        {
+            var status = await _emailVerification.GetStatusAsync(User.GetUserId());
+            return Ok(Result<EmailVerificationStatusInfo>.Success(status));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized(Result<EmailVerificationStatusInfo>.Failure(InvalidCredentialsMessage));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(Result<EmailVerificationStatusInfo>.Failure(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Erro ao consultar a confirmacao do e-mail");
+            return StatusCode(500, Result<EmailVerificationStatusInfo>.Failure("Erro ao consultar a confirmação do e-mail"));
+        }
+    }
+
+    /// <summary>Confere o codigo de 6 digitos. Conta ja confirmada tambem responde 200.</summary>
+    [Authorize(Policy = EmailVerifiedRequirement.PendingEmailPolicy)]
+    [HttpPost("email-verification/confirm")]
+    public async Task<IActionResult> ConfirmEmail([FromBody] EmailVerificationConfirmInfo info)
+    {
+        var validation = await _confirmValidator.ValidateAsync(info);
+        if (!validation.IsValid)
+            return BadRequest(ValidationFailure<UserInfo>(validation));
+
+        try
+        {
+            var user = await _emailVerification.ConfirmAsync(User.GetUserId(), info.Code);
+            return Ok(Result<UserInfo>.Success(_mapper.Map<UserInfo>(user), "E-mail confirmado"));
+        }
+        catch (InvalidEmailVerificationCodeException ex)
+        {
+            return BadRequest(new Result<EmailVerificationFailureInfo>
+            {
+                Sucesso = false,
+                Mensagem = ex.Message,
+                Dados = new EmailVerificationFailureInfo { AttemptsLeft = ex.AttemptsLeft, RequiresNewCode = ex.RequiresNewCode }
+            });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized(Result<UserInfo>.Failure(InvalidCredentialsMessage));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(Result<UserInfo>.Failure(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Erro ao confirmar o e-mail");
+            return StatusCode(500, Result<UserInfo>.Failure("Erro ao confirmar o e-mail"));
+        }
+    }
+
+    /// <summary>Envia um codigo novo (60 s entre envios e no maximo 5 por hora).</summary>
+    [Authorize(Policy = EmailVerifiedRequirement.PendingEmailPolicy)]
+    [HttpPost("email-verification/resend")]
+    public async Task<IActionResult> ResendEmailVerification()
+    {
+        try
+        {
+            var sent = await _emailVerification.ResendAsync(User.GetUserId());
+            return Ok(Result<EmailVerificationSendInfo>.Success(sent, "Código enviado"));
+        }
+        catch (EmailAlreadyVerifiedException ex)
+        {
+            return Conflict(Result<EmailVerificationSendInfo>.Failure(ex.Message));
+        }
+        catch (EmailVerificationRateLimitException ex)
+        {
+            return RateLimited(ex);
+        }
+        catch (EmailVerificationSendFailedException ex)
+        {
+            return StatusCode(503, Result<EmailVerificationSendInfo>.Failure(ex.Message));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized(Result<EmailVerificationSendInfo>.Failure(InvalidCredentialsMessage));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(Result<EmailVerificationSendInfo>.Failure(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Erro ao reenviar o codigo de confirmacao");
+            return StatusCode(500, Result<EmailVerificationSendInfo>.Failure("Erro ao reenviar o código"));
+        }
+    }
+
+    /// <summary>Troca o e-mail de uma conta pendente e envia um codigo para o e-mail novo.</summary>
+    [Authorize(Policy = EmailVerifiedRequirement.PendingEmailPolicy)]
+    [HttpPut("email-verification/email")]
+    public async Task<IActionResult> ChangePendingEmail([FromBody] EmailVerificationChangeEmailInfo info)
+    {
+        var validation = await _changeEmailValidator.ValidateAsync(info);
+        if (!validation.IsValid)
+            return BadRequest(ValidationFailure<EmailVerificationChangeEmailResultInfo>(validation));
+
+        try
+        {
+            var result = await _emailVerification.ChangeEmailAsync(User.GetUserId(), info.Email);
+            var data = new EmailVerificationChangeEmailResultInfo
+            {
+                User = _mapper.Map<UserInfo>(result.User),
+                ResendAvailableAt = result.Send.ResendAvailableAt,
+                ExpiresAt = result.Send.ExpiresAt
+            };
+            return Ok(Result<EmailVerificationChangeEmailResultInfo>.Success(data, "E-mail trocado. Enviamos um código novo."));
+        }
+        catch (EmailInUseException ex)
+        {
+            return Conflict(Result<EmailVerificationChangeEmailResultInfo>.Failure(ex.Message));
+        }
+        catch (EmailAlreadyVerifiedException ex)
+        {
+            return Conflict(Result<EmailVerificationChangeEmailResultInfo>.Failure(ex.Message));
+        }
+        catch (EmailVerificationRateLimitException ex)
+        {
+            return RateLimited(ex);
+        }
+        catch (EmailVerificationSendFailedException ex)
+        {
+            return StatusCode(503, Result<EmailVerificationChangeEmailResultInfo>.Failure(ex.Message));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized(Result<EmailVerificationChangeEmailResultInfo>.Failure(InvalidCredentialsMessage));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(Result<EmailVerificationChangeEmailResultInfo>.Failure(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Erro ao trocar o e-mail pendente");
+            return StatusCode(500, Result<EmailVerificationChangeEmailResultInfo>.Failure("Erro ao trocar o e-mail"));
+        }
+    }
+
+    private ObjectResult RateLimited(EmailVerificationRateLimitException ex)
+    {
+        return StatusCode(StatusCodes.Status429TooManyRequests, new Result<EmailVerificationSendInfo>
+        {
+            Sucesso = false,
+            Mensagem = ex.Message,
+            Dados = new EmailVerificationSendInfo { ResendAvailableAt = ex.ResendAvailableAt }
+        });
     }
 
     private AuthResultInfo BuildAuthResult(User user)

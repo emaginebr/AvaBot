@@ -1,0 +1,55 @@
+/*
+ * Feature 036: tokens de design.
+ *
+ * O frontend usa Tailwind 4: os tokens vivem no @theme de frontend/src/index.css (não há
+ * tailwind.config com theme.extend). Esta feature NÃO cria cor, fonte, sombra nem animação novas.
+ * Os mockups usam só o que já existe:
+ *   - fontes: --font-display, --font-body (página principal); --font-brand, --font-ui e
+ *     --font-ui-mono (cartões de plano, cadastro, confirmação e wizard);
+ *   - cores: --color-ava-*, --color-ink*, --color-ok*, --color-warn*, --color-err*;
+ *   - sombras: --shadow-card, --shadow-card-hover, --shadow-pop, --shadow-ava;
+ *   - animações: --animate-shimmer (esqueleto) e --animate-auth-shake (erro do código).
+ *
+ * OPCIONAL: as cores de canal abaixo já aparecem como valores soltos em WhatsappDemo e TelegramDemo
+ * (#25d366, #128c7e, #075e54, #ece5dd, #2aabee, #1b92d1). Com a aba de canais, elas também vão para
+ * as abas e a lista. Promovê-las a tokens evita repetir os hexadecimais; não muda nenhuma cor.
+ * Se o frontend preferir manter os valores soltos, os mockups valem do mesmo jeito.
+ */
+
+@theme {
+  /* Canais (opcional): WhatsApp */
+  --color-wa-500: #25d366; /* ponto da aba, fundo do check (com /15) */
+  --color-wa-700: #128c7e; /* ícone de check, botão de microfone */
+  --color-wa-900: #075e54; /* aba ativa (texto branco: contraste 7,7:1), cabeçalho do chat */
+  --color-wa-chat: #ece5dd; /* fundo da conversa */
+
+  /* Canais (opcional): Telegram */
+  --color-tg-500: #2aabee; /* ponto da aba, botão enviar */
+  --color-tg-600: #1b92d1; /* detalhes do Telegram; com texto branco dá só 3,4:1, então não serve de fundo da aba ativa (ver nota) */
+}
+
+/*
+ * Nota sobre a aba ativa do Telegram: branco sobre #1b92d1 dá 3,4:1. O rótulo "Telegram" da aba tem
+ * 14px e font-medium; para cumprir 4,5:1, o frontend deve usar --color-ava-700 (#1833de, 8,2:1) na
+ * aba ativa do Telegram, ou escurecer o tom para #1577ab (4,9:1). Recomendação: ava-700 (8,2:1), que já existe. O mockup já usa ava-700.
+ */
+
+/* Rolagem sem barra (já existe em index.css; repetido aqui só como referência do carrossel). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Componentes: mapeamento semântico → classes (referência para o frontend-react-developer). */
+/*
+ * landing-section       mx-auto max-w-6xl px-5 py-8 md:px-6 md:py-10
+ * landing-h2            font-display text-[28px] leading-[1.08] tracking-tight text-gray-900 md:text-[40px]
+ * landing-h2-accent     text-ava-600 not-italic   (em)
+ * plan-card             ver pricing/plan-cards.js (mesmas classes do PlanCard do painel)
+ * plan-card-badge       absolute -top-[11px] left-3 (selo sobre a borda)
+ * code-box              h-14 rounded-xl text-center font-ui-mono text-2xl
+ * wizard-topbar         sticky top-0 h-16 border-b border-gray-100 bg-white/90 backdrop-blur-lg
+ * wizard-actionbar      sticky bottom-0 border-t border-gray-200 bg-white/95 backdrop-blur
+ */

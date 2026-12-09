@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · PlanCards (feature 036) · estados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-pop: 0 24px 48px -16px rgb(20 27 86 / 0.35);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --animate-shimmer: shimmer 1.3s linear infinite;
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+@utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+</style>
+<style>
+  svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  .phone { width: 410px; border: 10px solid #0f1430; border-radius: 34px; overflow: hidden; background: #fff; flex: none }
+  .phone iframe { border: 0; display: block; width: 390px; height: 720px }
+  body.embed .proto-only { display: none !important }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+</svg>
+
+<!-- Modo embed (?embed=start|select): só a seção, para a moldura de celular. -->
+<div id="embed-root" class="hidden bg-white p-5"></div>
+
+<div class="proto-only mx-auto flex max-w-[1240px] flex-col gap-12 px-4 py-8">
+  <header>
+    <h1 class="font-brand text-[26px] font-semibold">PlanCards · estados</h1>
+    <p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Componente compartilhado entre a página principal (<code>mode="start"</code>, com o botão "Começar com {Plano}") e o wizard do agente (<code>mode="select"</code>, com rádio). Especificação em <a class="text-ava-700 underline" href="spec.md">spec.md</a>. Catálogo copiado do <code>appsettings.json</code>; na aplicação os dados vêm do <code>GET /plans</code>.</p>
+  </header>
+
+  <section class="flex flex-col gap-4">
+    <h2 class="font-brand text-lg font-semibold">1 · Página principal, mensal (<code>mode="start"</code>)</h2>
+    <div class="rounded-2xl bg-white p-6 shadow-card">
+      <div class="mb-4 flex justify-end">
+        <div role="group" aria-label="Ciclo de cobrança" class="inline-flex rounded-xl border border-gray-200 bg-white p-[3px]">
+          <button type="button" aria-pressed="true" class="min-h-[34px] rounded-lg bg-ava-600 px-3 text-[13px] text-white shadow-ava">Mensal</button>
+          <button type="button" aria-pressed="false" class="min-h-[34px] rounded-lg px-3 text-[13px] text-ink-2 hover:text-ink"><span class="inline-flex items-center gap-1.5">Anual <span class="rounded-full bg-ok-bg px-[7px] py-px text-[11px] font-semibold text-ok">economize 20%</span></span></button>
+        </div>
+      </div>
+      <div data-cards='{"mode":"start","cycle":"monthly","idPrefix":"a"}'></div>
+    </div>
+  </section>
+
+  <section class="flex flex-col gap-4">
+    <h2 class="font-brand text-lg font-semibold">2 · Anual: preço mensal equivalente, mensal riscado, total anual e economia</h2>
+    <div class="rounded-2xl bg-white p-6 shadow-card">
+      <div class="mb-4 flex justify-end">
+        <div role="group" aria-label="Ciclo de cobrança" class="inline-flex rounded-xl border border-gray-200 bg-white p-[3px]">
+          <button type="button" aria-pressed="false" class="min-h-[34px] rounded-lg px-3 text-[13px] text-ink-2">Mensal</button>
+          <button type="button" aria-pressed="true" class="min-h-[34px] rounded-lg bg-ava-600 px-3 text-[13px] text-white shadow-ava"><span class="inline-flex items-center gap-1.5">Anual <span class="rounded-full bg-white/20 px-[7px] py-px text-[11px] font-semibold text-white">economize 20%</span></span></button>
+        </div>
+      </div>
+      <div data-cards='{"mode":"start","cycle":"annual","idPrefix":"b"}'></div>
+    </div>
+  </section>
+
+  <section class="flex flex-col gap-4">
+    <h2 class="font-brand text-lg font-semibold">3 · Wizard do agente (<code>mode="select"</code>): Pro lembrado da página principal</h2>
+    <p class="-mt-2 text-[13px] text-ink-2">Sem botão por cartão: o cartão inteiro é o rótulo do rádio. O selo "Escolhido no site" só aparece enquanto a seleção for a que veio do <code>avabot.signupPlan</code>.</p>
+    <div class="rounded-2xl bg-white p-6 shadow-card">
+      <div data-cards='{"mode":"select","cycle":"monthly","selected":"pro","remembered":true,"idPrefix":"c"}'></div>
+    </div>
+  </section>
+
+  <section class="grid gap-6 lg:grid-cols-2">
+    <div class="flex flex-col gap-4">
+      <h2 class="font-brand text-lg font-semibold">4 · Carregando (esqueleto de 4 cartões)</h2>
+      <div class="rounded-2xl bg-white p-6 shadow-card"><div data-cards='{"state":"loading","layout":"grid"}' class="[&_ul]:lg:grid-cols-4"></div></div>
+    </div>
+    <div class="flex flex-col gap-4">
+      <h2 class="font-brand text-lg font-semibold">5 · Erro</h2>
+      <div class="rounded-2xl bg-white p-6 shadow-card"><div data-cards='{"state":"error"}'></div></div>
+    </div>
+  </section>
+
+  <section class="flex flex-col gap-4">
+    <h2 class="font-brand text-lg font-semibold">6 · Celular (390 px): carrossel com snap</h2>
+    <p class="-mt-2 max-w-[900px] text-[13px] text-ink-2">Cartões com 80% da largura (mín. 248 px): o próximo aparece cortado e indica a rolagem. A rolagem horizontal fica só na lista; a página não rola de lado. Botões anterior/próximo de 44 px e "Plano X de 6" estão na <a class="text-ava-700 underline" href="../landing/index.html">página principal</a>.</p>
+    <div class="flex flex-wrap gap-6">
+      <div class="phone"><iframe title="Celular: página principal" src="?embed=start"></iframe></div>
+      <div class="phone"><iframe title="Celular: wizard" src="?embed=select"></iframe></div>
+    </div>
+  </section>
+</div>
+
+<script src="plan-cards.js"></script>
+<script>
+(() => {
+  const embed = new URLSearchParams(location.search).get('embed')
+  if (embed) {
+    document.body.classList.add('embed')
+    const root = document.getElementById('embed-root')
+    root.classList.remove('hidden')
+    AvaPlanCards.render(root, embed === 'select'
+      ? { mode: 'select', selected: 'pro', remembered: true, idPrefix: 'm' }
+      : { mode: 'start', idPrefix: 'm' })
+    return
+  }
+  document.querySelectorAll('[data-cards]').forEach((el) => AvaPlanCards.render(el, JSON.parse(el.dataset.cards)))
+})()
+</script>
+</body>
+</html>

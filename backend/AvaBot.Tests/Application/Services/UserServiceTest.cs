@@ -16,6 +16,8 @@ public class UserServiceTest
     private readonly Mock<IUserRepository<User>> _repoMock = new();
     private readonly Mock<IPasswordHasher> _hasherMock = new();
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
+    private readonly Mock<IEmailNotificationService> _emailsMock = new();
+    private readonly Mock<IEmailVerificationService> _verificationMock = new();
     private readonly UserService _sut;
 
     public UserServiceTest()
@@ -24,7 +26,7 @@ public class UserServiceTest
         _hasherMock.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>()))
             .Returns((string p, string stored) => stored == $"hash:{p}");
 
-        _sut = new UserService(_repoMock.Object, _hasherMock.Object, _cache, Mock.Of<IPasswordResetRepository<PasswordReset>>(), Mock.Of<IEmailNotificationService>(), NullLogger<UserService>.Instance);
+        _sut = new UserService(_repoMock.Object, _hasherMock.Object, _cache, Mock.Of<IPasswordResetRepository<PasswordReset>>(), _emailsMock.Object, _verificationMock.Object, NullLogger<UserService>.Instance);
     }
 
     private static User ActiveUser(string email = "ana@exemplo.com", int status = 1) => new()
@@ -37,6 +39,44 @@ public class UserServiceTest
     };
 
     // ---------- Cadastro ----------
+
+    // Feature 036 (T026): o cadastro envia o codigo de confirmacao e nao as boas-vindas.
+    [Fact]
+    public async Task RegisterAsync_ShouldSendTheVerificationCode_AndNotTheWelcome()
+    {
+        _repoMock.Setup(r => r.EmailExistsAsync("ana@exemplo.com")).ReturnsAsync(false);
+        _repoMock.Setup(r => r.CreateAsync(It.IsAny<User>())).ReturnsAsync((User u) => { u.UserId = 7; return u; });
+
+        var user = await _sut.RegisterAsync(new UserRegisterInfo { Name = "Ana", Email = "ana@exemplo.com", Password = "minhasenha123" });
+
+        Assert.False(user.IsEmailVerified);
+        _verificationMock.Verify(v => v.SendAsync(It.Is<User>(u => u.UserId == 7 && u.Email == "ana@exemplo.com")), Times.Once);
+        _emailsMock.Verify(e => e.EnqueueWelcome(It.IsAny<User>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_ShouldKeepTheAccount_WhenTheCodeFailsToSend()
+    {
+        _repoMock.Setup(r => r.EmailExistsAsync("ana@exemplo.com")).ReturnsAsync(false);
+        _repoMock.Setup(r => r.CreateAsync(It.IsAny<User>())).ReturnsAsync((User u) => { u.UserId = 7; return u; });
+        _verificationMock.Setup(v => v.SendAsync(It.IsAny<User>())).ThrowsAsync(new EmailVerificationSendFailedException());
+
+        var user = await _sut.RegisterAsync(new UserRegisterInfo { Name = "Ana", Email = "ana@exemplo.com", Password = "minhasenha123" });
+
+        Assert.Equal(7, user.UserId);
+        _repoMock.Verify(r => r.CreateAsync(It.IsAny<User>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_ShouldNotSendTheCode_WhenTheEmailIsInUse()
+    {
+        _repoMock.Setup(r => r.EmailExistsAsync("ana@exemplo.com")).ReturnsAsync(true);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _sut.RegisterAsync(new UserRegisterInfo { Name = "Ana", Email = "ana@exemplo.com", Password = "minhasenha123" }));
+
+        _verificationMock.Verify(v => v.SendAsync(It.IsAny<User>()), Times.Never);
+    }
 
     [Fact]
     public async Task RegisterAsync_ShouldNormalizeTheEmail_AndStoreAHash()

@@ -26,12 +26,13 @@ export type CheckoutType = 'assinatura' | 'tokens'
  * trocas sem cobrança agora (downgrade, troca para mensal e cancelamento).
  */
 export type CheckoutUrlStep = 'plano' | 'pacote' | 'pagador' | 'forma' | 'confirmar'
-export type CheckoutOrigin = 'plano' | 'ia' | 'tokens' | 'compras' | 'agente-novo'
+/** Feature 036: `primeiro-agente` é a etapa 3 do wizard "Crie seu agente" (`/admin/comecar`). */
+export type CheckoutOrigin = 'plano' | 'ia' | 'tokens' | 'compras' | 'agente-novo' | 'primeiro-agente'
 
 const TYPES: readonly CheckoutType[] = ['assinatura', 'tokens']
 const STEPS: readonly CheckoutUrlStep[] = ['plano', 'pacote', 'pagador', 'forma', 'confirmar']
 /** Lista fechada: `origem` nunca é uma URL livre. */
-export const CHECKOUT_ORIGINS: readonly CheckoutOrigin[] = ['plano', 'ia', 'tokens', 'compras', 'agente-novo']
+export const CHECKOUT_ORIGINS: readonly CheckoutOrigin[] = ['plano', 'ia', 'tokens', 'compras', 'agente-novo', 'primeiro-agente']
 
 export interface CheckoutUrlOptions {
   tipo?: CheckoutType | null
@@ -136,6 +137,11 @@ export const ORIGIN_TARGETS: Record<CheckoutOrigin, OriginTarget> = {
   },
   compras: { back: { to: '/admin/purchases', label: 'Compras' }, done: { to: '/admin/purchases', label: 'Voltar para Compras' } },
   'agente-novo': { back: { to: '/admin/plan', label: 'Plano' }, done: { to: '/admin', label: 'Ir para o painel do agente' } },
+  // Feature 036: o "Voltar" do 1º passo volta à etapa 2 do wizard; o fim vai ao painel.
+  'primeiro-agente': {
+    back: { to: '/admin/comecar?etapa=plano', label: 'Voltar aos planos' },
+    done: { to: '/admin', label: 'Ir para o painel' },
+  },
 }
 
 /**

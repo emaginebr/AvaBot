@@ -5,6 +5,8 @@ import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
+import VerifyEmailPage from './pages/auth/VerifyEmailPage'
+import FirstAgentWizardPage from './pages/admin/FirstAgentWizardPage'
 import ProtectedRoute from './components/common/ProtectedRoute'
 import AdminLayout from './components/admin/AdminLayout'
 import DashboardPage from './pages/admin/DashboardPage'
@@ -48,8 +50,15 @@ const App = () => {
       <Route path="/chat/:slug" element={<ChatPage />} />
       <Route path="/abipesca" element={<AbipescaPage />} />
 
+      {/* Feature 036: confirmação do e-mail (aceita a conta pendente) */}
+      <Route element={<ProtectedRoute allowPendingEmail />}>
+        <Route path="/confirmar-email" element={<VerifyEmailPage />} />
+      </Route>
+
       {/* Protected admin routes */}
       <Route element={<ProtectedRoute />}>
+        {/* Feature 036: wizard do primeiro agente, em layout próprio (sem o menu lateral) */}
+        <Route path="/admin/comecar" element={<FirstAgentWizardPage />} />
         <Route element={<AdminLayout />}>
           <Route path="/admin" element={<DashboardPage />} />
           <Route path="/admin/account" element={<AccountPage />} />

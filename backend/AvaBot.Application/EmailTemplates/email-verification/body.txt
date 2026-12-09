@@ -1,0 +1,9 @@
+Olá, {{userName}}!
+
+Use o código abaixo para confirmar seu e-mail no {{appName}}:
+
+{{code}}
+
+O código vale por {{validityMinutes}} minutos. Digite-o na tela de confirmação para continuar.
+
+Se não foi você, ignore este e-mail.

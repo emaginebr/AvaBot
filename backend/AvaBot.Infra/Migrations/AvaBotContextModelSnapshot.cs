@@ -1213,6 +1213,63 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_chat_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.EmailVerificationCode", b =>
+                {
+                    b.Property<long>("EmailVerificationCodeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("email_verification_code_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("EmailVerificationCodeId"));
+
+                    b.Property<int>("Attempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTime?>("InvalidatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("invalidated_at");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("EmailVerificationCodeId")
+                        .HasName("avabot_email_verification_codes_pkey");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_email_verification_codes_user_created");
+
+                    b.ToTable("avabot_email_verification_codes", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.KnowledgeChunk", b =>
                 {
                     b.Property<long>("KnowledgeChunkId")
@@ -1664,6 +1721,10 @@ namespace AvaBot.Infra.Migrations
                         .HasMaxLength(260)
                         .HasColumnType("character varying(260)")
                         .HasColumnName("email");
+
+                    b.Property<DateTime?>("EmailVerifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("email_verified_at");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2221,6 +2282,18 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Agent");
 
                     b.Navigation("PanelUser");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.EmailVerificationCode", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_email_verification_code");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.KnowledgeChunk", b =>

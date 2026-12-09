@@ -155,10 +155,11 @@ public class EmailTemplateRendererTest
     private const string PixNote = "Pagamento confirmado por PIX em 08/12/2026 15:30.";
 
     [Fact]
-    public void Catalog_ShouldHaveFifteenTemplates()
+    public void Catalog_ShouldHaveSixteenTemplates()
     {
-        Assert.Equal(15, Enum.GetValues<EmailTemplate>().Length);
-        Assert.Equal(15, EmailTemplateRenderer.AvailableFolders().Count());
+        Assert.Equal(16, Enum.GetValues<EmailTemplate>().Length);
+        Assert.Equal(16, EmailTemplateRenderer.AvailableFolders().Count());
+        Assert.Equal("email-verification", EmailTemplate.EmailVerification.Folder());
         Assert.Equal("plan-changed", EmailTemplate.PlanChanged.Folder());
         Assert.Equal("tokens-purchased", EmailTemplate.TokensPurchased.Folder());
     }

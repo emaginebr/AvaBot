@@ -19,6 +19,7 @@ public class UserServicePasswordResetTest
     private readonly Mock<IPasswordHasher> _hasher = new();
     private readonly Mock<IPasswordResetRepository<PasswordReset>> _resets = new();
     private readonly Mock<IEmailNotificationService> _emails = new();
+    private readonly Mock<IEmailVerificationService> _verification = new();
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
     private readonly UserService _sut;
 
@@ -31,7 +32,7 @@ public class UserServicePasswordResetTest
         _resets.Setup(r => r.AddAsync(It.IsAny<PasswordReset>())).ReturnsAsync((PasswordReset r) => { r.PasswordResetId = 1; return r; });
         _resets.Setup(r => r.UpdateAsync(It.IsAny<PasswordReset>())).ReturnsAsync((PasswordReset r) => r);
 
-        _sut = new UserService(_users.Object, _hasher.Object, _cache, _resets.Object, _emails.Object, NullLogger<UserService>.Instance);
+        _sut = new UserService(_users.Object, _hasher.Object, _cache, _resets.Object, _emails.Object, _verification.Object, NullLogger<UserService>.Instance);
     }
 
     private static User Ana(int status = 1) => new()
@@ -198,14 +199,16 @@ public class UserServicePasswordResetTest
     // ---------- Outros emails do UserService ----------
 
     [Fact]
-    public async Task Register_ShouldEnqueueWelcome()
+    public async Task Register_ShouldSendTheVerificationCode_AndNotTheWelcome()
     {
         _users.Setup(r => r.EmailExistsAsync("ana@exemplo.com")).ReturnsAsync(false);
         _users.Setup(r => r.CreateAsync(It.IsAny<User>())).ReturnsAsync((User u) => { u.UserId = 7; return u; });
 
         var user = await _sut.RegisterAsync(new UserRegisterInfo { Name = "Ana", Email = "ana@exemplo.com", Password = "senha-123456" });
 
-        _emails.Verify(e => e.EnqueueWelcome(user), Times.Once);
+        // Feature 036 (R4): o cadastro envia o codigo; as boas-vindas saem so na primeira confirmacao.
+        _verification.Verify(v => v.SendAsync(user), Times.Once);
+        _emails.Verify(e => e.EnqueueWelcome(It.IsAny<User>()), Times.Never);
     }
 
     [Fact]

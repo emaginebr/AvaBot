@@ -43,6 +43,9 @@ Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails 
 > no vencimento. Veja [Upgrade e troca de mensal para anual](#upgrade-e-troca-de-mensal-para-anual) e
 > [Renovação paga aguardando o fim do período](#renovação-paga-aguardando-o-fim-do-período).
 
+> **Feature 036.** O wizard do primeiro agente usa o mesmo checkout com a origem `primeiro-agente`,
+> sem mudança de regra nem de API. Veja [Primeiro agente](#primeiro-agente-origem-primeiro-agente).
+
 ---
 
 ## Formas de pagamento
@@ -664,6 +667,22 @@ A criação aceita só o Gratuito. Um plano pago no pedido vira Gratuito, e a re
 traz `requiresPayment = { requiresPayment: true, planKey, billingCycle }` com o plano e o ciclo
 escolhidos (nulo no Gratuito). O painel segue para a página de plano com o diálogo de assinatura desse
 plano aberto. O MCP não tem função de plano nem de compra.
+
+#### Primeiro agente (origem `primeiro-agente`)
+
+Feature 036. O wizard "Crie seu agente" (`/admin/comecar`, veja
+[PLANS.md](PLANS.md#página-principal-e-wizard-do-primeiro-agente)) cria o agente no Gratuito e, num
+plano pago, navega a `checkoutUrl({ tipo: 'assinatura', agente, plano, ciclo, origem: 'primeiro-agente' })`.
+A origem `primeiro-agente` entra na lista fechada `CHECKOUT_ORIGINS`. **As regras de cobrança e a API
+não mudam**: é o mesmo checkout da assinatura (dados do pagador, PIX, boleto, cartão, cartão salvo e
+"Salvar este cartão"). Só muda a moldura:
+
+| Ponto | Com a origem `primeiro-agente` |
+|---|---|
+| Cabeçalho | o das 3 etapas do wizard, com "Pagamento" ativa e o modo foco (sem menu lateral) |
+| "Voltar" no 1º passo | `/admin/comecar?etapa=plano` |
+| Cartão aprovado | apaga o plano lembrado (`avabot.signupPlan`) e vai a `/admin` com "Tudo pronto! Seu plano {Plano} está ativo." |
+| PIX ou boleto gerado | mostra o QR Code ou a linha digitável; "Ir para o painel" apaga o plano lembrado e vai a `/admin`, onde o plano aparece como "Aguardando pagamento" até a confirmação |
 
 ---
 

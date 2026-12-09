@@ -37,6 +37,7 @@ A moldura HTML também recebe `title`, que é o assunto.
 |---|---|
 | `welcome` | `userName`, `panelUrl` |
 | `password-reset` | `userName`, `resetUrl`, `validityMinutes` |
+| `email-verification` | `userName`, `code`, `validityMinutes` (feature 036: código de 6 dígitos; nunca vai para o log) |
 | `password-changed` | `userName`, `changedAt`, `forgotUrl` |
 | `agent-invite` | `agentName`, `inviterName`, `acceptUrl`, `expiresAt` |
 | `invite-accepted` | `inviterName`, `memberName`, `memberEmail`, `agentName`, `membersUrl` |

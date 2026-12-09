@@ -15,9 +15,15 @@ public class User
     /// <summary>Feature 032: cliente no Asaas (cus_...) do ambiente atual.</summary>
     public string? AsaasCustomerId { get; set; }
 
+    /// <summary>Feature 036: data da confirmacao do e-mail. Nula = e-mail ainda nao confirmado.</summary>
+    public DateTime? EmailVerifiedAt { get; set; }
+
     public ICollection<Agent> Agents { get; set; } = new List<Agent>();
 
     public bool IsActive => Status == 1;
+
+    /// <summary>Feature 036: a conta so entra no painel com o e-mail confirmado.</summary>
+    public bool IsEmailVerified => EmailVerifiedAt != null;
 
     // O e-mail e a identidade da conta: comparado sem caixa e sem espacos nas pontas (FR-002).
     public static string NormalizeEmail(string email) => (email ?? string.Empty).Trim().ToLowerInvariant();

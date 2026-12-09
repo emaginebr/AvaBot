@@ -1,6 +1,11 @@
 import type {
   AuthCredentials,
   AuthResultInfo,
+  EmailVerificationChangeEmailResultInfo,
+  EmailVerificationFailureInfo,
+  EmailVerificationResult,
+  EmailVerificationSendInfo,
+  EmailVerificationStatusInfo,
   ForgotPasswordInfo,
   PasswordChangeInfo,
   RegisterInfo,
@@ -13,9 +18,82 @@ const AUTH_STORAGE_KEY = 'avabot:auth-token'
 const USER_STORAGE_KEY = 'avabot:auth-user'
 const getApiUrl = () => import.meta.env.VITE_API_URL
 
+/** Código do 403 de conta com e-mail ainda não confirmado (feature 036). */
+export const EMAIL_NOT_VERIFIED_CODE = 'email_not_verified'
+/** Rota da tela de confirmação do e-mail (feature 036). */
+export const VERIFY_EMAIL_PATH = '/confirmar-email'
+
+const siteBase = () => import.meta.env.VITE_SITE_BASENAME ?? ''
+
 const loginPath = (expired: boolean) => {
-  const base = import.meta.env.VITE_SITE_BASENAME ? `${import.meta.env.VITE_SITE_BASENAME}/login` : '/login'
+  const base = `${siteBase()}/login`
   return expired ? `${base}?expired=1` : base
+}
+
+const storeUser = (user: UserInfo) => localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+
+// Feature 036: o 403 "email_not_verified" leva à tela de confirmação, guardando a página de origem.
+let redirectingToVerification = false
+const redirectToEmailVerification = () => {
+  if (redirectingToVerification) return
+  const base = siteBase()
+  const path = window.location.pathname
+  const inApp = base && path.startsWith(base) ? path.slice(base.length) || '/' : path
+  if (inApp.startsWith(VERIFY_EMAIL_PATH)) return
+  redirectingToVerification = true
+  const user = AuthService.getUser()
+  if (user) storeUser({ ...user, emailVerified: false })
+  const target = `${inApp}${window.location.search}`
+  window.location.href = `${base}${VERIFY_EMAIL_PATH}?redirect=${encodeURIComponent(target)}`
+}
+
+const checkEmailNotVerified = (response: Response) => {
+  response
+    .clone()
+    .json()
+    .then((body: { codigo?: string } | null) => {
+      if (body?.codigo === EMAIL_NOT_VERIFIED_CODE) redirectToEmailVerification()
+    })
+    .catch(() => {
+      // Corpo não é JSON: é outro 403.
+    })
+}
+
+// Feature 036: respostas da confirmação mantêm status e `dados` também nos erros.
+const verificationResult = async <T, F = unknown>(
+  response: Response,
+  action: string,
+): Promise<EmailVerificationResult<T, F>> => {
+  if (AuthService.handleUnauthorized(response)) {
+    return { sucesso: false, status: 401, mensagem: 'Sessão expirada', erros: [], dados: null, falha: null }
+  }
+  let body: { sucesso?: boolean; mensagem?: string; erros?: string[]; dados?: unknown } | null = null
+  try {
+    body = await response.json()
+  } catch {
+    /* não é JSON */
+  }
+  if (!response.ok || !body?.sucesso) {
+    const mensagem = body?.mensagem || `Erro ${response.status}: ${response.statusText}`
+    console.warn(`[AuthService] ${action} — HTTP ${response.status}: ${mensagem}`)
+    return {
+      sucesso: false,
+      status: response.status,
+      mensagem,
+      erros: body?.erros ?? [],
+      dados: null,
+      falha: (body?.dados as F | undefined) ?? null,
+    }
+  }
+  console.log(`[AuthService] ${action} — OK`)
+  return {
+    sucesso: true,
+    status: response.status,
+    mensagem: body.mensagem ?? '',
+    erros: body.erros ?? [],
+    dados: (body.dados as T | undefined) ?? null,
+    falha: null,
+  }
 }
 
 const clearStorage = () => {
@@ -148,6 +226,53 @@ export const AuthService = {
     return parseResult<null>(response, 'resetPassword')
   },
 
+  // ---------- Feature 036: confirmação do e-mail (aceitam a conta pendente) ----------
+
+  getEmailVerification: async (): Promise<EmailVerificationResult<EmailVerificationStatusInfo>> => {
+    console.log('[AuthService] getEmailVerification — GET /auth/email-verification')
+    const response = await fetch(`${getApiUrl()}/auth/email-verification`, { headers: AuthService.getAuthHeaders() })
+    return verificationResult<EmailVerificationStatusInfo>(response, 'getEmailVerification')
+  },
+
+  // O código nunca vai para o log.
+  confirmEmail: async (code: string): Promise<EmailVerificationResult<UserInfo, EmailVerificationFailureInfo>> => {
+    console.log('[AuthService] confirmEmail — POST /auth/email-verification/confirm')
+    const response = await fetch(`${getApiUrl()}/auth/email-verification/confirm`, {
+      method: 'POST',
+      headers: AuthService.getAuthHeaders(),
+      body: JSON.stringify({ code }),
+    })
+    const result = await verificationResult<UserInfo, EmailVerificationFailureInfo>(response, 'confirmEmail')
+    if (result.sucesso && result.dados) storeUser(result.dados)
+    return result
+  },
+
+  resendEmailCode: async (): Promise<EmailVerificationResult<EmailVerificationSendInfo, EmailVerificationSendInfo>> => {
+    console.log('[AuthService] resendEmailCode — POST /auth/email-verification/resend')
+    const response = await fetch(`${getApiUrl()}/auth/email-verification/resend`, {
+      method: 'POST',
+      headers: AuthService.getAuthHeaders(),
+    })
+    return verificationResult<EmailVerificationSendInfo, EmailVerificationSendInfo>(response, 'resendEmailCode')
+  },
+
+  changePendingEmail: async (
+    email: string,
+  ): Promise<EmailVerificationResult<EmailVerificationChangeEmailResultInfo, EmailVerificationSendInfo>> => {
+    console.log('[AuthService] changePendingEmail — PUT /auth/email-verification/email')
+    const response = await fetch(`${getApiUrl()}/auth/email-verification/email`, {
+      method: 'PUT',
+      headers: AuthService.getAuthHeaders(),
+      body: JSON.stringify({ email }),
+    })
+    const result = await verificationResult<EmailVerificationChangeEmailResultInfo, EmailVerificationSendInfo>(
+      response,
+      'changePendingEmail',
+    )
+    if (result.sucesso && result.dados?.user) storeUser(result.dados.user)
+    return result
+  },
+
   logout: () => {
     console.log('[AuthService] logout — removendo token e usuário')
     clearStorage()
@@ -194,12 +319,18 @@ export const AuthService = {
     return token ? { Authorization: `Bearer ${token}` } : {}
   },
 
+  /**
+   * Chamado pelo `handleResponse` de todos os services. 401: sessão vencida, volta ao login.
+   * 403 com `codigo: "email_not_verified"` (feature 036): leva à confirmação do e-mail, guardando
+   * a página atual em `?redirect=` (a leitura do corpo é feita numa cópia, sem consumir a resposta).
+   */
   handleUnauthorized: (response: Response): boolean => {
     if (response.status === 401) {
       clearStorage()
       window.location.href = loginPath(true)
       return true
     }
+    if (response.status === 403) checkEmailNotVerified(response)
     return false
   },
 }

@@ -27,6 +27,7 @@ public class AuthControllerTest
     private readonly Mock<IPasswordHasher> _hasherMock = new();
     private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
     private readonly Mock<IPasswordResetRepository<PasswordReset>> _resetsMock = new();
+    private readonly Mock<IEmailVerificationService> _verificationMock = new();
     private readonly AuthController _sut;
 
     public AuthControllerTest()
@@ -45,7 +46,7 @@ public class AuthControllerTest
         expr.AddProfile<UserProfile>();
         IMapper mapper = new MapperConfiguration(expr, NullLoggerFactory.Instance).CreateMapper();
 
-        var userService = new UserService(_userRepoMock.Object, _hasherMock.Object, _cache, _resetsMock.Object, Mock.Of<IEmailNotificationService>(), NullLogger<UserService>.Instance);
+        var userService = new UserService(_userRepoMock.Object, _hasherMock.Object, _cache, _resetsMock.Object, Mock.Of<IEmailNotificationService>(), _verificationMock.Object, NullLogger<UserService>.Instance);
 
         return new AuthController(
             userService,
@@ -57,6 +58,9 @@ public class AuthControllerTest
             new UserPasswordChangeInfoValidator(),
             new ForgotPasswordInfoValidator(),
             new ResetPasswordInfoValidator(),
+            _verificationMock.Object,
+            new EmailVerificationConfirmInfoValidator(),
+            new EmailVerificationChangeEmailInfoValidator(),
             NullLogger<AuthController>.Instance);
     }
 
@@ -338,5 +342,232 @@ public class AuthControllerTest
 
         Assert.IsType<BadRequestObjectResult>(result);
         _resetsMock.Verify(r => r.GetByTokenHashAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    // ---------- Feature 036: confirmacao do e-mail (T026) ----------
+
+    [Fact]
+    public async Task Register_ShouldReturnThePendingUser_AndSendTheCode()
+    {
+        _userRepoMock.Setup(r => r.EmailExistsAsync("ana@exemplo.com")).ReturnsAsync(false);
+        _userRepoMock.Setup(r => r.CreateAsync(It.IsAny<User>())).ReturnsAsync((User u) => { u.UserId = 7; return u; });
+
+        var result = await _sut.Register(new UserRegisterInfo { Name = "Ana", Email = "ana@exemplo.com", Password = "minhasenha123" });
+
+        var response = Assert.IsType<Result<AuthResultInfo>>(Assert.IsType<CreatedResult>(result).Value);
+        Assert.False(response.Dados!.User.EmailVerified);
+        _verificationMock.Verify(v => v.SendAsync(It.IsAny<User>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Me_ShouldReportEmailVerified()
+    {
+        var user = ExistingUser();
+        user.EmailVerifiedAt = DateTime.UtcNow;
+        _userRepoMock.Setup(r => r.GetByIdAsync(7)).ReturnsAsync(user);
+
+        var result = await _sut.WithUser(7).Me();
+
+        Assert.True(Assert.IsType<Result<UserInfo>>(Assert.IsType<OkObjectResult>(result).Value).Dados!.EmailVerified);
+    }
+
+    [Fact]
+    public async Task GetEmailVerification_ShouldReturnOk_WithTheStatus()
+    {
+        var status = new EmailVerificationStatusInfo
+        {
+            Email = "ana@exemplo.com",
+            EmailVerified = false,
+            ResendAvailableAt = DateTime.UtcNow.AddSeconds(30),
+            ExpiresAt = DateTime.UtcNow.AddMinutes(14)
+        };
+        _verificationMock.Setup(v => v.GetStatusAsync(7)).ReturnsAsync(status);
+
+        var result = await _sut.WithUser(7).GetEmailVerification();
+
+        var response = Assert.IsType<Result<EmailVerificationStatusInfo>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.True(response.Sucesso);
+        Assert.Same(status, response.Dados);
+    }
+
+    [Fact]
+    public async Task GetEmailVerification_ShouldReturnUnauthorized_WhenTheTokenHasNoUserId()
+    {
+        var result = await _sut.WithoutUser().GetEmailVerification();
+
+        Assert.IsType<UnauthorizedObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task ConfirmEmail_ShouldReturnOk_WithTheVerifiedUser()
+    {
+        var user = ExistingUser();
+        user.EmailVerifiedAt = DateTime.UtcNow;
+        _verificationMock.Setup(v => v.ConfirmAsync(7, "123456")).ReturnsAsync(user);
+
+        var result = await _sut.WithUser(7).ConfirmEmail(new EmailVerificationConfirmInfo { Code = "123456" });
+
+        var response = Assert.IsType<Result<UserInfo>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.True(response.Sucesso);
+        Assert.Equal("E-mail confirmado", response.Mensagem);
+        Assert.True(response.Dados!.EmailVerified);
+        Assert.Equal("ana@exemplo.com", response.Dados.Email);
+    }
+
+    [Fact]
+    public async Task ConfirmEmail_ShouldReturnBadRequest_WithAttemptsLeft_WhenTheCodeIsWrong()
+    {
+        _verificationMock.Setup(v => v.ConfirmAsync(7, "000000"))
+            .ThrowsAsync(new InvalidEmailVerificationCodeException(3, requiresNewCode: false));
+
+        var result = await _sut.WithUser(7).ConfirmEmail(new EmailVerificationConfirmInfo { Code = "000000" });
+
+        var response = Assert.IsType<Result<EmailVerificationFailureInfo>>(Assert.IsType<BadRequestObjectResult>(result).Value);
+        Assert.False(response.Sucesso);
+        Assert.Equal(EmailVerificationService.InvalidCodeMessage, response.Mensagem);
+        Assert.Equal(3, response.Dados!.AttemptsLeft);
+        Assert.False(response.Dados.RequiresNewCode);
+    }
+
+    [Fact]
+    public async Task ConfirmEmail_ShouldReturnBadRequest_WithRequiresNewCode_WhenTheCodeWasInvalidated()
+    {
+        _verificationMock.Setup(v => v.ConfirmAsync(7, "000000"))
+            .ThrowsAsync(new InvalidEmailVerificationCodeException(0, requiresNewCode: true));
+
+        var result = await _sut.WithUser(7).ConfirmEmail(new EmailVerificationConfirmInfo { Code = "000000" });
+
+        var response = Assert.IsType<Result<EmailVerificationFailureInfo>>(Assert.IsType<BadRequestObjectResult>(result).Value);
+        Assert.Equal(0, response.Dados!.AttemptsLeft);
+        Assert.True(response.Dados.RequiresNewCode);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("12345")]
+    [InlineData("12a456")]
+    public async Task ConfirmEmail_ShouldReturnBadRequest_WhenTheCodeHasAnInvalidFormat(string code)
+    {
+        var result = await _sut.WithUser(7).ConfirmEmail(new EmailVerificationConfirmInfo { Code = code });
+
+        var response = Assert.IsType<Result<UserInfo>>(Assert.IsType<BadRequestObjectResult>(result).Value);
+        Assert.False(response.Sucesso);
+        _verificationMock.Verify(v => v.ConfirmAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ResendEmailVerification_ShouldReturnOk_WithTheNewDates()
+    {
+        var sent = new EmailVerificationSendInfo { ResendAvailableAt = DateTime.UtcNow.AddSeconds(60), ExpiresAt = DateTime.UtcNow.AddMinutes(15) };
+        _verificationMock.Setup(v => v.ResendAsync(7)).ReturnsAsync(sent);
+
+        var result = await _sut.WithUser(7).ResendEmailVerification();
+
+        var response = Assert.IsType<Result<EmailVerificationSendInfo>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.True(response.Sucesso);
+        Assert.Same(sent, response.Dados);
+    }
+
+    [Fact]
+    public async Task ResendEmailVerification_ShouldReturn429_WithResendAvailableAt()
+    {
+        var availableAt = DateTime.UtcNow.AddSeconds(45);
+        _verificationMock.Setup(v => v.ResendAsync(7))
+            .ThrowsAsync(new EmailVerificationRateLimitException(EmailVerificationService.WaitToResendMessage, availableAt));
+
+        var result = await _sut.WithUser(7).ResendEmailVerification();
+
+        var obj = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(429, obj.StatusCode);
+        var response = Assert.IsType<Result<EmailVerificationSendInfo>>(obj.Value);
+        Assert.False(response.Sucesso);
+        Assert.Equal(EmailVerificationService.WaitToResendMessage, response.Mensagem);
+        Assert.Equal(availableAt, response.Dados!.ResendAvailableAt);
+    }
+
+    [Fact]
+    public async Task ResendEmailVerification_ShouldReturnConflict_WhenAlreadyVerified()
+    {
+        _verificationMock.Setup(v => v.ResendAsync(7)).ThrowsAsync(new EmailAlreadyVerifiedException());
+
+        var result = await _sut.WithUser(7).ResendEmailVerification();
+
+        var response = Assert.IsType<Result<EmailVerificationSendInfo>>(Assert.IsType<ConflictObjectResult>(result).Value);
+        Assert.Equal(EmailVerificationService.AlreadyVerifiedMessage, response.Mensagem);
+    }
+
+    [Fact]
+    public async Task ResendEmailVerification_ShouldReturn503_WhenTheEmailIsNotEnqueued()
+    {
+        _verificationMock.Setup(v => v.ResendAsync(7)).ThrowsAsync(new EmailVerificationSendFailedException());
+
+        var result = await _sut.WithUser(7).ResendEmailVerification();
+
+        Assert.Equal(503, Assert.IsType<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePendingEmail_ShouldReturnOk_WithTheNewEmailAndDates()
+    {
+        var user = ExistingUser(email: "bia@exemplo.com");
+        var send = new EmailVerificationSendInfo { ResendAvailableAt = DateTime.UtcNow.AddSeconds(60), ExpiresAt = DateTime.UtcNow.AddMinutes(15) };
+        _verificationMock.Setup(v => v.ChangeEmailAsync(7, "bia@exemplo.com"))
+            .ReturnsAsync(new EmailVerificationChangeEmailResult(user, send));
+
+        var result = await _sut.WithUser(7).ChangePendingEmail(new EmailVerificationChangeEmailInfo { Email = "bia@exemplo.com" });
+
+        var response = Assert.IsType<Result<EmailVerificationChangeEmailResultInfo>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.True(response.Sucesso);
+        Assert.Equal("bia@exemplo.com", response.Dados!.User.Email);
+        Assert.False(response.Dados.User.EmailVerified);
+        Assert.Equal(send.ResendAvailableAt, response.Dados.ResendAvailableAt);
+        Assert.Equal(send.ExpiresAt, response.Dados.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task ChangePendingEmail_ShouldReturnConflict_WhenTheEmailIsInUse()
+    {
+        _verificationMock.Setup(v => v.ChangeEmailAsync(7, "bia@exemplo.com")).ThrowsAsync(new EmailInUseException());
+
+        var result = await _sut.WithUser(7).ChangePendingEmail(new EmailVerificationChangeEmailInfo { Email = "bia@exemplo.com" });
+
+        var response = Assert.IsType<Result<EmailVerificationChangeEmailResultInfo>>(Assert.IsType<ConflictObjectResult>(result).Value);
+        Assert.Equal("Este e-mail já tem conta.", response.Mensagem);
+    }
+
+    [Fact]
+    public async Task ChangePendingEmail_ShouldReturnConflict_WhenAlreadyVerified()
+    {
+        _verificationMock.Setup(v => v.ChangeEmailAsync(7, "bia@exemplo.com")).ThrowsAsync(new EmailAlreadyVerifiedException());
+
+        var result = await _sut.WithUser(7).ChangePendingEmail(new EmailVerificationChangeEmailInfo { Email = "bia@exemplo.com" });
+
+        var response = Assert.IsType<Result<EmailVerificationChangeEmailResultInfo>>(Assert.IsType<ConflictObjectResult>(result).Value);
+        Assert.Equal(EmailVerificationService.AlreadyVerifiedMessage, response.Mensagem);
+    }
+
+    [Fact]
+    public async Task ChangePendingEmail_ShouldReturn429_WhenRateLimited()
+    {
+        var availableAt = DateTime.UtcNow.AddMinutes(10);
+        _verificationMock.Setup(v => v.ChangeEmailAsync(7, "bia@exemplo.com"))
+            .ThrowsAsync(new EmailVerificationRateLimitException(EmailVerificationService.TooManySendsMessage, availableAt));
+
+        var result = await _sut.WithUser(7).ChangePendingEmail(new EmailVerificationChangeEmailInfo { Email = "bia@exemplo.com" });
+
+        var obj = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(429, obj.StatusCode);
+        Assert.Equal(availableAt, Assert.IsType<Result<EmailVerificationSendInfo>>(obj.Value).Dados!.ResendAvailableAt);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nao-e-email")]
+    public async Task ChangePendingEmail_ShouldReturnBadRequest_WhenTheEmailIsInvalid(string email)
+    {
+        var result = await _sut.WithUser(7).ChangePendingEmail(new EmailVerificationChangeEmailInfo { Email = email });
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        _verificationMock.Verify(v => v.ChangeEmailAsync(It.IsAny<long>(), It.IsAny<string>()), Times.Never);
     }
 }

@@ -1,14 +1,16 @@
 # Emails transacionais
 
 O AvaBot envia emails pela [MailerSend](https://www.mailersend.com), pela API REST v1 (feature 025).
-São emails transacionais e **só de aviso**: nenhuma ação depende de um clique no email. A única
-exceção é a recuperação de senha, cujo link serve para definir a senha nova.
+São emails transacionais e **só de aviso**: nenhuma ação depende de um clique no email. As exceções
+são a recuperação de senha, cujo link serve para definir a senha nova, e a confirmação do e-mail
+(feature 036), cujo código de 6 dígitos é digitado na tela de cadastro.
 
 ## Os emails
 
 | Email | Modelo | Quando sai | Quem recebe | Como sai |
 |---|---|---|---|---|
-| Boas-vindas | `welcome` | conta criada pelo cadastro (`POST auth/register`) | a pessoa | fila |
+| Confirmação de e-mail | `email-verification` | cadastro (`POST auth/register`), reenvio (`POST auth/email-verification/resend`) ou troca de e-mail antes de confirmar (`PUT auth/email-verification/email`) (feature 036) | o e-mail a confirmar | fila |
+| Boas-vindas | `welcome` | e-mail confirmado pelo código (`POST auth/email-verification/confirm`), uma única vez. Desde a feature 036, não sai mais no cadastro | a pessoa | fila |
 | Recuperação de senha | `password-reset` | "Esqueci minha senha" (`POST auth/password/forgot`) | o dono da conta, se ela existir e estiver ativa | fila |
 | Senha alterada | `password-changed` | senha trocada na conta ou pelo link de recuperação | o dono da conta | fila |
 | Convite | `agent-invite` | convite criado ou renovado (`POST agents/{id}/invites`) | o email convidado | **na hora** |
@@ -71,7 +73,7 @@ Sai a cada troca de plano feita pelo dono e a cada renovação paga:
 - **renovação** (feature 032): cada renovação paga da assinatura, com `changeLabel` "Renovação do
   plano". Se a renovação aplicou um downgrade agendado, `fromPlan` e `toPlan` mostram a troca.
 
-Não sai email na criação do agente (vale o de boas-vindas da conta, como antes), nem numa "troca" para
+Não sai email na criação do agente (vale o de boas-vindas da conta, enviado na confirmação do e-mail), nem numa "troca" para
 o mesmo plano e ciclo, que não acontece.
 
 | Campo | Exemplo |
@@ -193,6 +195,29 @@ no mesmo dia se a API reiniciar depois das 06:00 UTC ou tiver mais de uma répli
 | `renewsAt` | 08/01/2027 (fim do período, em Brasília) |
 | `planUrl` | `{App:PublicUrl}/admin/plan` ("Assinar") |
 
+## Confirmação de e-mail
+
+Feature 036. O cadastro cria a conta com o e-mail **não confirmado** e envia um código de 6 dígitos
+pelo modelo `email-verification`. As regras (validade de 15 minutos, 5 tentativas, reenvio depois de
+60 s com no máximo 5 envios por hora, troca de e-mail e bloqueio do painel) estão em
+[AUTH.md](AUTH.md#confirmação-do-e-mail).
+
+| Campo | Exemplo |
+|---|---|
+| assunto | `Seu código de confirmação do AvaBot` |
+| `userName` | Rodrigo |
+| `code` | 042917 (em destaque) |
+| `validityMinutes` | 15 ("vale por 15 minutos") |
+
+O corpo termina com "Se não foi você, ignore este e-mail.".
+
+- O código **nunca** entra no log: o log registra só o `userId` e o evento. No banco fica só o hash
+  SHA-256 do código.
+- Uma falha ao enfileirar o código não desfaz a conta: a tela permite reenviar.
+- O **boas-vindas** (`welcome`) passa a sair **só na confirmação**, uma única vez, na passagem de
+  pendente para confirmado. As contas que já existiam antes da feature são tratadas como confirmadas e
+  não recebem nada.
+
 ## Recuperação de senha
 
 1. A tela de login tem **Esqueci minha senha** (`/esqueci-senha`).
@@ -216,7 +241,7 @@ uma pasta por email com `subject.txt`, `body.html` e `body.txt`, mais a moldura 
 modelo e publicar de novo. O README da pasta explica a sintaxe e os campos de cada modelo.
 
 Todo dado inserido no HTML (nome da pessoa, nome do agente) é codificado: um nome com `<script>`
-aparece como texto. O teste `EmailTemplateRendererTest` confere os 15 modelos (inclusive a
+aparece como texto. O teste `EmailTemplateRendererTest` confere os 16 modelos (inclusive a
 `paymentNote`) e falha se faltar um campo.
 
 ## Configuração
@@ -263,7 +288,8 @@ Ficam com o responsável pela conta:
 
 Cada envio gera uma linha com o tipo do email, o id do usuário (ou o email mascarado, `r***@dominio`),
 o resultado e o `x-message-id` da MailerSend, que localiza o email no painel da MailerSend. **Nunca**
-entram o token da MailerSend, o link, o token de recuperação nem o corpo do email.
+entram o token da MailerSend, o link, o token de recuperação, o código de confirmação do e-mail nem o
+corpo do email.
 
 ```bash
 kubectl -n avabot logs deploy/avabot-api | grep -i "email"

@@ -8,6 +8,8 @@ namespace AvaBot.Tests.API.Controllers;
 /// <summary>
 /// Recuperacao de senha de ponta a ponta (feature 025). O token so chega por email, entao aqui se
 /// conferem a resposta neutra do pedido e a recusa de links invalidos.
+/// Feature 036 (T027): confirmacao do e-mail por codigo. Cada teste cria a propria conta pendente; o codigo
+/// so chega por e-mail, entao se conferem o bloqueio do painel, o reenvio e a recusa de um codigo errado.
 /// </summary>
 public class AuthControllerTest : TestBase
 {
@@ -53,5 +55,84 @@ public class AuthControllerTest : TestBase
 
         json.GetProperty("sucesso").GetBoolean().Should().BeFalse();
         json.GetProperty("mensagem").GetString().Should().Be("Link inválido ou expirado. Peça um novo.");
+    }
+
+    // ---------- Feature 036: confirmacao do e-mail ----------
+
+    /// <summary>Cadastra uma conta nova (pendente) e devolve um cliente com o token dela.</summary>
+    private async Task<IFlurlClient> RegisterPendingAccountAsync()
+    {
+        var anonymous = new FlurlClient(Settings.BaseUrl);
+        var response = await anonymous.Request("auth/register").PostJsonAsync(new
+        {
+            name = "Teste 036",
+            email = $"confirmacao-{Guid.NewGuid():N}@teste.avabot.net",
+            password = "SenhaTeste12345"
+        });
+        response.StatusCode.Should().Be(201);
+
+        var json = await response.GetJsonAsync<JsonElement>();
+        var dados = json.GetProperty("dados");
+        dados.GetProperty("user").GetProperty("emailVerified").GetBoolean().Should().BeFalse();
+
+        return new FlurlClient(Settings.BaseUrl)
+            .WithHeader("Authorization", $"Bearer {dados.GetProperty("token").GetString()}");
+    }
+
+    [Fact]
+    public async Task PendingAccount_ShouldGet403EmailNotVerified_OnAgents()
+    {
+        using var client = await RegisterPendingAccountAsync();
+
+        var response = await client.Request("agents").AllowAnyHttpStatus().GetAsync();
+
+        response.StatusCode.Should().Be(403);
+        var json = await response.GetJsonAsync<JsonElement>();
+        json.GetProperty("sucesso").GetBoolean().Should().BeFalse();
+        json.GetProperty("codigo").GetString().Should().Be("email_not_verified");
+        json.GetProperty("mensagem").GetString().Should().Be("Confirme seu e-mail para continuar.");
+    }
+
+    [Fact]
+    public async Task PendingAccount_ShouldGetMe_WithEmailVerifiedFalse()
+    {
+        using var client = await RegisterPendingAccountAsync();
+
+        var response = await client.Request("auth/me").AllowAnyHttpStatus().GetAsync();
+
+        response.StatusCode.Should().Be(200);
+        var json = await response.GetJsonAsync<JsonElement>();
+        json.GetProperty("dados").GetProperty("emailVerified").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Resend_ShouldReturn429_WithinSixtySecondsOfTheRegistration()
+    {
+        using var client = await RegisterPendingAccountAsync();
+
+        var response = await client.Request("auth/email-verification/resend").AllowAnyHttpStatus().PostAsync();
+
+        response.StatusCode.Should().Be(429);
+        var json = await response.GetJsonAsync<JsonElement>();
+        json.GetProperty("sucesso").GetBoolean().Should().BeFalse();
+        json.GetProperty("mensagem").GetString().Should().Be("Aguarde para reenviar o código.");
+        json.GetProperty("dados").GetProperty("resendAvailableAt").GetDateTime().Should().BeAfter(DateTime.UtcNow.AddSeconds(-5));
+    }
+
+    [Fact]
+    public async Task Confirm_ShouldReturn400_WithAttemptsLeft_WhenTheCodeIsWrong()
+    {
+        using var client = await RegisterPendingAccountAsync();
+
+        // A chance de acertar 000000 por acaso e de 1 em 1 milhao.
+        var response = await client.Request("auth/email-verification/confirm").AllowAnyHttpStatus()
+            .PostJsonAsync(new { code = "000000" });
+
+        response.StatusCode.Should().Be(400);
+        var json = await response.GetJsonAsync<JsonElement>();
+        json.GetProperty("sucesso").GetBoolean().Should().BeFalse();
+        json.GetProperty("mensagem").GetString().Should().Be("Código inválido ou vencido.");
+        json.GetProperty("dados").GetProperty("attemptsLeft").GetInt32().Should().Be(4);
+        json.GetProperty("dados").GetProperty("requiresNewCode").GetBoolean().Should().BeFalse();
     }
 }

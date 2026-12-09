@@ -10,15 +10,12 @@ interface AgentSelectorProps {
 }
 
 const AgentSelector = ({ variant = 'default' }: AgentSelectorProps) => {
-  const { agents, selectedAgent, selectAgent, loadAgents } = useAgentStore()
+  // A lista é carregada pelo AdminLayout ao abrir o painel (feature 036).
+  const { agents, selectedAgent, selectAgent } = useAgentStore()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const listId = useId()
-
-  useEffect(() => {
-    loadAgents()
-  }, [loadAgents])
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {

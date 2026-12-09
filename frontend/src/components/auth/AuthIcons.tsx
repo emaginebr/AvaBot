@@ -74,6 +74,37 @@ export const ClockIcon = (props: IconProps) => (
   </Base>
 )
 
+export const RefreshIcon = (props: IconProps) => (
+  <Base strokeWidth={2} {...props}>
+    <path d="M20 11a8 8 0 0 0-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.3L20 16m0 4v-4h-4" />
+  </Base>
+)
+
+export const PencilIcon = (props: IconProps) => (
+  <Base strokeWidth={2} {...props}>
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
+    <path d="m13.5 6.5 4 4" />
+  </Base>
+)
+
+export const LogoutIcon = (props: IconProps) => (
+  <Base strokeWidth={2} {...props}>
+    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
+  </Base>
+)
+
+export const SparkIcon = (props: IconProps) => (
+  <Base strokeWidth={2} {...props}>
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />
+  </Base>
+)
+
+export const CheckIcon = (props: IconProps) => (
+  <Base strokeWidth={2.4} {...props}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Base>
+)
+
 export const ShieldCheckIcon = (props: IconProps) => (
   <Base {...props}>
     <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" />

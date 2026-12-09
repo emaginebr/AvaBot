@@ -1,24 +1,48 @@
 import { useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import AdminNavbar from './AdminNavbar'
 import AdminSidebar from './AdminSidebar'
 import AdminFooter from './layout/AdminFooter'
 import EnvironmentBadge from '../EnvironmentBadge'
 import AdminAgentChat from './layout/AdminAgentChat'
 import FrozenPlanBanner from './plans/FrozenPlanBanner'
+import FocusLayout from './onboarding/FocusLayout'
+import { CHECKOUT_PARAM_ORIGIN, CHECKOUT_PATH } from './payments/checkout/checkoutParams'
 import { useAgentStore } from '../../stores/useAgentStore'
 
 const SIDEBAR_ID = 'admin-sidebar'
+/** Feature 036: wizard do primeiro agente. */
+const FIRST_AGENT_PATH = '/admin/comecar'
+/** Única página do painel que uma conta sem agente ainda abre (research R5). */
+const NO_AGENT_ALLOWED_PATHS = ['/admin/account']
 
 /**
  * Casca de todas as páginas admin: sidebar azul-escura (drawer abaixo de lg), cabeçalho,
  * conteúdo e rodapé. Usa as fontes do painel (Geist/Bricolage) só aqui dentro.
+ *
+ * Feature 036: carrega a lista de agentes ao abrir o painel; vazia, leva ao wizard
+ * `/admin/comecar` (exceto em "Minha conta"). O checkout com `origem=primeiro-agente` (etapa 3 do
+ * wizard) usa o layout em foco, sem o menu lateral.
  */
 const AdminLayout = () => {
   const location = useLocation()
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const agentId = useAgentStore((state) => state.selectedAgent?.agentId ?? null)
   const hasAgent = agentId != null
+  const agentCount = useAgentStore((state) => state.agents.length)
+  const agentsError = useAgentStore((state) => state.error)
+  const loadAgents = useAgentStore((state) => state.loadAgents)
+  const [agentsChecked, setAgentsChecked] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    loadAgents().finally(() => {
+      if (alive) setAgentsChecked(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [loadAgents])
 
   // O drawer fica aberto só na rota em que foi aberto: navegar o fecha sem efeito extra.
   const [openAt, setOpenAt] = useState<string | null>(null)
@@ -55,6 +79,27 @@ const AdminLayout = () => {
     }
     window.scrollTo(0, 0)
   }, [location.pathname, location.hash])
+
+  // Conta sem agente: o painel leva ao wizard (só depois da lista carregar sem erro).
+  if (agentsChecked && !agentsError && agentCount === 0 && !NO_AGENT_ALLOWED_PATHS.includes(location.pathname)) {
+    return <Navigate to={FIRST_AGENT_PATH} replace />
+  }
+
+  // Etapa 3 do wizard: o checkout atual, dentro do layout em foco.
+  if (location.pathname === CHECKOUT_PATH && new URLSearchParams(location.search).get(CHECKOUT_PARAM_ORIGIN) === 'primeiro-agente') {
+    return (
+      <>
+        <EnvironmentBadge />
+        <FocusLayout current={3} done={[1, 2]}>
+          <main id="conteudo" tabIndex={-1} className="flex-1 bg-white px-4 pt-6 pb-10 outline-none sm:px-6 md:pt-8">
+            <div className="mx-auto w-full max-w-6xl">
+              <Outlet />
+            </div>
+          </main>
+        </FocusLayout>
+      </>
+    )
+  }
 
   return (
     <>

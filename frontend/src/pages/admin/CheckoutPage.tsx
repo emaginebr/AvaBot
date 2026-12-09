@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import AdminIcon from '../../components/admin/AdminIcon'
+import { applyPendingPreset, clearFirstAgentWizard } from '../../lib/firstAgentWizard'
+import { clearSignupPlan } from '../../lib/signupPlan'
 import CheckoutConfirmStep from '../../components/admin/payments/checkout/CheckoutConfirmStep'
 import CheckoutLayout from '../../components/admin/payments/checkout/CheckoutLayout'
 import CheckoutMethodStep from '../../components/admin/payments/checkout/CheckoutMethodStep'
@@ -76,22 +79,76 @@ interface HistoryState {
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
+/**
+ * Feature 036: cabeçalho compacto da etapa 3 do wizard do primeiro agente (`origem=primeiro-agente`),
+ * no lugar do `PageHeader`: "Voltar aos planos", o título e "Agente {nome} · pagamento no próprio painel".
+ */
+const FirstAgentHeader = ({
+  title,
+  agentName,
+  back,
+  backDisabled,
+}: {
+  title: ReactNode
+  agentName?: string
+  back: { to: string; label: string }
+  backDisabled: boolean
+}) => {
+  const backClass = 'mb-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700'
+  return (
+    <div>
+      {backDisabled ? (
+        <span aria-disabled="true" className={`${backClass} cursor-not-allowed opacity-50`}>
+          <AdminIcon name="back" className="h-4 w-4" />
+          {back.label}
+        </span>
+      ) : (
+        <Link
+          to={back.to}
+          className={`${backClass} hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600`}
+        >
+          <AdminIcon name="back" className="h-4 w-4" />
+          {back.label}
+        </Link>
+      )}
+      <h1 className="m-0 font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] [overflow-wrap:anywhere] text-ink md:text-[28px]">
+        {title}
+      </h1>
+      <p className="mt-1.5 mb-0 text-sm text-ink-2">
+        {agentName ? (
+          <>
+            Agente <b className="font-semibold text-ink">{agentName}</b> ·{' '}
+          </>
+        ) : null}
+        pagamento no próprio painel, sem abrir outra página.
+      </p>
+    </div>
+  )
+}
+
 /** Página com o cabeçalho do checkout (estados de guarda e carregamento). */
 const Frame = ({
   title,
   agentName,
   back,
   backDisabled = false,
+  firstAgent = false,
   children,
 }: {
   title: ReactNode
   agentName?: string
   back: { to: string; label: string }
   backDisabled?: boolean
+  /** Feature 036: etapa 3 do wizard do primeiro agente (cabeçalho compacto). */
+  firstAgent?: boolean
   children: ReactNode
 }) => (
   <div className="flex flex-col gap-5">
-    <PageHeader backTo={back} backDisabled={backDisabled} agentName={agentName} title={title} description={DESCRIPTION} />
+    {firstAgent ? (
+      <FirstAgentHeader title={title} agentName={agentName} back={back} backDisabled={backDisabled} />
+    ) : (
+      <PageHeader backTo={back} backDisabled={backDisabled} agentName={agentName} title={title} description={DESCRIPTION} />
+    )}
     {children}
   </div>
 )
@@ -422,11 +479,32 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   // Detalhes da assinatura paga ("Próxima cobrança" só se a API devolver).
   const paidSubscription = useSubscription(isSubscription && paymentCheckout?.status === 'paid' ? agent.agentId : null)
 
+  // Feature 036: no wizard do primeiro agente, a imagem pronta escolhida na etapa 1 só é aceita
+  // num plano com "Nome e imagem"; com o pagamento confirmado, é gravada agora.
+  const paymentPaid = paymentCheckout?.status === 'paid'
+  const presetAppliedRef = useRef(false)
+  useEffect(() => {
+    if (origin !== 'primeiro-agente' || !paymentPaid || presetAppliedRef.current) return
+    presetAppliedRef.current = true
+    void applyPendingPreset().then(() => loadAgents())
+  }, [origin, paymentPaid, loadAgents])
+
+  /** Feature 036: fim do wizard do primeiro agente ("Ir para o painel"). */
+  const finishFirstAgent = (status: string | null) => {
+    clearSignupPlan()
+    clearFirstAgentWizard()
+    if (status === 'paid') toast.success(`Tudo pronto! Seu plano ${planName} está ativo.`)
+  }
+
   // ---------- Textos e resumo ----------
 
   const tokensText = tokens != null ? `${formatInteger(tokens)} tokens` : 'tokens'
+  // Feature 036: etapa 3 do wizard do primeiro agente.
+  const firstAgent = origin === 'primeiro-agente'
   const title =
-    purchaseId != null
+    firstAgent && isSubscription
+      ? `Pagamento do plano ${planName} (${CYCLE_WORDS[cycle]})`
+      : purchaseId != null
       ? tipo == null
         ? 'Pagamento'
         : purchaseTitleOf({ type: isTokens ? 'token_pack' : 'upgrade', tokens, toPlan: planName, fromPlan: null })
@@ -592,7 +670,7 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
   // ---------- Guardas e carregamento ----------
 
   const frame = (content: ReactNode) => (
-    <Frame title={title} agentName={agent.name} back={originTarget.back} backDisabled={sending}>
+    <Frame title={title} agentName={agent.name} back={originTarget.back} backDisabled={sending} firstAgent={firstAgent}>
       {content}
     </Frame>
   )
@@ -840,6 +918,8 @@ const CheckoutWizard = ({ agent, params }: WizardProps) => {
         }
         paidDetails={paidDetails}
         initialCancelOpen={params.cancelAction}
+        onDone={firstAgent ? finishFirstAgent : undefined}
+        laterLabel={firstAgent ? originTarget.done.label : undefined}
       />
     )
   }
@@ -895,7 +975,7 @@ const CheckoutPage = () => {
   const agentsReady = !noAgents || (agentsTried && !agentsLoading)
 
   const guard = (content: ReactNode, agentName?: string) => (
-    <Frame title="Pagamento" agentName={agentName} back={originTarget.back}>
+    <Frame title="Pagamento" agentName={agentName} back={originTarget.back} firstAgent={params.origin === 'primeiro-agente'}>
       {content}
     </Frame>
   )
