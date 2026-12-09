@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../../stores/useAuthStore'
+import { usePlanStore } from '../../stores/usePlanStore'
 import AuthLayout from '../../components/auth/AuthLayout'
 import AuthHeading from '../../components/auth/AuthHeading'
+import ChosenPlanBadge from '../../components/auth/ChosenPlanBadge'
 import FormAlert from '../../components/auth/FormAlert'
 import FormField from '../../components/auth/FormField'
 import IconInput from '../../components/auth/IconInput'
 import PasswordInput from '../../components/auth/PasswordInput'
 import AuthSubmitButton from '../../components/auth/AuthSubmitButton'
+import SignupStepIndicator from '../../components/auth/SignupStepIndicator'
 import { AuthCardFooter, AuthTextLink } from '../../components/auth/AuthCardFooter'
 import { MailIcon, UserIcon } from '../../components/auth/AuthIcons'
+import { VERIFY_EMAIL_PATH } from '../../Services/AuthService'
+import type { BillingCycle } from '../../types/plan'
 import { redirectQuery, safeRedirect } from '../../utils/safeRedirect'
+
+/** 409 do cadastro (o backend responde "Este e-mail ja esta em uso"). */
+const isEmailTaken = (message: string) => /em uso|j[áa] tem conta/i.test(message)
 
 const MIN_PASSWORD = 8
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -55,23 +62,45 @@ const RegisterPage = () => {
   const emailRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
   const alertRef = useRef<HTMLDivElement>(null)
+  // 409: "Este e-mail já tem conta." com o link "Entrar" (o campo de e-mail fica com borda de erro).
+  const [emailTaken, setEmailTaken] = useState(false)
   const register = useAuthStore((state) => state.register)
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const emailVerified = useAuthStore((state) => state.user?.emailVerified)
   const navigate = useNavigate()
+
+  // Feature 036: plano escolhido na página principal (?plano=pro&ciclo=monthly), só se existir no catálogo.
+  const catalog = usePlanStore((state) => state.catalog)
+  const loadCatalog = usePlanStore((state) => state.loadCatalog)
+  const planParam = searchParams.get('plano')
+  const cycle: BillingCycle = searchParams.get('ciclo') === 'annual' ? 'annual' : 'monthly'
+  const chosenPlan = planParam ? catalog?.plans.find((plan) => plan.key === planParam) : undefined
+
+  useEffect(() => {
+    if (planParam) loadCatalog()
+  }, [planParam, loadCatalog])
 
   useEffect(() => {
     if (apiErrorKey > 0) alertRef.current?.focus()
   }, [apiErrorKey])
 
-  // Edge case da spec: criar conta já autenticado leva direto ao painel.
+  // Edge case da spec: criar conta já autenticado leva direto ao painel (ou à confirmação, se pendente).
   if (isAuthenticated) {
-    return <Navigate to={target} replace />
+    return (
+      <Navigate to={emailVerified === false ? `${VERIFY_EMAIL_PATH}${redirectQuery(redirect)}` : target} replace />
+    )
   }
 
   const showApiError = (message: string) => {
     setApiError(message)
     setApiErrorKey((k) => k + 1)
   }
+
+  const loginQuery = new URLSearchParams()
+  if (email.trim()) loginQuery.set('email', email.trim())
+  if (redirect) loginQuery.set('redirect', redirect)
+  const loginQueryText = loginQuery.toString()
+  const loginWithEmail = `/login${loginQueryText ? `?${loginQueryText}` : ''}`
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -91,11 +120,15 @@ const RegisterPage = () => {
     }
 
     setLoading(true)
+    setEmailTaken(false)
     try {
       const result = await register({ name: name.trim(), email: email.trim(), password })
       if (result.sucesso) {
-        toast.success('Conta criada com sucesso')
-        navigate(target, { replace: true })
+        // Etapa 2: confirmar o e-mail com o código (o aviso é o texto da próxima tela).
+        navigate(`${VERIFY_EMAIL_PATH}${redirectQuery(redirect)}`, { replace: true })
+      } else if (isEmailTaken(result.mensagem ?? '')) {
+        setEmailTaken(true)
+        showApiError('Este e-mail já tem conta.')
       } else {
         showApiError(result.mensagem || 'Não foi possível criar a conta.')
       }
@@ -111,15 +144,26 @@ const RegisterPage = () => {
   return (
     <AuthLayout>
       <AuthHeading
-        badge="Nova conta"
+        top={<SignupStepIndicator step={1} label="Sua conta" />}
         title="Crie sua"
         highlight="conta"
-        lead="Comece a montar seus agentes de IA."
+        lead="Depois, confirme o e-mail com um código."
+        leadClassName={chosenPlan ? 'mb-4' : 'mb-6'}
       />
+
+      {chosenPlan && <ChosenPlanBadge planName={chosenPlan.name} cycle={cycle} />}
 
       {apiError && (
         <FormAlert key={apiErrorKey} ref={alertRef} tone="error">
           {apiError}
+          {emailTaken && (
+            <>
+              {' '}
+              <Link to={loginWithEmail} className="font-semibold underline underline-offset-2">
+                Entrar
+              </Link>
+            </>
+          )}
         </FormAlert>
       )}
 
@@ -154,7 +198,7 @@ const RegisterPage = () => {
           id="email"
           label="E-mail"
           error={errors.email}
-          hint="Será o seu login. Não enviamos e-mail de confirmação."
+          hint="Será o seu login. Enviamos um código para confirmar."
         >
           <IconInput
             ref={emailRef}
@@ -169,13 +213,14 @@ const RegisterPage = () => {
             maxLength={260}
             placeholder="voce@empresa.com"
             aria-describedby="email-error email-hint"
-            invalid={!!errors.email}
+            invalid={!!errors.email || emailTaken}
             icon={<MailIcon className="h-full w-full" />}
             value={email}
             onChange={(e) => {
               setEmail(e.target.value)
               if (errors.email) setErrors((prev) => ({ ...prev, email: validateEmail(e.target.value) }))
               setApiError(null)
+              setEmailTaken(false)
             }}
             onBlur={(e) => {
               if (e.target.value) setErrors((prev) => ({ ...prev, email: validateEmail(e.target.value) }))
@@ -212,7 +257,7 @@ const RegisterPage = () => {
         </FormField>
 
         <AuthSubmitButton loading={loading} loadingLabel="Criando conta...">
-          Criar conta
+          Criar conta e receber o código
         </AuthSubmitButton>
       </form>
 

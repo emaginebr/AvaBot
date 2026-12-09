@@ -17,6 +17,7 @@ public class AvaBotContext : DbContext
     public DbSet<AgentMember> AgentMembers { get; set; }
     public DbSet<AgentInvite> AgentInvites { get; set; }
     public DbSet<PasswordReset> PasswordResets { get; set; }
+    public DbSet<EmailVerificationCode> EmailVerificationCodes { get; set; }
     public DbSet<Agent> Agents { get; set; }
     public DbSet<KnowledgeFile> KnowledgeFiles { get; set; }
     public DbSet<KnowledgeChunk> KnowledgeChunks { get; set; }
@@ -222,7 +223,10 @@ public class AvaBotContext : DbContext
             // Feature 032: dados do pagador (so digitos) e cliente do Asaas.
             entity.Property(e => e.CpfCnpj).HasColumnName("cpf_cnpj").HasMaxLength(14);
             entity.Property(e => e.AsaasCustomerId).HasColumnName("asaas_customer_id").HasMaxLength(40);
+            // Feature 036: nula = e-mail nao confirmado.
+            entity.Property(e => e.EmailVerifiedAt).HasColumnName("email_verified_at").HasColumnType("timestamp without time zone");
             entity.Ignore(e => e.IsActive);
+            entity.Ignore(e => e.IsEmailVerified);
         });
 
         // Agent
@@ -579,6 +583,32 @@ public class AvaBotContext : DbContext
                 .HasForeignKey(e => e.UserId)
                 .HasConstraintName("fk_user_password_reset")
                 .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // EmailVerificationCode (feature 036): codigo de confirmacao do e-mail, so o hash.
+        modelBuilder.Entity<EmailVerificationCode>(entity =>
+        {
+            entity.ToTable("avabot_email_verification_codes");
+            entity.HasKey(e => e.EmailVerificationCodeId).HasName("avabot_email_verification_codes_pkey");
+            entity.Property(e => e.EmailVerificationCodeId).HasColumnName("email_verification_code_id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
+            entity.Property(e => e.Email).HasColumnName("email").HasMaxLength(260).IsRequired();
+            entity.Property(e => e.CodeHash).HasColumnName("code_hash").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.Attempts).HasColumnName("attempts").HasDefaultValue(0).IsRequired();
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(e => e.UsedAt).HasColumnName("used_at").HasColumnType("timestamp without time zone");
+            entity.Property(e => e.InvalidatedAt).HasColumnName("invalidated_at").HasColumnType("timestamp without time zone");
+            entity.Ignore(e => e.AttemptsLeft);
+            entity.HasIndex(e => new { e.UserId, e.CreatedAt })
+                .IsDescending(false, true)
+                .HasDatabaseName("ix_email_verification_codes_user_created");
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .HasConstraintName("fk_user_email_verification_code")
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // UserSavedCard (feature 034): cartao salvo da conta, so o token do Asaas cifrado, a bandeira e o final.

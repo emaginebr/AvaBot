@@ -24,6 +24,7 @@ public class UserService
     private readonly IMemoryCache _cache;
     private readonly IPasswordResetRepository<PasswordReset> _resets;
     private readonly IEmailNotificationService _emails;
+    private readonly IEmailVerificationService _emailVerification;
     private readonly ILogger<UserService> _logger;
 
     public UserService(
@@ -32,6 +33,7 @@ public class UserService
         IMemoryCache cache,
         IPasswordResetRepository<PasswordReset> resets,
         IEmailNotificationService emails,
+        IEmailVerificationService emailVerification,
         ILogger<UserService> logger)
     {
         _repository = repository;
@@ -39,6 +41,7 @@ public class UserService
         _cache = cache;
         _resets = resets;
         _emails = emails;
+        _emailVerification = emailVerification;
         _logger = logger;
     }
 
@@ -59,8 +62,17 @@ public class UserService
 
         var created = await _repository.CreateAsync(user);
         _logger.LogInformation("Conta criada: userId={UserId} email={Email}", created.UserId, created.Email);
-        // Boas-vindas so de aviso (feature 025, FR-009): vai para a fila, nunca derruba o cadastro.
-        _emails.EnqueueWelcome(created);
+        // Feature 036 (research R4): o cadastro envia o codigo de confirmacao; as boas-vindas saem so na
+        // confirmacao. Uma falha no envio nao desfaz a conta: a tela de confirmacao permite reenviar.
+        try
+        {
+            await _emailVerification.SendAsync(created);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Codigo de confirmacao nao enviado no cadastro: userId={UserId} ({Error})",
+                created.UserId, ex.GetType().Name);
+        }
         return created;
     }
 

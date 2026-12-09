@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using AvaBot.Infra.Context;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -90,9 +91,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddScheme<AuthenticationSchemeOptions, AgentMcpTokenAuthenticationHandler>(AgentMcpTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization(options =>
 {
+    // Feature 036 (research R3): o [Authorize] padrao do painel exige o e-mail confirmado.
+    options.DefaultPolicy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser()
+        .AddRequirements(new EmailVerifiedRequirement())
+        .Build();
+    // Conta pendente: so auth/me e a confirmacao do e-mail.
+    options.AddPolicy(EmailVerifiedRequirement.PendingEmailPolicy, policy =>
+        policy.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme).RequireAuthenticatedUser());
     options.AddPolicy(AgentMcpTokenAuthenticationHandler.PolicyName, policy =>
         policy.AddAuthenticationSchemes(AgentMcpTokenAuthenticationHandler.SchemeName).RequireAuthenticatedUser());
 });
+builder.Services.AddScoped<IAuthorizationHandler, EmailVerifiedHandler>();
+// Recusa por e-mail nao confirmado vira 403 com codigo "email_not_verified".
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, EmailVerificationAuthorizationResultHandler>();
 builder.Services.AddSingleton<JwtTokenIssuer>();
 // Feature 029: as funcoes do agente validam a entrada com os mesmos validators do painel.
 builder.Services.AddScoped<IAgentFunctionInputValidator, AgentFunctionInputValidator>();

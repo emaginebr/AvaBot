@@ -61,4 +61,14 @@ public class UserRepository : IUserRepository<User>
                 .SetProperty(u => u.AsaasCustomerId, asaasCustomerId)
                 .SetProperty(u => u.UpdatedAt, now));
     }
+
+    public async Task<bool> MarkEmailVerifiedAsync(long userId, DateTime verifiedAt)
+    {
+        var rows = await _context.Users
+            .Where(u => u.UserId == userId && u.EmailVerifiedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.EmailVerifiedAt, verifiedAt)
+                .SetProperty(u => u.UpdatedAt, verifiedAt));
+        return rows == 1;
+    }
 }

@@ -11,6 +11,7 @@ import PasswordInput from '../../components/auth/PasswordInput'
 import AuthSubmitButton from '../../components/auth/AuthSubmitButton'
 import { AuthCardFooter, AuthTextLink } from '../../components/auth/AuthCardFooter'
 import { MailIcon } from '../../components/auth/AuthIcons'
+import { VERIFY_EMAIL_PATH } from '../../Services/AuthService'
 import { redirectQuery, safeRedirect } from '../../utils/safeRedirect'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -30,7 +31,10 @@ interface FieldErrors {
 }
 
 const LoginPage = () => {
-  const [email, setEmail] = useState('')
+  const [searchParams] = useSearchParams()
+  // Feature 036: "Este e-mail já tem conta. Entrar" no cadastro traz o e-mail em ?email.
+  const [email, setEmail] = useState(() => searchParams.get('email') ?? '')
+  const emailPrefilled = !!searchParams.get('email')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -41,15 +45,17 @@ const LoginPage = () => {
   const passwordRef = useRef<HTMLInputElement>(null)
   const login = useAuthStore((state) => state.login)
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const emailVerified = useAuthStore((state) => state.user?.emailVerified)
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
   const expired = searchParams.get('expired') === '1'
   // Volta ao convite depois de entrar (feature 023); só caminhos internos.
   const redirect = searchParams.get('redirect')
   const target = safeRedirect(redirect)
+  // Feature 036: conta com e-mail pendente vai à confirmação, preservando o destino.
+  const verifyTarget = `${VERIFY_EMAIL_PATH}${redirectQuery(redirect)}`
 
   if (isAuthenticated) {
-    return <Navigate to={target} replace />
+    return <Navigate to={emailVerified === false ? verifyTarget : target} replace />
   }
 
   const showApiError = (message: string) => {
@@ -76,7 +82,9 @@ const LoginPage = () => {
     setLoading(true)
     try {
       const result = await login({ email: email.trim(), password })
-      if (result.sucesso) {
+      if (result.sucesso && result.dados?.user?.emailVerified === false) {
+        navigate(verifyTarget, { replace: true })
+      } else if (result.sucesso) {
         toast.success('Login realizado com sucesso')
         navigate(target, { replace: true })
       } else {
@@ -114,7 +122,7 @@ const LoginPage = () => {
             autoCapitalize="off"
             spellCheck={false}
             required
-            autoFocus
+            autoFocus={!emailPrefilled}
             placeholder="Digite seu e-mail"
             aria-describedby="email-error"
             invalid={!!errors.email}
@@ -139,6 +147,7 @@ const LoginPage = () => {
             name="password"
             autoComplete="current-password"
             required
+            autoFocus={emailPrefilled}
             placeholder="Digite sua senha"
             aria-describedby="password-error password-caps"
             invalid={!!errors.password}

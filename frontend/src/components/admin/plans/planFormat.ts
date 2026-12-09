@@ -13,7 +13,8 @@ import type { AdminIconName } from '../AdminIcon'
 import type { StatusTone } from '../ui/StatusBadge'
 import { formatBrl, formatDateOnly } from '../payments/paymentFormat'
 
-const moneyFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+const moneyFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
+const centsFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const decimalFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
 const integerFormat = new Intl.NumberFormat('pt-BR')
 
@@ -29,8 +30,14 @@ export const planActionIdOf = (planKey: string) => `plano-${planKey}-acao`
 /** id do título do cartão "Assinatura": recebe o foco depois de um agendamento de troca. */
 export const SUBSCRIPTION_TITLE_ID = 'plano-assinatura-titulo'
 
-/** "R$ 4.704" / "R$ 392,50". */
-export const formatMoney = (value: number) => `R$ ${moneyFormat.format(value)}`
+/**
+ * "R$ 4.704" / "R$ 159,20" (feature 036: com centavos, sempre 2 casas; nunca "R$ 159,2").
+ * Valor inteiro continua sem casas, como no restante do painel.
+ */
+export const formatMoney = (value: number) => {
+  const hasCents = Math.abs(value - Math.round(value)) >= 0.005
+  return `R$ ${(hasCents ? centsFormat : moneyFormat).format(value)}`
+}
 
 /** "1 milhão", "5 milhões", "1,5 milhão", "500.000". */
 export const formatTokenAmount = (tokens: number) => {

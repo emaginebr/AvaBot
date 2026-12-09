@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Página principal reduzida (feature 036) · mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Instrument+Serif:ital@0;1&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!--
+  Mesmo @theme de frontend/src/index.css (só o que esta tela usa) + os tokens opcionais de
+  ../tokens.css (cores de canal). As classes valem direto no React. Nenhuma fonte nova.
+-->
+<style type="text/tailwindcss">
+@theme {
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-pop: 0 24px 48px -16px rgb(20 27 86 / 0.35);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --shadow-ava-lg: 0 10px 15px -3px rgb(31 69 241 / 0.25), 0 4px 6px -4px rgb(31 69 241 / 0.25);
+  --animate-shimmer: shimmer 1.3s linear infinite;
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+  /* ../tokens.css (opcional): cores de canal que hoje aparecem como valores soltos nos demos. */
+  --color-wa-500: #25d366; --color-wa-700: #128c7e; --color-wa-900: #075e54; --color-wa-chat: #ece5dd;
+  --color-tg-500: #2aabee; --color-tg-600: #1b92d1;
+}
+@utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+</style>
+<style>
+  body { font-family: 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  svg.i { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  html { scroll-behavior: smooth }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } *, *::before, *::after { animation: none !important; transition: none !important } }
+  /* Moldura do protótipo (não faz parte da tela). */
+  .proto-meter { position: fixed; left: 12px; bottom: 12px; z-index: 60; font: 500 12px/1.3 Geist, system-ui, sans-serif; background: #0f1430; color: #fff; padding: 8px 10px; border-radius: 10px; box-shadow: 0 10px 30px -10px rgba(0,0,0,.5) }
+  .proto-meter b { color: #90b8ff }
+  body.embed .proto-only { display: none !important }
+</style>
+</head>
+<body class="bg-white text-gray-900">
+
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>
+  <!-- Logomarca (mesmos paths da LandingPage/BrandLogo) -->
+  <symbol id="logo" viewBox="0 0 24 24"><path fill="currentColor" d="M4.913 2.658c2.075-.27 4.19-.408 6.337-.408 2.147 0 4.262.139 6.337.408 1.922.25 3.291 1.861 3.405 3.727a4.403 4.403 0 00-1.032-.211 50.89 50.89 0 00-8.42 0c-2.358.196-4.04 2.19-4.04 4.434v4.286a4.47 4.47 0 002.433 3.984L7.28 21.53A.75.75 0 016 21v-4.03a48.527 48.527 0 01-1.087-.128C2.905 16.58 1.5 14.833 1.5 12.862V6.638c0-1.97 1.405-3.718 3.413-3.979z"/><path fill="currentColor" d="M15.75 7.5c-1.376 0-2.739.057-4.086.169C10.124 7.797 9 9.103 9 10.609v4.285c0 1.507 1.128 2.814 2.67 2.94 1.243.102 2.5.157 3.768.165l2.782 2.781a.75.75 0 001.28-.53v-2.39l.33-.026c1.542-.125 2.67-1.433 2.67-2.94v-4.286c0-1.505-1.125-2.811-2.664-2.94A49.392 49.392 0 0015.75 7.5z"/></symbol>
+</svg>
+
+<a href="#conteudo" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow-pop">Pular para o conteúdo</a>
+
+<!-- ═════════ 0. Topo (sticky, h-16) ═════════ -->
+<header class="sticky top-0 z-40 border-b border-gray-100 bg-white/85 backdrop-blur-lg">
+  <nav aria-label="Principal" class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-5 md:px-6">
+    <a href="#" class="mr-auto flex min-h-11 items-center gap-2.5 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600" aria-label="AvaBot — início">
+      <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-ava-600 text-white shadow-md shadow-ava-600/25"><svg class="h-5 w-5" aria-hidden="true"><use href="#logo"/></svg></span>
+      <span class="text-xl font-bold tracking-tight text-gray-900 max-[359px]:sr-only">AvaBot</span>
+    </a>
+    <!-- Âncoras: "Recursos" só a partir de md (no celular não cabe; a seção fica logo abaixo da dobra). -->
+    <a href="#recursos" class="hidden min-h-11 items-center rounded-lg px-3 text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 md:inline-flex">Recursos</a>
+    <a href="#precos" class="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 md:px-3">Preços</a>
+    <span aria-hidden="true" class="mx-1 hidden h-5 w-px bg-gray-200 md:block"></span>
+    <a href="/login" class="inline-flex min-h-11 items-center rounded-lg px-2 whitespace-nowrap text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 md:border md:border-gray-200 md:px-4 md:hover:border-ava-200 md:hover:bg-ava-50 md:hover:text-ava-700">Entrar</a>
+    <a href="/register" class="inline-flex min-h-11 items-center rounded-lg bg-ava-600 px-3 whitespace-nowrap text-sm font-semibold text-white shadow-md shadow-ava-600/25 hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 md:px-4">Criar conta</a>
+  </nav>
+</header>
+
+<main id="conteudo">
+
+<!-- ═════════ 1. Abertura (uma tela só) ═════════ -->
+<section aria-labelledby="hero-titulo" class="relative overflow-hidden bg-white">
+  <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+    <div class="absolute -top-40 -right-40 h-[520px] w-[520px] rounded-full bg-ava-100/70 blur-3xl"></div>
+    <div class="absolute top-40 -left-32 h-[360px] w-[360px] rounded-full bg-ava-200/50 blur-3xl"></div>
+    <div class="absolute inset-0 opacity-[0.035]" style="background-image:radial-gradient(circle at 1px 1px,#1f45f1 1px,transparent 0);background-size:32px 32px"></div>
+    <div class="absolute bottom-0 left-1/2 h-px w-[80%] -translate-x-1/2 bg-gradient-to-r from-transparent via-gray-200 to-transparent"></div>
+  </div>
+
+  <div class="relative mx-auto grid max-w-6xl items-center gap-6 px-5 py-8 md:grid-cols-[1.15fr_1fr] md:gap-8 md:px-6 md:py-8">
+    <div class="text-center md:text-left">
+      <p class="mb-4 inline-flex items-center gap-2 rounded-full border border-ava-200 bg-ava-50 px-3.5 py-1 text-[13px] font-medium text-ava-700">
+        <span class="relative flex h-2 w-2"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-ava-400 opacity-75 motion-reduce:hidden"></span><span class="relative inline-flex h-2 w-2 rounded-full bg-ava-500"></span></span>
+        Plataforma de agentes inteligentes
+      </p>
+      <h1 id="hero-titulo" class="font-display text-[42px] leading-[1.04] tracking-tight text-gray-900 md:text-[52px] lg:text-[56px]">
+        Converse com seus
+        <span class="relative mx-1 inline-block text-ava-600">clientes<svg aria-hidden="true" class="absolute -bottom-1 left-0 w-full" viewBox="0 0 200 12" fill="none"><path d="M2 8.5C50 2.5 150 2.5 198 8.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span>
+        usando IA
+      </h1>
+      <p class="mx-auto mt-4 max-w-xl text-base leading-relaxed text-gray-500 md:mx-0 md:text-lg">
+        Agentes de IA que entendem o seu negócio e atendem em tempo real no site, no WhatsApp e no Telegram.
+      </p>
+      <div class="mt-6 lg:flex lg:items-center lg:gap-5">
+      <div class="grid grid-cols-[1.35fr_1fr] gap-2.5 sm:flex sm:justify-center md:justify-start">
+        <a href="/register" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-ava-600 px-4 whitespace-nowrap text-sm font-semibold text-white shadow-lg shadow-ava-600/25 hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 sm:px-7">
+          Criar conta grátis <svg class="i h-4 w-4 max-[379px]:hidden"><use href="#i-arrow"/></svg>
+        </a>
+        <a href="#precos" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 whitespace-nowrap text-sm font-semibold text-gray-700 hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 sm:px-7">Ver preços</a>
+      </div>
+      <p class="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[13px] text-gray-500 md:justify-start lg:mt-0 lg:flex-col lg:items-start lg:gap-y-0.5">
+        <span class="inline-flex items-center gap-1.5"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Comece no Gratuito</span>
+        <span class="inline-flex items-center gap-1.5"><svg class="i h-3.5 w-3.5 text-ok"><use href="#i-check"/></svg>Sem cartão para começar</span>
+      </p>
+      </div>
+    </div>
+
+    <!-- Visual. Desktop: retrato da Ava reduzido (máx. 340 px). Celular: só o cartão de mensagem. -->
+    <div class="relative mx-auto w-full max-w-[300px]">
+      <div aria-hidden="true" class="absolute inset-0 -z-10 hidden items-center justify-center md:flex"><div class="h-[320px] w-[320px] rounded-full bg-gradient-to-br from-ava-300/50 via-ava-500/30 to-ava-700/20 blur-3xl"></div></div>
+      <img src="../../../../frontend/public/ava-inicial.png" alt="Ava, atendente de IA" width="300" height="300" class="relative hidden w-full md:block" style="-webkit-mask-image:linear-gradient(to top,transparent 0%,rgba(0,0,0,.2) 12%,#000 40%);mask-image:linear-gradient(to top,transparent 0%,rgba(0,0,0,.2) 12%,#000 40%)">
+      <div class="absolute top-6 left-0 hidden items-center gap-2 rounded-full border border-gray-100 bg-white px-3 py-1.5 shadow-lg md:flex">
+        <span class="h-2.5 w-2.5 rounded-full bg-green-500"></span><span class="text-xs font-medium text-gray-700">Online agora</span>
+      </div>
+      <!-- Cartão de mensagem: flutua sobre o retrato no desktop; vira um cartão comum no celular. -->
+      <div class="flex items-start gap-3 rounded-2xl rounded-bl-md border border-gray-100 bg-white p-3 text-left shadow-xl md:absolute md:top-1/2 md:-left-8 md:max-w-[230px] md:-translate-y-1/2">
+        <img src="../../../../frontend/public/ava-foto.png" alt="" class="h-9 w-9 flex-none rounded-full md:hidden">
+        <div>
+          <p class="mb-0.5 flex items-center gap-1.5 text-[11px] font-medium text-ava-600"><svg class="i h-3 w-3"><use href="#i-check"/></svg>Ava respondeu</p>
+          <p class="text-[13px] leading-snug text-gray-600 md:text-xs">Oi! Posso te ajudar a escolher o plano ideal ✨</p>
+        </div>
+      </div>
+      <div class="absolute -right-4 bottom-10 hidden rounded-2xl border border-gray-100 bg-white px-3.5 py-2 shadow-xl md:block">
+        <p class="text-[10px] font-medium tracking-wide text-gray-400 uppercase">Respostas/dia</p>
+        <p class="font-display text-xl text-ava-700">+2.4k</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 2. Canais (abas WhatsApp | Telegram) ═════════ -->
+<section id="canais" aria-labelledby="canais-titulo" class="border-t border-gray-100 bg-gradient-to-b from-gray-50/60 to-white">
+  <div class="mx-auto grid max-w-6xl items-center gap-6 px-5 py-8 md:grid-cols-[1fr_minmax(0,340px)] md:gap-12 md:px-6 md:py-10 lg:grid-cols-[1fr_340px]">
+    <div>
+      <h2 id="canais-titulo" class="font-display text-[28px] leading-[1.08] tracking-tight text-gray-900 md:text-[44px]">A Ava atende onde seu cliente <em class="text-ava-600 not-italic">já está</em></h2>
+      <p class="mt-3 max-w-xl text-base leading-relaxed text-gray-500 max-md:hidden">A mesma base de conhecimento e a mesma personalidade do chat do site, agora nos mensageiros, 24 horas por dia.</p>
+
+      <div role="tablist" aria-label="Canal" class="mt-4 inline-flex rounded-xl border border-gray-200 bg-white p-[3px] md:mt-5">
+        <button role="tab" id="tab-wa" aria-selected="true" aria-controls="painel-canal" tabindex="0" data-tab="wa"
+          class="inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 text-sm font-medium text-gray-600 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 aria-selected:bg-wa-900 aria-selected:text-white pointer-coarse:min-h-11">
+          <span aria-hidden="true" class="h-2 w-2 rounded-full bg-wa-500"></span>WhatsApp
+        </button>
+        <button role="tab" id="tab-tg" aria-selected="false" aria-controls="painel-canal" tabindex="-1" data-tab="tg"
+          class="inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 text-sm font-medium text-gray-600 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 aria-selected:bg-ava-700 aria-selected:text-white pointer-coarse:min-h-11">
+          <span aria-hidden="true" class="h-2 w-2 rounded-full bg-tg-500"></span>Telegram
+        </button>
+      </div>
+
+      <div role="tabpanel" id="painel-canal" aria-labelledby="tab-wa" tabindex="0" class="mt-4 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ava-600">
+        <ul data-list="wa" class="grid gap-2.5 text-[15px] text-gray-600 sm:grid-cols-2 sm:gap-x-6">
+          <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-wa-500/15 text-wa-700"><svg class="i h-3 w-3"><use href="#i-check"/></svg></span>WhatsApp API e grupos</li>
+          <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-wa-500/15 text-wa-700"><svg class="i h-3 w-3"><use href="#i-check"/></svg></span>Respostas instantâneas e naturais</li>
+          <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-wa-500/15 text-wa-700"><svg class="i h-3 w-3"><use href="#i-check"/></svg></span>Passa para um humano quando faz sentido</li>
+          <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-wa-500/15 text-wa-700"><svg class="i h-3 w-3"><use href="#i-check"/></svg></span>Controle de quem pode usar a IA</li>
+        </ul>
+        <ul data-list="tg" hidden class="grid gap-2.5 text-[15px] text-gray-600 sm:grid-cols-2 sm:gap-x-6">
+          <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-ava-100 text-ava-600"><svg class="i h-3 w-3"><use href="#i-check"/></svg></span>Configuração em 2 minutos com o BotFather</li>
+          <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-ava-100 text-ava-600"><svg class="i h-3 w-3"><use href="#i-check"/></svg></span>Histórico junto com o chat do site</li>
+          <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-ava-100 text-ava-600"><svg class="i h-3 w-3"><use href="#i-check"/></svg></span>Coleta leads sem formulário</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Quadro compacto: o demo atual dentro de uma moldura menor (sem notch, borda 6 px, chat 208/220 px).
+         Decorativo para leitores de tela: a lista ao lado já descreve o canal. -->
+    <div aria-hidden="true" class="relative mx-auto w-full max-w-[340px]">
+      <div class="absolute -inset-6 -z-10 rounded-[3rem] bg-gradient-to-br from-wa-500/20 via-wa-700/15 to-transparent blur-3xl" data-glow></div>
+      <div class="overflow-hidden rounded-[1.75rem] border-[6px] border-gray-900 bg-gray-900 shadow-2xl shadow-gray-900/20">
+        <!-- WhatsApp -->
+        <div data-demo="wa">
+          <div class="flex h-[52px] items-center gap-3 bg-wa-900 px-4 text-white">
+            <img src="../../../../frontend/public/ava-foto.png" alt="" class="h-8 w-8 rounded-full ring-2 ring-white/20">
+            <div class="flex-1 leading-tight"><p class="text-sm font-semibold">Ava</p><p class="text-[11px] text-white/80">online</p></div>
+          </div>
+          <div class="flex h-[184px] flex-col justify-end gap-1.5 overflow-hidden bg-wa-chat px-3 py-3">
+            <div class="self-end max-w-[80%] rounded-lg rounded-tr-none bg-[#dcf8c6] px-2.5 py-1.5 text-[13px] leading-snug text-gray-800 shadow-sm">Boa tarde! Qual o preço do plano premium?</div>
+            <div class="self-start max-w-[80%] rounded-lg rounded-tl-none bg-white px-2.5 py-1.5 text-[13px] leading-snug text-gray-800 shadow-sm">Olá! 😊 O Premium custa R$ 79/mês com atendimento ilimitado.</div>
+                        <div class="self-end max-w-[80%] rounded-lg rounded-tr-none bg-[#dcf8c6] px-2.5 py-1.5 text-[13px] leading-snug text-gray-800 shadow-sm">Sim, por favor!</div>
+          </div>
+          <div class="flex h-12 items-center gap-2 bg-[#f0f0f0] px-3"><div class="flex-1 rounded-full bg-white px-3 py-1.5 text-sm text-gray-400">Mensagem</div><div class="h-8 w-8 rounded-full bg-wa-700"></div></div>
+        </div>
+        <!-- Telegram -->
+        <div data-demo="tg" hidden>
+          <div class="flex h-[52px] items-center gap-3 bg-gradient-to-b from-[#5aaee0] to-[#4d9dd1] px-4 text-white">
+            <img src="../../../../frontend/public/ava-foto.png" alt="" class="h-8 w-8 rounded-full ring-2 ring-white/20">
+            <div class="flex-1 leading-tight"><p class="text-sm font-semibold">Ava Bot</p><p class="text-[11px] text-white/80">bot</p></div>
+          </div>
+          <div class="flex h-[184px] flex-col justify-end gap-1.5 overflow-hidden bg-[#c6dbe8] px-3 py-3">
+            <div class="self-end max-w-[80%] rounded-2xl rounded-br-md bg-[#effdde] px-3 py-1.5 text-[13px] leading-snug text-gray-800 shadow-sm">Vocês entregam no sábado?</div>
+            <div class="self-start max-w-[80%] rounded-2xl rounded-bl-md bg-white px-3 py-1.5 text-[13px] leading-snug text-gray-800 shadow-sm">Entregamos sim, das 8h às 14h. Quer agendar?</div>
+          </div>
+          <div class="flex h-12 items-center gap-2 border-t border-gray-200 bg-white px-3"><div class="flex-1 text-sm text-gray-400">Mensagem</div><div class="h-8 w-8 rounded-full bg-tg-500"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 3. Recursos (grade compacta) ═════════ -->
+<section id="recursos" aria-labelledby="recursos-titulo" class="scroll-mt-16 border-t border-gray-100 bg-white">
+  <div class="mx-auto max-w-6xl px-5 py-8 md:px-6 md:py-10">
+    <div class="mb-4 flex flex-col gap-2 md:mb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+      <h2 id="recursos-titulo" class="font-display text-[28px] leading-[1.08] tracking-tight text-gray-900 md:text-[40px]">Tudo para <em class="text-ava-600 not-italic">automatizar</em> o atendimento</h2>
+      <p class="max-w-sm text-[15px] leading-relaxed text-gray-500 max-md:hidden">Crie, treine, integre e publique agentes que representam o seu negócio.</p>
+    </div>
+    <ul class="m-0 grid list-none grid-cols-2 gap-2 p-0 md:gap-2.5 lg:grid-cols-3">
+      <!-- FeatureTile: ícone à esquerda, título + 1 frase curta. Os 2 de destaque ganham borda ava-200. -->
+      <li class="flex flex-col gap-2 rounded-xl md:flex-row md:gap-3 border border-gray-200 bg-white p-3 hover:border-ava-200 hover:shadow-card-hover">
+        <span class="grid h-8 w-8 flex-none place-items-center rounded-[10px] md:h-9 md:w-9 bg-gradient-to-br from-ava-50 to-ava-100 text-ava-600 ring-1 ring-ava-200/60"><svg class="i h-[18px] w-[18px]"><use href="#i-bot"/></svg></span>
+        <div><h3 class="text-[14px] leading-tight font-semibold text-gray-900 md:text-[15px]">Agentes inteligentes</h3><p class="mt-1 text-[12.5px] leading-snug text-gray-500 md:text-[13px]">Prompt, personalidade e o contexto do seu negócio.</p></div>
+      </li>
+      <li class="flex flex-col gap-2 rounded-xl md:flex-row md:gap-3 border border-gray-200 bg-white p-3 hover:border-ava-200 hover:shadow-card-hover">
+        <span class="grid h-8 w-8 flex-none place-items-center rounded-[10px] md:h-9 md:w-9 bg-gradient-to-br from-ava-50 to-ava-100 text-ava-600 ring-1 ring-ava-200/60"><svg class="i h-[18px] w-[18px]"><use href="#i-book"/></svg></span>
+        <div><h3 class="text-[14px] leading-tight font-semibold text-gray-900 md:text-[15px]">Base de conhecimento</h3><p class="mt-1 text-[12.5px] leading-snug text-gray-500 md:text-[13px]">PDFs, manuais e FAQs viram respostas precisas.</p></div>
+      </li>
+      <li class="flex flex-col gap-2 rounded-xl md:flex-row md:gap-3 border border-ava-200 bg-ava-50/40 p-3 hover:shadow-card-hover">
+        <span class="grid h-8 w-8 flex-none place-items-center rounded-[10px] md:h-9 md:w-9 bg-ava-600 text-white"><svg class="i h-[18px] w-[18px]"><use href="#i-chat"/></svg></span>
+        <div><h3 class="text-[14px] leading-tight font-semibold text-gray-900 md:text-[15px]">Site, WhatsApp e Telegram</h3><p class="mt-1 text-[12.5px] leading-snug text-gray-500 md:text-[13px]">Widget pronto para o site e os mensageiros.</p></div>
+      </li>
+      <li class="flex flex-col gap-2 rounded-xl md:flex-row md:gap-3 border border-ava-200 bg-ava-50/40 p-3 hover:shadow-card-hover">
+        <span class="grid h-8 w-8 flex-none place-items-center rounded-[10px] md:h-9 md:w-9 bg-ava-600 text-white"><svg class="i h-[18px] w-[18px]"><use href="#i-grid"/></svg></span>
+        <div><h3 class="text-[14px] leading-tight font-semibold text-gray-900 md:text-[15px]">Sistemas da empresa</h3><p class="mt-1 text-[12.5px] leading-snug text-gray-500 md:text-[13px]">CRM, ERP, planilhas e APIs em tempo real.</p></div>
+      </li>
+      <li class="flex flex-col gap-2 rounded-xl md:flex-row md:gap-3 border border-gray-200 bg-white p-3 hover:border-ava-200 hover:shadow-card-hover">
+        <span class="grid h-8 w-8 flex-none place-items-center rounded-[10px] md:h-9 md:w-9 bg-gradient-to-br from-ava-50 to-ava-100 text-ava-600 ring-1 ring-ava-200/60"><svg class="i h-[18px] w-[18px]"><use href="#i-bolt"/></svg></span>
+        <div><h3 class="text-[14px] leading-tight font-semibold text-gray-900 md:text-[15px]">Chat em tempo real</h3><p class="mt-1 text-[12.5px] leading-snug text-gray-500 md:text-[13px]">Respostas em streaming, sem tela congelada.</p></div>
+      </li>
+      <li class="flex flex-col gap-2 rounded-xl md:flex-row md:gap-3 border border-gray-200 bg-white p-3 hover:border-ava-200 hover:shadow-card-hover">
+        <span class="grid h-8 w-8 flex-none place-items-center rounded-[10px] md:h-9 md:w-9 bg-gradient-to-br from-ava-50 to-ava-100 text-ava-600 ring-1 ring-ava-200/60"><svg class="i h-[18px] w-[18px]"><use href="#i-mail"/></svg></span>
+        <div><h3 class="text-[14px] leading-tight font-semibold text-gray-900 md:text-[15px]">Coleta de leads</h3><p class="mt-1 text-[12.5px] leading-snug text-gray-500 md:text-[13px]">Nome, e-mail e telefone dentro da conversa.</p></div>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- ═════════ 4. Personalização (lado a lado) ═════════ -->
+<section id="personalizacao" aria-labelledby="perso-titulo" class="border-t border-gray-100 bg-gradient-to-b from-white via-gray-50/60 to-white">
+  <div class="mx-auto grid max-w-6xl items-center gap-6 px-5 py-8 md:grid-cols-2 md:gap-12 md:px-6 md:py-10">
+    <div>
+      <h2 id="perso-titulo" class="font-display text-[28px] leading-[1.08] tracking-tight text-gray-900 md:text-[40px]">Cada negócio tem uma <em class="text-ava-600 not-italic">voz</em>. O seu agente também.</h2>
+      <p class="mt-3 text-base leading-relaxed text-gray-500 max-md:hidden">Escolha o avatar, o tom da conversa e a cor da marca.</p>
+      <!-- Seletor de agente: radiogroup horizontal (antes eram 3 cartões empilhados). -->
+      <div role="radiogroup" aria-label="Agente de exemplo" class="mt-4 grid grid-cols-3 gap-2 md:mt-5">
+        <button role="radio" aria-checked="true" data-agent="ava" class="flex min-h-14 items-center gap-2.5 rounded-xl border border-transparent bg-white p-2 text-left shadow-md outline-2 -outline-offset-2 outline-ava-600 focus-visible:ring-4 focus-visible:ring-ava-200 max-sm:flex-col max-sm:text-center">
+          <img src="../../../../frontend/public/ava-foto.png" alt="" class="h-9 w-9 flex-none rounded-lg">
+          <span class="min-w-0"><span class="block font-display text-lg leading-none text-gray-900">Ava</span><span class="block truncate text-xs text-gray-500 max-sm:hidden">Atendimento</span></span>
+        </button>
+        <button role="radio" aria-checked="false" data-agent="biia" class="flex min-h-14 items-center gap-2.5 rounded-xl border border-gray-200 bg-white p-2 text-left hover:border-gray-300 focus-visible:ring-4 focus-visible:ring-ava-200 max-sm:flex-col max-sm:text-center">
+          <img src="../../../../frontend/public/biia-foto.png" alt="" class="h-9 w-9 flex-none rounded-lg">
+          <span class="min-w-0"><span class="block font-display text-lg leading-none text-gray-900">Biia</span><span class="block truncate text-xs text-gray-500 max-sm:hidden">Suporte</span></span>
+        </button>
+        <button role="radio" aria-checked="false" data-agent="leo" class="flex min-h-14 items-center gap-2.5 rounded-xl border border-gray-200 bg-white p-2 text-left hover:border-gray-300 focus-visible:ring-4 focus-visible:ring-ava-200 max-sm:flex-col max-sm:text-center">
+          <span class="grid h-9 w-9 flex-none place-items-center rounded-lg bg-teal-100 text-teal-700"><svg class="i h-5 w-5" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+          <span class="min-w-0"><span class="block font-display text-lg leading-none text-gray-900">Leo</span><span class="block truncate text-xs text-gray-500 max-sm:hidden">Financeiro</span></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Prévia compacta: cabeçalho colorido + 2 campos + 1ª mensagem (antes: 4 campos e cabeçalho alto). -->
+    <div class="relative">
+      <div aria-hidden="true" class="absolute -inset-6 -z-10 rounded-3xl blur-3xl" style="background:radial-gradient(circle at 50% 50%,#1f45f130,transparent 70%)"></div>
+      <div class="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl shadow-gray-900/10" aria-live="polite">
+        <div class="flex items-center gap-3 px-5 py-3.5 text-white" style="background:linear-gradient(135deg,#1f45f1 0%,#1f45f1cc 100%)">
+          <img src="../../../../frontend/public/ava-foto.png" alt="" class="h-10 w-10 rounded-full ring-2 ring-white/40">
+          <div class="flex-1"><p class="font-display text-xl leading-none">Ava</p><p class="mt-1 flex items-center gap-1.5 text-xs text-white/85"><span class="h-1.5 w-1.5 rounded-full bg-green-300"></span>Atendimento e vendas</p></div>
+        </div>
+        <dl class="grid grid-cols-2 gap-3 p-4">
+          <div><dt class="mb-1 text-[11px] font-medium tracking-wide text-gray-500 uppercase">Tom de voz</dt><dd class="rounded-xl border border-gray-200 bg-gray-50/50 px-3 py-2 text-sm text-gray-700">Amigável, com emojis</dd></div>
+          <div><dt class="mb-1 text-[11px] font-medium tracking-wide text-gray-500 uppercase">Cor da marca</dt><dd class="flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50/50 px-3 py-2 text-sm"><span class="h-4 w-4 rounded-full bg-[#1f45f1]"></span><code class="font-ui-mono text-[13px] text-gray-700">#1f45f1</code></dd></div>
+        </dl>
+        <div class="flex items-start gap-3 border-t border-gray-100 bg-gray-50/70 px-4 py-3.5">
+          <img src="../../../../frontend/public/ava-foto.png" alt="" class="h-8 w-8 flex-none rounded-full">
+          <p class="max-w-[85%] rounded-2xl rounded-tl-md bg-[#1f45f1] px-4 py-2.5 text-sm text-white shadow-sm"><span class="sr-only">Primeira mensagem: </span>Oi! 👋 Sou a Ava. Como posso te ajudar hoje?</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 5. Preços (#precos) ═════════ -->
+<section id="precos" aria-labelledby="precos-titulo" class="scroll-mt-16 border-t border-gray-100 bg-gradient-to-b from-ava-50/50 to-white">
+  <div class="mx-auto max-w-6xl px-5 py-8 md:px-6 md:py-10">
+    <div class="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 md:mb-4">
+      <div>
+        <h2 id="precos-titulo" class="font-display text-[28px] leading-[1.08] tracking-tight text-gray-900 md:text-[40px]">Comece grátis. Cresça quando quiser.</h2>
+      </div>
+      <!-- CycleToggle (variante "economize X%"), ver ../pricing/spec.md -->
+      <div class="font-ui">
+        <div role="group" aria-label="Ciclo de cobrança" class="inline-flex rounded-xl border border-gray-200 bg-white p-[3px]">
+          <button type="button" aria-pressed="true" data-cycle="monthly" class="min-h-[34px] rounded-lg px-3 text-[13px] text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 aria-pressed:bg-ava-600 aria-pressed:text-white aria-pressed:shadow-ava pointer-coarse:min-h-11">Mensal</button>
+          <button type="button" aria-pressed="false" data-cycle="annual" class="group min-h-[34px] rounded-lg px-3 text-[13px] text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 aria-pressed:bg-ava-600 aria-pressed:text-white aria-pressed:shadow-ava pointer-coarse:min-h-11"><span class="inline-flex items-center gap-1.5">Anual <span class="rounded-full bg-ok-bg px-[7px] py-px text-[11px] font-semibold text-ok group-aria-pressed:bg-white/20 group-aria-pressed:text-white">economize 20%</span></span></button>
+        </div>
+        <p class="sr-only" aria-live="polite" id="ciclo-live">Mostrando preços do ciclo mensal.</p>
+      </div>
+    </div>
+
+    <div id="plan-cards" class="font-ui"></div>
+
+    <!-- Navegação do carrossel (só no celular) -->
+    <div class="mt-3 flex items-center justify-between font-ui md:hidden">
+      <p class="text-[12.5px] text-ink-3" aria-live="polite" id="carrossel-pos">Plano 1 de 6 · arraste para ver os outros</p>
+      <div class="flex gap-2">
+        <button type="button" data-step="-1" class="grid h-11 w-11 place-items-center rounded-full border border-gray-200 bg-white text-ink-2 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 disabled:opacity-40" aria-label="Plano anterior"><svg class="i h-5 w-5"><use href="#i-left"/></svg></button>
+        <button type="button" data-step="1" class="grid h-11 w-11 place-items-center rounded-full border border-gray-200 bg-white text-ink-2 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 disabled:opacity-40" aria-label="Próximo plano"><svg class="i h-5 w-5"><use href="#i-right"/></svg></button>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+</main>
+
+<!-- ═════════ 6. CTA final + rodapé (um bloco só, fundo da marca) ═════════ -->
+<footer aria-labelledby="cta-titulo" class="relative overflow-hidden bg-ava-950 bg-linear-to-br from-ava-950 via-[#161f66] to-ava-900 text-white">
+  <div aria-hidden="true" class="pointer-events-none absolute -top-28 -right-20 h-72 w-72 rounded-full bg-ava-600/45 blur-[80px]"></div>
+  <div class="relative mx-auto max-w-6xl px-5 pt-8 pb-5 md:px-6">
+    <div class="flex flex-col items-start gap-5 md:flex-row md:items-center md:justify-between">
+      <div>
+        <h2 id="cta-titulo" class="font-display text-[28px] leading-[1.1] md:text-4xl">Seu agente no ar ainda hoje</h2>
+        <p class="mt-1.5 text-[15px] text-white/75">Crie a conta, confirme o e-mail e monte o primeiro agente em minutos.</p>
+      </div>
+      <div class="flex w-full gap-3 md:w-auto">
+        <a href="/register" class="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-ava-800 hover:bg-ava-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-300 md:flex-none">Criar conta grátis <svg class="i h-4 w-4"><use href="#i-arrow"/></svg></a>
+        <a href="/login" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/25 px-5 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-300">Entrar</a>
+      </div>
+    </div>
+    <div class="mt-6 flex flex-col gap-2 border-t border-white/12 pt-4 text-[13px] text-white/70 md:flex-row md:items-center md:justify-between">
+      <div class="flex items-center gap-2">
+        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-ava-600 text-white"><svg class="h-3.5 w-3.5" aria-hidden="true"><use href="#logo"/></svg></span>
+        <span class="font-medium text-white">AvaBot</span>
+        <span class="ml-1">© <span data-year>2026</span>. Todos os direitos reservados.</span>
+      </div>
+      <p>Desenvolvido por <a href="https://emagine.com.br" class="font-semibold text-ava-200 underline-offset-2 hover:text-white hover:underline">Emagine</a></p>
+    </div>
+  </div>
+</footer>
+
+<!-- O ChatWidget (bolha fixa da Ava) continua igual; não entra na altura do documento. -->
+
+<div class="proto-meter proto-only" aria-hidden="true">scrollHeight: <b id="m-h">…</b> · viewport <b id="m-v">…</b></div>
+
+<script src="../pricing/plan-cards.js"></script>
+<script>
+(() => {
+  const cards = document.getElementById('plan-cards')
+  const params = new URLSearchParams(location.search)
+  if (params.has('embed')) document.body.classList.add('embed')
+  const state = params.get('precos') || 'ready' // ?precos=loading | error
+  let cycle = 'monthly'
+  const draw = () => AvaPlanCards.render(cards, { mode: 'start', cycle, layout: 'carousel', state, idPrefix: 'lp' })
+  draw()
+
+  document.querySelectorAll('[data-cycle]').forEach((b) => b.addEventListener('click', () => {
+    cycle = b.dataset.cycle
+    document.querySelectorAll('[data-cycle]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+    document.getElementById('ciclo-live').textContent = cycle === 'annual' ? 'Mostrando preços do ciclo anual.' : 'Mostrando preços do ciclo mensal.'
+    draw()
+  }))
+
+  // Abas dos canais (setas esquerda/direita trocam a aba; padrão APG "tabs com ativação automática").
+  const tabs = [...document.querySelectorAll('[role="tab"]')]
+  const select = (tab) => {
+    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1 })
+    const k = tab.dataset.tab
+    document.getElementById('painel-canal').setAttribute('aria-labelledby', tab.id)
+    document.querySelectorAll('[data-list]').forEach((l) => (l.hidden = l.dataset.list !== k))
+    document.querySelectorAll('[data-demo]').forEach((d) => (d.hidden = d.dataset.demo !== k))
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => select(t))
+    t.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+      const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]
+      n.focus(); select(n)
+    })
+  })
+
+  // Carrossel: botões rolam um cartão; o texto de posição acompanha o snap.
+  const list = () => cards.querySelector('ul')
+  document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+    const ul = list(); const li = ul.querySelector('li')
+    ul.scrollBy({ left: Number(b.dataset.step) * (li.getBoundingClientRect().width + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }))
+  cards.addEventListener('scroll', () => {}, true)
+  const pos = () => {
+    const ul = list(); if (!ul) return
+    const li = ul.querySelector('li'); const w = li.getBoundingClientRect().width + 12
+    const i = Math.round(ul.scrollLeft / w) + 1
+    document.getElementById('carrossel-pos').textContent = `Plano ${i} de 6` + (i === 1 ? ' · arraste para ver os outros' : '')
+  }
+  cards.addEventListener('scroll', pos, { capture: true, passive: true })
+
+  // Medição (SC-001): altura total do documento.
+  const meter = () => {
+    const h = document.documentElement.scrollHeight
+    document.getElementById('m-h').textContent = h + ' px'
+    document.getElementById('m-v').textContent = innerWidth + '×' + innerHeight
+    document.title = 'H=' + h + ' W=' + innerWidth
+    const parts = [...document.querySelectorAll('body > header, main > section, body > footer')].map((el) => (el.id || el.tagName.toLowerCase()) + ':' + Math.round(el.getBoundingClientRect().height))
+    if (parent !== window) parent.postMessage({ mockupHeight: h, width: innerWidth, parts }, '*')
+  }
+  addEventListener('load', () => (document.fonts ? document.fonts.ready.then(() => setTimeout(meter, 300)) : setTimeout(meter, 300)))
+  addEventListener('resize', meter)
+})()
+</script>
+</body>
+</html>

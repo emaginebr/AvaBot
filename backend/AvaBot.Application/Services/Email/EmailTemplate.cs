@@ -20,7 +20,8 @@ public enum EmailTemplate
     PaymentPending,
     PaymentOverdue,
     PlanExpired,
-    SubscriptionRequired
+    SubscriptionRequired,
+    EmailVerification
 }
 
 public static class EmailTemplateCatalog
@@ -47,7 +48,9 @@ public static class EmailTemplateCatalog
             [EmailTemplate.PaymentPending] = ("payment-pending", new[] { "userName", "agentName", "planName", "amountLabel", "methodLabel", "dueDate", "expiresOn", "planUrl" }),
             [EmailTemplate.PaymentOverdue] = ("payment-overdue", new[] { "userName", "agentName", "planName", "amountLabel", "expiresOn", "planUrl" }),
             [EmailTemplate.PlanExpired] = ("plan-expired", new[] { "userName", "agentName", "fromPlan", "reasonLabel", "planUrl" }),
-            [EmailTemplate.SubscriptionRequired] = ("subscription-required", new[] { "userName", "agentName", "planName", "renewsAt", "planUrl" })
+            [EmailTemplate.SubscriptionRequired] = ("subscription-required", new[] { "userName", "agentName", "planName", "renewsAt", "planUrl" }),
+            // Feature 036: codigo de confirmacao do e-mail (research R4). O codigo nunca vai para o log.
+            [EmailTemplate.EmailVerification] = ("email-verification", new[] { "userName", "code", "validityMinutes" })
         };
 
     public static string Folder(this EmailTemplate template) => Entries[template].Folder;

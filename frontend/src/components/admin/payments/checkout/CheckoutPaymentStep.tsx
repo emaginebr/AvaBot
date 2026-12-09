@@ -38,6 +38,13 @@ interface CheckoutPaymentStepProps {
   paidDetails?: KeyValueItem[] | null
   /** `acao=cancelar`: abre a confirmação de cancelamento já expandida. */
   initialCancelOpen: boolean
+  /**
+   * Feature 036: chamado ao clicar no botão final ou em "Pagar depois" (antes de navegar), com a
+   * situação do pagamento. Só interface: não muda a lógica do pagamento.
+   */
+  onDone?: (status: PaymentCheckoutInfo['status'] | null) => void
+  /** Feature 036: rótulo de "Pagar depois" (o wizard do primeiro agente usa "Ir para o painel"). */
+  laterLabel?: string
 }
 
 interface HeaderInfo {
@@ -95,6 +102,8 @@ const CheckoutPaymentStep = ({
   paidMessage,
   paidDetails,
   initialCancelOpen,
+  onDone,
+  laterLabel = 'Pagar depois',
 }: CheckoutPaymentStepProps) => {
   const { status, checkout, fresh, notice, canceling, starting } = state
   const [cancelOpen, setCancelOpen] = useState(initialCancelOpen)
@@ -103,9 +112,10 @@ const CheckoutPaymentStep = ({
   const pending = checkout?.status === 'pending'
   const cancelable = pending && isOwner && (checkout?.method === 'pix' || checkout?.method === 'boleto')
   const showCancel = cancelable && cancelOpen
+  const handleDone = onDone ? () => onDone(checkout?.status ?? null) : undefined
 
   const backButton = (variant: 'primary' | 'secondary' = 'secondary') => (
-    <ButtonLink to={done.to} variant={variant}>
+    <ButtonLink to={done.to} variant={variant} onClick={handleDone}>
       {done.label}
     </ButtonLink>
   )
@@ -230,7 +240,9 @@ const CheckoutPaymentStep = ({
                 Cancelar pagamento
               </Button>
             )}
-            <ButtonLink to={done.to}>Pagar depois</ButtonLink>
+            <ButtonLink to={done.to} onClick={handleDone}>
+              {laterLabel}
+            </ButtonLink>
           </>
         )
         break

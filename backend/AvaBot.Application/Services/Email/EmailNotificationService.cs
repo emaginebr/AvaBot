@@ -18,6 +18,11 @@ public interface IEmailNotificationService
     void EnqueueWelcome(User user);
     void EnqueuePasswordReset(User user, string token, int validityMinutes);
     void EnqueuePasswordChanged(User user, DateTime changedAtUtc);
+    /// <summary>
+    /// Feature 036: codigo de confirmacao do e-mail. Devolve false quando nao conseguiu enfileirar (fila cheia ou
+    /// conta inativa), para o chamador responder erro e deixar o reenvio disponivel. Nunca lanca.
+    /// </summary>
+    bool EnqueueEmailVerification(User user, string code, int validityMinutes);
     Task<EmailSendOutcome> SendAgentInviteAsync(string toEmail, string agentName, string inviterName, string token,
         DateTime expiresAtUtc, CancellationToken cancellationToken = default);
     void EnqueueInviteAccepted(User inviter, User member, string agentName);
@@ -121,6 +126,28 @@ public class EmailNotificationService : IEmailNotificationService
         ["changedAt"] = EmailFormatting.FormatDateTime(changedAtUtc),
         ["forgotUrl"] = _links.ForgotPassword()
     });
+
+    public bool EnqueueEmailVerification(User user, string code, int validityMinutes)
+    {
+        try
+        {
+            if (!user.IsActive || string.IsNullOrWhiteSpace(user.Email))
+                return false;
+
+            return _queue.TryEnqueue(new EmailMessage(EmailTemplate.EmailVerification, user.Email, user.Name, new Dictionary<string, string>
+            {
+                ["userName"] = user.Name,
+                ["code"] = code,
+                ["validityMinutes"] = validityMinutes.ToString(CultureInfo.InvariantCulture)
+            }, user.UserId));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Erro ao enfileirar email ({Template}, userId={UserId}): {Error}",
+                EmailTemplate.EmailVerification, user.UserId, ex.GetType().Name);
+            return false;
+        }
+    }
 
     public async Task<EmailSendOutcome> SendAgentInviteAsync(string toEmail, string agentName, string inviterName,
         string token, DateTime expiresAtUtc, CancellationToken cancellationToken = default)

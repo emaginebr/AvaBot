@@ -3,8 +3,9 @@
 > Catálogo de planos, o que cada plano libera, período de 30 dias e conta congelada, troca de plano,
 > tokens com validade (lotes do plano e comprados), histórico de compras com os emails de aviso, imagem
 > do agente (imagem própria ou pronta), cobrança por assinatura e preço dos tokens, upgrade com crédito
-> proporcional, downgrade no fim do período, e como ajustar o catálogo na configuração (features 028,
-> 030, 031, 032, 033 e 035).
+> proporcional, downgrade no fim do período, a seção de preços da página principal, o wizard do
+> primeiro agente e como ajustar o catálogo na configuração (features 028, 030, 031, 032, 033, 035 e
+> 036).
 
 **Created:** 2026-12-07
 **Last Updated:** 2026-12-09
@@ -39,6 +40,11 @@ limite de agentes no Gratuito.
 > **troca para mensal** valem só no **fim do período pago**, mesmo com a renovação paga antes. O wizard
 > mostra o tipo de troca com um selo. Veja [Upgrade com crédito proporcional](#upgrade-com-crédito-proporcional),
 > [Downgrade no fim do período](#downgrade-no-fim-do-período) e [Wizard da troca](#wizard-da-troca).
+
+> **Feature 036.** A página principal ganha a **seção de preços**, lida do mesmo catálogo, e o plano
+> escolhido nela fica lembrado no navegador. Uma conta sem agente entra no wizard **"Crie seu agente"**
+> (Dados básicos → Selecionar plano → Pagamento), cujo pagamento é o checkout do painel com a origem
+> `primeiro-agente`. Veja [Página principal e wizard do primeiro agente](#página-principal-e-wizard-do-primeiro-agente).
 
 ---
 
@@ -131,6 +137,80 @@ com a cota do plano e o mesmo vencimento do plano.
 Pela API, `POST /agents` exige `planKey` (plano ativo) e `billingCycle` (`monthly` ou `annual`); um
 plano pago vira Gratuito com `requiresPayment`.
 Pelo MCP, `criar_agente` exige `plano` e aceita `ciclo` (`mensal` ou `anual`, padrão `mensal`).
+
+O primeiro agente de uma conta é criado pelo wizard "Crie seu agente" (próxima seção); os seguintes
+continuam por `/admin/agents/new`.
+
+---
+
+## Página principal e wizard do primeiro agente
+
+Feature 036. Leva o visitante da tabela de preços ao agente criado e com o plano contratado.
+
+```mermaid
+flowchart LR
+    A["Página principal<br/>seção Preços (#precos)"] -->|"Começar com {Plano}"| B["/register<br/>Sua conta"]
+    B --> C["/confirmar-email<br/>código de 6 dígitos"]
+    C --> D{"Conta tem agente?"}
+    D -->|não| E["/admin/comecar<br/>1. Dados básicos"]
+    D -->|sim| P["/admin"]
+    E -->|"POST /agents (Gratuito)"| F["2. Selecionar plano"]
+    F -->|Gratuito| P
+    F -->|plano pago| G["3. Pagamento<br/>/admin/plan/checkout<br/>origem primeiro-agente"]
+    G --> P
+```
+
+### Seção de preços da página principal
+
+- **Dados**: `GET plans` (anônimo), o mesmo catálogo do painel, sem preço fixo no frontend. Mostra os
+  planos ativos na ordem do catálogo, com nome, preço do ciclo (no anual, o equivalente mensal e o
+  total do ano), tokens incluídos, recursos, o item "Personalizado" no Max e o destaque do plano
+  recomendado.
+- **Alternância**: "Mensal | Anual (economize X%)", com o percentual vindo do catálogo.
+- **Ação**: "Começar com {Plano}" ("Começar grátis" no Gratuito). O clique grava o plano lembrado e
+  navega:
+
+  | Quem clica | Destino |
+  |---|---|
+  | visitante | `/register?plano={key}&ciclo={cycle}` |
+  | logado sem agente | `/admin/comecar` |
+  | logado com agente | `/admin/plan` (página "Plano" do agente ativo) |
+
+- **Carregamento e erro**: esqueleto de 4 cartões; no erro, "Não foi possível carregar os planos." com
+  "Tentar de novo".
+- **Celular**: cartões em carrossel com snap, sem rolagem horizontal da página.
+- **Menu do topo**: Recursos · Preços · Entrar · Criar conta. "Preços" rola até `#precos`.
+- Os cartões (`PlanCards`) são os mesmos da etapa "Selecionar plano" do wizard.
+
+A página principal foi reorganizada para ter no máximo metade da rolagem anterior: abertura de uma
+tela, canais (abas WhatsApp | Telegram), recursos, personalização, preços, CTA final e rodapé.
+
+### Plano lembrado no navegador
+
+- Fica no `localStorage`, na chave `avabot.signupPlan` = `{ planKey, billingCycle, savedAt }`. **Nada
+  vai para o banco**: é só uma preferência, e o preço vem sempre do catálogo.
+- O `?plano` da URL do cadastro serve só para o selo "Plano escolhido: {Plano}"; a fonte é o
+  `localStorage`, porque a confirmação do e-mail pode acontecer em outra visita.
+- Vale até o primeiro agente ser criado: é apagado ao concluir o wizard e expira em 7 dias. Um plano
+  inválido ou inativo é ignorado, e o Gratuito vem selecionado.
+
+### Wizard "Crie seu agente" (`/admin/comecar`)
+
+Abre quando uma conta **confirmada** entra no painel **sem nenhum agente vinculado**, nem como dono
+nem como membro: o `AdminLayout`, depois de carregar `GET /agents`, redireciona uma lista vazia a
+`/admin/comecar` (exceto em `/admin/account`). Uma conta com agentes que abre a rota volta a
+`/admin`. A página fica fora do menu lateral, em modo foco, com o logo, as etapas e "Sair".
+
+| Etapa | O que faz |
+|---|---|
+| **1. Dados básicos** | Nome do agente (obrigatório), descrição curta e imagem pronta (feature 030), ambas opcionais. "Continuar" cria o agente por `POST /agents` **sem `planKey`**, no Gratuito, e o seleciona como ativo. Ao voltar, nome e descrição ficam só para leitura ("Editar depois no painel"). |
+| **2. Selecionar plano** | `PlanCards` com a alternância mensal/anual e o plano lembrado pré-selecionado (Gratuito por padrão). No Gratuito, "Concluir" apaga o plano lembrado e vai a `/admin` com "Agente {nome} criado!". Num plano pago, "Ir para o pagamento". |
+| **3. Pagamento** | Só nos planos pagos (com o Gratuito, aparece "Grátis: sem pagamento"). É o checkout do painel com a origem `primeiro-agente` (veja [PAYMENTS.md](PAYMENTS.md#criação-de-agente)). |
+
+- `?etapa=plano` abre direto a etapa 2, com o agente já criado.
+- **Saída no meio**: sem agente criado, o wizard recomeça em "Dados básicos". Com o agente criado, o
+  painel abre normalmente, com o agente no Gratuito, e a página "Plano" oferece a contratação.
+- Um membro que perde o acesso ao único agente volta a cair no wizard na próxima entrada.
 
 ---
 

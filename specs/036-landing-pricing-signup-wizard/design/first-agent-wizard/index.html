@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvaBot · Wizard "Crie seu agente" (feature 036) · mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+@theme {
+  --font-brand: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui-mono: 'Geist Mono', ui-monospace, 'Cascadia Code', monospace;
+  --color-ink: #0f1430; --color-ink-2: #475069; --color-ink-3: #5d6683;
+  --color-ok: #0b7a55; --color-ok-bg: #e5f6ef; --color-warn: #9a5b00; --color-warn-bg: #fff4de;
+  --color-err: #b42318; --color-err-bg: #fdeceb; --color-err-line: #f6c9c5;
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04);
+  --shadow-card-hover: 0 10px 25px -12px rgb(17 24 39 / 0.15);
+  --shadow-pop: 0 24px 48px -16px rgb(20 27 86 / 0.35);
+  --shadow-ava: 0 4px 6px -1px rgb(31 69 241 / 0.25), 0 2px 4px -2px rgb(31 69 241 / 0.25);
+  --animate-shimmer: shimmer 1.3s linear infinite;
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  --color-ava-50: #eef4ff; --color-ava-100: #dae6ff; --color-ava-200: #bdd4ff; --color-ava-300: #90b8ff;
+  --color-ava-400: #5c91ff; --color-ava-500: #3668fc; --color-ava-600: #1f45f1; --color-ava-700: #1833de;
+  --color-ava-800: #1a2ab4; --color-ava-900: #1b2a8d; --color-ava-950: #141b56;
+}
+@utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+</style>
+<style>
+  .proto-bar{position:sticky;top:0;z-index:50;background:#0f1430;color:#fff;font:500 12.5px/1.4 Geist,system-ui,sans-serif}
+  .proto-bar a{color:#bdd4ff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14)}
+  .frame{background:#fff;border-radius:14px;box-shadow:0 30px 60px -30px rgba(20,27,86,.35);overflow:hidden}
+  .phone{width:410px;border:10px solid #0f1430;border-radius:34px;overflow:hidden;background:#fff;flex:none}
+  .phone iframe{border:0;display:block;width:390px;height:844px}
+  svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  body.embed .proto-only{display:none!important}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-[#e9ecf3] font-ui text-ink antialiased">
+
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+  <symbol id="logo" viewBox="0 0 24 24"><path fill="currentColor" d="M4.913 2.658c2.075-.27 4.19-.408 6.337-.408 2.147 0 4.262.139 6.337.408 1.922.25 3.291 1.861 3.405 3.727a4.403 4.403 0 00-1.032-.211 50.89 50.89 0 00-8.42 0c-2.358.196-4.04 2.19-4.04 4.434v4.286a4.47 4.47 0 002.433 3.984L7.28 21.53A.75.75 0 016 21v-4.03a48.527 48.527 0 01-1.087-.128C2.905 16.58 1.5 14.833 1.5 12.862V6.638c0-1.97 1.405-3.718 3.413-3.979z"/><path fill="currentColor" d="M15.75 7.5c-1.376 0-2.739.057-4.086.169C10.124 7.797 9 9.103 9 10.609v4.285c0 1.507 1.128 2.814 2.67 2.94 1.243.102 2.5.157 3.768.165l2.782 2.781a.75.75 0 001.28-.53v-2.39l.33-.026c1.542-.125 2.67-1.433 2.67-2.94v-4.286c0-1.505-1.125-2.811-2.664-2.94A49.392 49.392 0 0015.75 7.5z"/></symbol>
+</svg>
+
+<nav class="proto-bar proto-only" aria-label="Telas do protótipo">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
+    <b class="mr-2 text-[10.5px] tracking-[.08em] text-[#bdd4ff] uppercase">Crie seu agente · 036</b>
+    <a href="#s-dados">1 · Dados básicos</a>
+    <a href="#s-dados-ro">1 · Agente já criado</a>
+    <a href="#s-plano">2 · Plano pago</a>
+    <a href="#s-gratis">2 · Gratuito</a>
+    <a href="#s-pagamento">3 · Pagamento (checkout)</a>
+  </div>
+</nav>
+
+<div id="embed-root"></div>
+
+<div class="proto-only mx-auto flex max-w-[1440px] flex-col gap-14 px-4 py-8">
+  <section id="s-dados" class="flex flex-col gap-4">
+    <header><h2 class="font-brand text-[22px] font-semibold">Etapa 1 · Dados básicos</h2><p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Layout em foco: sem o menu lateral do <code>AdminLayout</code>. Topo com logo, etapas e "Sair". "Continuar" cria o agente no Gratuito (<code>POST /agents</code>) e o seleciona como ativo.</p></header>
+    <div class="flex flex-wrap items-start gap-6"><div class="frame min-w-0 flex-[1_1_760px]" data-desktop="dados"></div><div class="phone" data-mobile="dados"></div></div>
+  </section>
+  <section id="s-dados-ro" class="flex flex-col gap-4">
+    <header><h2 class="font-brand text-[22px] font-semibold">Etapa 1 · Agente já criado (voltou da etapa 2) e erro de criação</h2></header>
+    <div class="flex flex-wrap items-start gap-6"><div class="frame min-w-0 flex-[1_1_760px]" data-desktop="dados-ro"></div><div class="phone" data-mobile="dados-ro"></div></div>
+  </section>
+  <section id="s-plano" class="flex flex-col gap-4">
+    <header><h2 class="font-brand text-[22px] font-semibold">Etapa 2 · Selecionar plano (Pro lembrado da página principal)</h2><p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Os mesmos <code>PlanCards</code> da página principal, em <code>mode="select"</code>. Barra de ação fixa no rodapé com o resumo e "Ir para o pagamento".</p></header>
+    <div class="flex flex-wrap items-start gap-6"><div class="frame min-w-0 flex-[1_1_760px]" data-desktop="plano"></div><div class="phone" data-mobile="plano"></div></div>
+  </section>
+  <section id="s-gratis" class="flex flex-col gap-4">
+    <header><h2 class="font-brand text-[22px] font-semibold">Etapa 2 · Gratuito selecionado</h2><p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">A etapa 3 mostra "Grátis: sem pagamento" e o botão vira "Concluir".</p></header>
+    <div class="flex flex-wrap items-start gap-6"><div class="frame min-w-0 flex-[1_1_760px]" data-desktop="gratis"></div></div>
+  </section>
+  <section id="s-pagamento" class="flex flex-col gap-4">
+    <header><h2 class="font-brand text-[22px] font-semibold">Etapa 3 · Pagamento (<code>CheckoutPage</code> com <code>origem=primeiro-agente</code>)</h2><p class="mt-1 max-w-[900px] text-[13.5px] text-ink-2">Só o cabeçalho muda: o <code>PageHeader</code> do checkout dá lugar ao topo do wizard (etapa 3 ativa) e a um título compacto. O stepper de 4 passos do checkout e o resto da tela são os atuais (feature 032), aqui resumidos.</p></header>
+    <div class="flex flex-wrap items-start gap-6"><div class="frame min-w-0 flex-[1_1_760px]" data-desktop="pagamento"></div><div class="phone" data-mobile="pagamento"></div></div>
+  </section>
+</div>
+
+<!-- ═════════════════════ Peças reutilizadas ═════════════════════ -->
+
+<!-- FocusTopBar: logo · WizardStepper · Sair. O stepper recebe o estado por data-attrs no mount. -->
+<template id="topbar">
+  <header class="sticky top-0 z-30 border-b border-gray-100 bg-white/90 backdrop-blur-lg">
+    <div class="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
+      <span class="inline-flex flex-none items-center gap-2.5" aria-label="AvaBot">
+        <span aria-hidden="true" class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-ava-600 text-white shadow-[0_4px_12px_-2px_rgb(31_69_241/0.55)]"><svg class="h-[18px] w-[18px]"><use href="#logo"/></svg></span>
+        <span class="font-brand text-lg leading-[26px] font-semibold text-ink max-[359px]:sr-only">AvaBot</span>
+      </span>
+      <nav aria-label="Etapas da criação do agente" class="mx-auto max-md:hidden">
+        <ol class="m-0 flex list-none items-center gap-2 p-0" data-stepper></ol>
+      </nav>
+      <button type="button" class="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-[13.5px] font-medium text-ink-2 hover:bg-gray-50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 md:ml-0"><svg class="i h-4 w-4"><use href="#i-out"/></svg>Sair</button>
+    </div>
+    <!-- Celular: texto + barra de 3 segmentos -->
+    <div class="px-4 pb-3 md:hidden" data-mobile-steps></div>
+  </header>
+</template>
+
+<!-- ═════════════════════ Telas ═════════════════════ -->
+
+<template id="screen-dados">
+  <div data-topbar='{"current":1}'></div>
+  <main class="min-h-[760px] bg-[linear-gradient(180deg,var(--color-ava-50),#fff_280px)] px-4 pt-8 pb-28 sm:px-6 md:pt-12">
+    <form class="mx-auto max-w-[620px]" novalidate aria-labelledby="t-dados">
+      <h1 id="t-dados" tabindex="-1" class="font-brand text-[28px] leading-[1.1] font-semibold tracking-[-0.025em] text-ink outline-none md:text-[32px]">Crie seu agente</h1>
+      <p class="mt-2 text-[14.5px] text-ink-2">Comece pelo básico. Instruções, base de conhecimento e canais você configura depois, no painel.</p>
+
+      <div class="mt-6 flex flex-col gap-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-card md:p-6">
+        <div>
+          <label for="nome" class="mb-1.5 flex items-center gap-1.5 text-[13.5px] font-medium text-ink">Nome do agente <span class="text-err" aria-hidden="true">*</span><span class="sr-only">(obrigatório)</span></label>
+          <input id="nome" required aria-invalid="true" aria-describedby="nome-erro" placeholder="Ex.: Ava Atendimento" class="h-11 w-full rounded-xl border border-err bg-white px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-3 focus:border-ava-600 focus:ring-4 focus:ring-ava-100">
+          <p id="nome-erro" class="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-err"><svg class="i h-3.5 w-3.5"><use href="#i-alert"/></svg>Informe o nome do agente.</p>
+        </div>
+        <div>
+          <label for="desc" class="mb-1.5 flex items-center gap-1.5 text-[13.5px] font-medium text-ink">Descrição <span class="rounded-full bg-gray-100 px-1.5 py-px text-[11px] font-medium text-ink-3">opcional</span></label>
+          <textarea id="desc" rows="2" aria-describedby="desc-dica" placeholder="Ex.: Atende os clientes da loja e tira dúvidas sobre pedidos." class="w-full resize-none rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-[14px] text-ink outline-none placeholder:text-ink-3 focus:border-ava-600 focus:ring-4 focus:ring-ava-100"></textarea>
+          <p id="desc-dica" class="mt-1 flex justify-between text-[12px] text-ink-3"><span>Uma frase sobre o que o agente faz.</span><span class="font-ui-mono tabular-nums">0/{limite}</span></p>
+        </div>
+        <fieldset>
+          <legend class="mb-2 flex items-center gap-1.5 text-[13.5px] font-medium text-ink">Imagem <span class="rounded-full bg-gray-100 px-1.5 py-px text-[11px] font-medium text-ink-3">opcional</span></legend>
+          <div class="flex flex-wrap gap-2.5" role="radiogroup" aria-describedby="img-dica">
+            <label class="flex w-[88px] cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-gray-200 p-2 text-[12.5px] text-ink-2 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:font-medium has-checked:text-ava-800 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <input type="radio" name="img" checked class="sr-only"><span class="grid h-14 w-14 place-items-center rounded-full bg-ava-100 text-ava-600"><svg class="h-7 w-7"><use href="#logo"/></svg></span>Padrão
+            </label>
+            <label class="flex w-[88px] cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-gray-200 p-2 text-[12.5px] text-ink-2 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:font-medium has-checked:text-ava-800 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <input type="radio" name="img" class="sr-only"><img src="../../../../frontend/public/ava-foto.png" alt="" class="h-14 w-14 rounded-full object-cover">Ava
+            </label>
+            <label class="flex w-[88px] cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-gray-200 p-2 text-[12.5px] text-ink-2 has-checked:border-ava-500 has-checked:bg-ava-50 has-checked:font-medium has-checked:text-ava-800 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ava-600">
+              <input type="radio" name="img" class="sr-only"><img src="../../../../frontend/public/biia-foto.png" alt="" class="h-14 w-14 rounded-full object-cover">Bia
+            </label>
+          </div>
+          <p id="img-dica" class="mt-2 flex items-start gap-1.5 text-[12.5px] text-ink-3"><svg class="i mt-0.5 h-3.5 w-3.5"><use href="#i-info"/></svg>A imagem escolhida aparece a partir do plano Basic. No Gratuito, o agente usa a imagem padrão.</p>
+        </fieldset>
+      </div>
+    </form>
+  </main>
+  <!-- WizardActionBar -->
+  <div class="sticky bottom-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-[620px] items-center justify-end gap-3 px-4 py-3 sm:px-6">
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-ava-600 px-5 text-[14px] font-semibold text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-sm:w-full">Continuar <svg class="i h-4 w-4"><use href="#i-arrow"/></svg></button>
+    </div>
+  </div>
+</template>
+
+<template id="screen-dados-ro">
+  <div data-topbar='{"current":1,"done":[]}'></div>
+  <main class="min-h-[560px] bg-[linear-gradient(180deg,var(--color-ava-50),#fff_280px)] px-4 pt-8 pb-28 sm:px-6 md:pt-12">
+    <div class="mx-auto max-w-[620px]">
+      <h1 tabindex="-1" class="font-brand text-[28px] leading-[1.1] font-semibold tracking-[-0.025em] text-ink md:text-[32px]">Crie seu agente</h1>
+      <div class="mt-5 flex items-start gap-2.5 rounded-xl border border-ok/25 bg-ok-bg px-3.5 py-3 text-[13.5px] text-ok">
+        <svg class="i mt-0.5 h-4 w-4"><use href="#i-check"/></svg>
+        <p class="text-[#075c40]">Agente criado no Gratuito. Nome e descrição você edita depois, no painel.</p>
+      </div>
+      <dl class="mt-4 grid gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-card md:p-6">
+        <div class="flex items-center gap-3">
+          <img src="../../../../frontend/public/ava-foto.png" alt="" class="h-12 w-12 rounded-full">
+          <div><dt class="text-[12px] font-medium tracking-wide text-ink-3 uppercase">Nome do agente</dt><dd class="font-brand text-[17px] font-semibold text-ink">Ava Atendimento</dd></div>
+        </div>
+        <div><dt class="text-[12px] font-medium tracking-wide text-ink-3 uppercase">Descrição</dt><dd class="mt-0.5 text-[14px] text-ink-2">Atende os clientes da loja e tira dúvidas sobre pedidos.</dd></div>
+        <p class="flex items-center gap-1.5 border-t border-gray-100 pt-3 text-[12.5px] text-ink-3"><svg class="i h-3.5 w-3.5"><use href="#i-lock"/></svg>Editar depois no painel</p>
+      </dl>
+
+      <p class="mt-8 mb-2 text-[11px] font-semibold tracking-[.08em] text-ink-3 uppercase proto-only">Variação: erro ao criar (fica acima do formulário, com o foco)</p>
+      <div role="alert" tabindex="-1" class="flex items-start gap-2.5 rounded-xl border border-err-line bg-err-bg px-3.5 py-3 text-[13.5px] text-[#8a1a12]">
+        <svg class="i mt-0.5 h-4 w-4"><use href="#i-x"/></svg>
+        <p class="min-w-0 flex-1">Não foi possível criar o agente. {mensagem do servidor, quando houver}</p>
+        <button type="button" class="inline-flex min-h-9 items-center rounded-[10px] border border-gray-200 bg-white px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50">Tentar de novo</button>
+      </div>
+    </div>
+  </main>
+  <div class="sticky bottom-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-[620px] items-center justify-end gap-3 px-4 py-3 sm:px-6">
+      <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-ava-600 px-5 text-[14px] font-semibold text-white shadow-ava hover:bg-ava-700 max-sm:w-full">Continuar <svg class="i h-4 w-4"><use href="#i-arrow"/></svg></button>
+    </div>
+  </div>
+</template>
+
+<template id="screen-plano">
+  <div data-topbar='{"current":2,"done":[1]}'></div>
+  <main class="bg-[linear-gradient(180deg,var(--color-ava-50),#fff_280px)] px-4 pt-8 pb-8 sm:px-6 md:pt-10">
+    <div class="mx-auto max-w-6xl">
+      <div class="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div>
+          <h1 id="t-plano" tabindex="-1" class="font-brand text-[28px] leading-[1.1] font-semibold tracking-[-0.025em] text-ink md:text-[32px]">Escolha o plano</h1>
+          <p class="mt-1.5 text-[14.5px] text-ink-2">Para o agente <b class="font-semibold text-ink">Ava Atendimento</b>. Você pode trocar de plano quando quiser.</p>
+        </div>
+        <div role="group" aria-label="Ciclo de cobrança" class="inline-flex rounded-xl border border-gray-200 bg-white p-[3px]">
+          <button type="button" aria-pressed="true" class="min-h-[34px] rounded-lg bg-ava-600 px-3 text-[13px] text-white shadow-ava pointer-coarse:min-h-11">Mensal</button>
+          <button type="button" aria-pressed="false" class="min-h-[34px] rounded-lg px-3 text-[13px] text-ink-2 hover:text-ink pointer-coarse:min-h-11"><span class="inline-flex items-center gap-1.5">Anual <span class="rounded-full bg-ok-bg px-[7px] py-px text-[11px] font-semibold text-ok">economize 20%</span></span></button>
+        </div>
+      </div>
+      <div role="radiogroup" aria-labelledby="t-plano" data-cards='{"mode":"select","selected":"pro","remembered":true,"idPrefix":"w"}'></div>
+      <p class="mt-3 text-[12.5px] text-ink-3 md:hidden" aria-live="polite">Plano 3 de 6 · arraste para ver os outros</p>
+    </div>
+  </main>
+  <!-- WizardActionBar com resumo -->
+  <div class="sticky bottom-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+      <p class="min-w-0 flex-1 text-[13.5px] text-ink-2" aria-live="polite"><b class="font-semibold text-ink">Pro</b> · mensal · <span class="font-ui-mono text-ink">R$ 199</span>/mês</p>
+      <button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 text-[14px] font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+      <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-ava-600 px-5 text-[14px] font-semibold text-white shadow-ava hover:bg-ava-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600 max-sm:flex-1"><svg class="i h-4 w-4"><use href="#i-card"/></svg>Ir para o pagamento</button>
+    </div>
+  </div>
+</template>
+
+<template id="screen-gratis">
+  <div data-topbar='{"current":2,"done":[1],"free":true}'></div>
+  <main class="bg-[linear-gradient(180deg,var(--color-ava-50),#fff_280px)] px-4 pt-8 pb-8 sm:px-6 md:pt-10">
+    <div class="mx-auto max-w-6xl">
+      <div class="mb-4">
+        <h1 tabindex="-1" id="t-gratis" class="font-brand text-[28px] leading-[1.1] font-semibold tracking-[-0.025em] text-ink md:text-[32px]">Escolha o plano</h1>
+        <p class="mt-1.5 text-[14.5px] text-ink-2">Para o agente <b class="font-semibold text-ink">Ava Atendimento</b>. Você pode trocar de plano quando quiser.</p>
+      </div>
+      <div role="radiogroup" aria-labelledby="t-gratis" data-cards='{"mode":"select","selected":"free","idPrefix":"g"}'></div>
+    </div>
+  </main>
+  <div class="sticky bottom-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+      <p class="min-w-0 flex-1 text-[13.5px] text-ink-2" aria-live="polite"><b class="font-semibold text-ink">Gratuito</b> · sem pagamento</p>
+      <button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 text-[14px] font-medium text-gray-700 hover:bg-gray-50"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar</button>
+      <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-ava-600 px-5 text-[14px] font-semibold text-white shadow-ava hover:bg-ava-700"><svg class="i h-4 w-4"><use href="#i-check"/></svg>Concluir</button>
+    </div>
+  </div>
+</template>
+
+<template id="screen-pagamento">
+  <div data-topbar='{"current":3,"done":[1,2]}'></div>
+  <main class="bg-white px-4 pt-6 pb-10 sm:px-6 md:pt-8">
+    <div class="mx-auto flex max-w-6xl flex-col gap-5">
+      <!-- CheckoutPage · cabeçalho compacto (substitui o PageHeader na origem primeiro-agente) -->
+      <div>
+        <a href="#" class="mb-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-ava-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ava-600"><svg class="i h-4 w-4"><use href="#i-back"/></svg>Voltar aos planos</a>
+        <h1 tabindex="-1" class="font-brand text-[26px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink md:text-[28px]">Pagamento do plano Pro (mensal)</h1>
+        <p class="mt-1.5 text-sm text-ink-2">Agente <b class="font-semibold text-ink">Ava Atendimento</b> · pagamento no próprio painel, sem abrir outra página.</p>
+      </div>
+
+      <!-- Stepper do checkout (atual, feature 032) -->
+      <div class="rounded-2xl border border-gray-200 bg-white p-4 shadow-card md:px-6">
+        <nav aria-label="Etapas do pagamento">
+          <ol class="m-0 flex list-none items-center gap-3 p-0 max-md:sr-only">
+            <li class="flex flex-1 items-center gap-3"><span aria-current="step" class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full border-2 border-ava-600 bg-white text-[13px] font-semibold text-ava-700 shadow-[0_0_0_4px_var(--color-ava-100)]">1</span><span class="text-[12.5px] leading-tight font-semibold text-ink">Plano</span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-gray-200"></span></li>
+            <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[13px] font-semibold text-ink-3">2</span><span class="text-[12.5px] font-medium text-ink-3">Pagador</span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-gray-200"></span></li>
+            <li class="flex flex-1 items-center gap-3"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[13px] font-semibold text-ink-3">3</span><span class="text-[12.5px] font-medium text-ink-3">Forma de pagamento</span></span><span aria-hidden="true" class="h-0.5 flex-1 rounded-full bg-gray-200"></span></li>
+            <li class="flex flex-none items-center"><span class="flex min-h-11 items-center gap-2.5 px-1"><span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[13px] font-semibold text-ink-3">4</span><span class="text-[12.5px] font-medium text-ink-3">Pagamento</span></span></li>
+          </ol>
+        </nav>
+        <div aria-hidden="true" class="md:hidden"><p class="text-[12px] font-medium text-ink-3">Passo 1 de 4</p><p class="font-brand text-[15px] font-semibold text-ink">Plano e ciclo</p><div class="mt-2.5 grid grid-cols-4 gap-1.5"><span class="h-1.5 rounded-full bg-ava-600"></span><span class="h-1.5 rounded-full bg-gray-200"></span><span class="h-1.5 rounded-full bg-gray-200"></span><span class="h-1.5 rounded-full bg-gray-200"></span></div></div>
+      </div>
+
+      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div class="grid min-h-[220px] place-items-center rounded-2xl border border-dashed border-gray-300 bg-gray-50/60 p-6 text-center text-[13px] text-ink-3">Conteúdo dos passos do checkout atual (feature 032),<br>sem mudança: plano e ciclo, pagador, forma (PIX, boleto, cartão, cartão salvo) e pagamento.</div>
+        <aside class="rounded-2xl border border-gray-200 bg-white p-5 shadow-card max-lg:hidden">
+          <p class="text-[12px] font-medium tracking-wide text-ink-3 uppercase">Resumo</p>
+          <p class="mt-2 font-brand text-[17px] font-semibold">Pro · mensal</p>
+          <p class="mt-1 text-[13px] text-ink-2">1 milhão de tokens a cada 30 dias</p>
+          <div class="mt-4 flex items-baseline justify-between border-t border-gray-100 pt-3"><span class="text-[13px] text-ink-2">Total agora</span><b class="font-ui-mono text-[18px] text-ink">R$ 199,00</b></div>
+        </aside>
+      </div>
+
+      <!-- Fim do fluxo: as 2 variações do passo 4 na origem primeiro-agente -->
+      <div class="grid gap-4 md:grid-cols-2">
+        <div class="rounded-2xl border border-ok/25 bg-ok-bg/60 p-5">
+          <p class="mb-2 text-[11px] font-semibold tracking-[.08em] text-ok uppercase">Cartão aprovado</p>
+          <p class="font-brand text-[17px] font-semibold text-ink">Pagamento confirmado</p>
+          <p class="mt-1 text-[13px] text-ink-2">O botão final é "Ir para o painel". O painel abre com o aviso "Tudo pronto! Seu plano Pro está ativo."</p>
+          <button type="button" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-ava-600 px-5 text-[14px] font-semibold text-white shadow-ava">Ir para o painel <svg class="i h-4 w-4"><use href="#i-arrow"/></svg></button>
+        </div>
+        <div class="rounded-2xl border border-gray-200 bg-white p-5">
+          <p class="mb-2 text-[11px] font-semibold tracking-[.08em] text-warn uppercase">PIX ou boleto gerado</p>
+          <p class="font-brand text-[17px] font-semibold text-ink">Aguardando pagamento</p>
+          <p class="mt-1 text-[13px] text-ink-2">QR Code ou linha digitável como hoje. "Ir para o painel" limpa o plano lembrado; o painel mostra "Aguardando pagamento".</p>
+          <button type="button" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 text-[14px] font-medium text-gray-700">Ir para o painel</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</template>
+
+<script src="../pricing/plan-cards.js"></script>
+<script>
+(() => {
+  const STEPS = ['Dados básicos', 'Selecionar plano', 'Pagamento']
+  const ico = (id, c) => `<svg class="i ${c}" aria-hidden="true"><use href="#i-${id}"/></svg>`
+
+  // WizardStepper (desktop): concluída = verde com check; atual = anel ava; futura = cinza.
+  // Pagamento no Gratuito = tracejado com o rótulo "Grátis: sem pagamento".
+  const stepper = ({ current, done = [], free = false }) => STEPS.map((label, i) => {
+    const n = i + 1
+    const isDone = done.includes(n)
+    const isCur = n === current
+    const skipped = free && n === 3
+    const circle = isDone
+      ? `<span class="grid h-7 w-7 flex-none place-items-center rounded-full bg-ok text-white">${ico('check', 'h-3.5 w-3.5')}</span>`
+      : isCur
+        ? `<span class="grid h-7 w-7 flex-none place-items-center rounded-full border-2 border-ava-600 bg-white text-[12.5px] font-semibold text-ava-700 shadow-[0_0_0_4px_var(--color-ava-100)]">${n}</span>`
+        : skipped
+          ? `<span class="grid h-7 w-7 flex-none place-items-center rounded-full border border-dashed border-gray-300 bg-white text-[12.5px] font-semibold text-ink-3">${n}</span>`
+          : `<span class="grid h-7 w-7 flex-none place-items-center rounded-full border border-gray-300 bg-white text-[12.5px] font-semibold text-ink-3">${n}</span>`
+    const text = `<span class="flex flex-col leading-tight"><span class="text-[13px] ${isCur ? 'font-semibold text-ink' : isDone ? 'font-medium text-ink' : 'font-medium text-ink-3'}">${label}<span class="sr-only">${isDone ? ', concluída' : isCur ? ', etapa atual' : skipped ? ', não é necessária' : ', não iniciada'}</span></span>${
+      skipped ? '<span class="text-[11.5px] font-medium text-ok">Grátis: sem pagamento</span>' : ''
+    }</span>`
+    const line = n < 3 ? `<span aria-hidden="true" class="h-0.5 w-10 rounded-full ${isDone ? 'bg-ok' : 'bg-gray-200'}"></span>` : ''
+    return `<li class="flex items-center gap-2"><span ${isCur ? 'aria-current="step"' : ''} class="flex min-h-11 items-center gap-2 px-1">${circle}${text}</span>${line}</li>`
+  }).join('')
+
+  const mobileSteps = ({ current, done = [], free = false }) => `
+    <p class="text-[12px] font-medium text-ink-3">Etapa ${current} de 3</p>
+    <p class="font-brand text-[15px] font-semibold text-ink">${STEPS[current - 1]}${free && current === 2 ? ' <span class="ml-1 text-[12px] font-medium text-ok">· Pagamento: grátis, sem pagamento</span>' : ''}</p>
+    <div aria-hidden="true" class="mt-2 grid grid-cols-3 gap-1.5">${[1, 2, 3].map((n) => `<span class="h-1.5 rounded-full ${done.includes(n) ? 'bg-ok' : n === current ? 'bg-ava-600' : free && n === 3 ? 'border border-dashed border-gray-300' : 'bg-gray-200'}"></span>`).join('')}</div>`
+
+  const mount = (screen, target) => {
+    const frag = document.getElementById('screen-' + screen).content.cloneNode(true)
+    frag.querySelectorAll('[data-topbar]').forEach((slot) => {
+      const cfg = JSON.parse(slot.dataset.topbar)
+      const bar = document.getElementById('topbar').content.cloneNode(true)
+      bar.querySelector('[data-stepper]').innerHTML = stepper(cfg)
+      bar.querySelector('[data-mobile-steps]').innerHTML = mobileSteps(cfg)
+      slot.replaceWith(bar)
+    })
+    frag.querySelectorAll('[data-cards]').forEach((el) => AvaPlanCards.render(el, { layout: 'carousel', ...JSON.parse(el.dataset.cards) }))
+    target.append(frag)
+  }
+
+  const embed = new URLSearchParams(location.search).get('embed')
+  if (embed) {
+    document.body.classList.add('embed'); document.body.classList.remove('bg-[#e9ecf3]'); document.body.classList.add('bg-white')
+    mount(embed, document.getElementById('embed-root'))
+    // O cartão selecionado entra na vista ao abrir a etapa (sem animação).
+    const li = document.querySelector('input[type=radio]:checked')?.closest('li')
+    if (li) li.parentElement.scrollLeft = li.offsetLeft - 20
+    return
+  }
+  document.querySelectorAll('[data-desktop]').forEach((box) => mount(box.dataset.desktop, box))
+  document.querySelectorAll('[data-mobile]').forEach((box) => {
+    const f = document.createElement('iframe'); f.src = '?embed=' + box.dataset.mobile; f.title = 'Celular: ' + box.dataset.mobile; box.append(f)
+  })
+})()
+</script>
+</body>
+</html>

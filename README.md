@@ -23,7 +23,7 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 
 - 🤖 **Multi-Agent Support** - Create unlimited agents with custom system prompts and knowledge bases
 - 👥 **Shared Agents** - Invite other users to an agent by e-mail or with a copyable link; every member has full access, only the owner suspends the agent (agents are never deleted)
-- ✉️ **Transactional E-mails** - Password recovery, invites, welcome, access notices and plan change / token purchase receipts sent through MailerSend, from editable templates (see [docs/EMAILS.md](docs/EMAILS.md))
+- ✉️ **Transactional E-mails** - E-mail confirmation code, password recovery, invites, welcome, access notices and plan change / token purchase receipts sent through MailerSend, from editable templates (see [docs/EMAILS.md](docs/EMAILS.md))
 - 📚 **RAG Pipeline** - Upload `.md` documents, auto-chunked and indexed with PostgreSQL full-text search for retrieval
 - 🔍 **Text Search** - PostgreSQL full-text search (Portuguese stemming, accent-insensitive), with no embedding call at query time
 - 💬 **Real-Time Chat** - WebSocket streaming with token-by-token response delivery
@@ -187,9 +187,14 @@ subscription lifecycle, webhook, reconciliation, sensitive data and Sandbox test
 ### 3. Accounts and authentication
 
 The admin panel uses **user accounts stored in the database** (`avabot_users`). Anyone can
-create an account at `/register` (name, e-mail, password with at least 8 characters) and is
-logged in right away and receives a welcome e-mail (just a notice: there is no e-mail
-confirmation). **Forgot your password?** on the login page sends a one-time link valid for 1 hour
+create an account at `/register` (name, e-mail, password with at least 8 characters). Since
+feature 036 the e-mail must be **confirmed with a 6-digit code** sent by e-mail (valid for 15
+minutes, 5 wrong attempts, resend after 60 s with at most 5 sends per hour, e-mail can be changed
+before confirming); until then the panel and its API answer `403` with `codigo: "email_not_verified"`.
+The welcome e-mail is sent only on confirmation. Accounts created before the
+`AddEmailVerification` migration are treated as confirmed. A confirmed account with no agent lands
+on the **"Crie seu agente"** wizard (basic data → plan → payment). Details:
+[docs/AUTH.md](docs/AUTH.md). **Forgot your password?** on the login page sends a one-time link valid for 1 hour
 (`/esqueci-senha` → `/redefinir-senha`); the answer is always the same whether the account exists
 or not, and at most 3 links per account per hour are sent. Every agent has an **owner** and a set of
 **members** (feature 023; the owner is always a member): the panel only reaches the agents the
@@ -375,8 +380,12 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/auth/register` | Create an account and get a token (public) |
+| POST | `/api/auth/register` | Create an account (e-mail not confirmed), send the 6-digit code and get a token (public) |
 | POST | `/api/auth/login` | Login with e-mail and password (public) |
+| GET | `/api/auth/email-verification` | Confirmation status (pending accounts allowed) |
+| POST | `/api/auth/email-verification/confirm` | Confirm the e-mail with the 6-digit code |
+| POST | `/api/auth/email-verification/resend` | Resend the code (60 s cooldown, 5 per hour) |
+| PUT | `/api/auth/email-verification/email` | Change the e-mail before confirming and send a new code |
 | GET | `/api/auth/me` | Current account |
 | PUT | `/api/auth/me` | Change the account name |
 | PUT | `/api/auth/me/password` | Change the password (requires the current one) |
