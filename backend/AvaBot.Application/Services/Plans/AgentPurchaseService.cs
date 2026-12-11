@@ -155,7 +155,7 @@ public class AgentPurchaseService
         PaidAt = purchase.PaidAt,
         CanReopen = purchase.PaymentStatus == PurchasePaymentStatus.Pending
             && purchase.PaymentMethod is DTO.PaymentMethod.Pix or DTO.PaymentMethod.Boleto
-            && !string.IsNullOrWhiteSpace(purchase.AsaasPaymentId),
+            && !string.IsNullOrWhiteSpace(purchase.GatewayPaymentId),
         CanCancel = purchase.PaymentStatus == PurchasePaymentStatus.Pending
             && purchase.Type != PurchaseType.Renewal
             && userId != null

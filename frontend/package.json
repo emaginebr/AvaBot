@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && vite build --config vite.config.widget.ts",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-provider-neutrality.mjs",
+    "check:neutral": "node scripts/check-provider-neutrality.mjs",
     "preview": "vite preview",
     "build:widget": "vite build --config vite.config.widget.ts"
   },

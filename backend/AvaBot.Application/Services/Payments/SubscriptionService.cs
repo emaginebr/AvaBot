@@ -208,12 +208,12 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         if (clear && subscription.ScheduledPlanKey == null)
             return;
 
-        if (!string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
+        if (!string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId))
         {
             if (!_asaas.IsConfigured)
                 throw new PaymentUnavailableException();
             // So as proximas cobrancas: a ja gerada continua com o valor atual.
-            await _asaas.UpdateSubscriptionAsync(subscription.AsaasSubscriptionId, new AsaasSubscriptionUpdateRequest
+            await _asaas.UpdateSubscriptionAsync(subscription.GatewaySubscriptionId, new AsaasSubscriptionUpdateRequest
             {
                 Value = AgentPurchaseService.Amount(target, cycle),
                 Cycle = ToAsaasCycle(cycle),
@@ -233,12 +233,12 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
 
     public async Task CancelAsync(Agent agent, AgentSubscription subscription, long userId)
     {
-        if (!string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
+        if (!string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId))
         {
             if (!_asaas.IsConfigured)
                 throw new PaymentUnavailableException();
             // O Asaas remove as cobrancas pendentes da assinatura.
-            await _asaas.DeleteSubscriptionAsync(subscription.AsaasSubscriptionId);
+            await _asaas.DeleteSubscriptionAsync(subscription.GatewaySubscriptionId);
         }
 
         var now = UtcNow;
@@ -295,11 +295,11 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         if (pending == null)
             throw new InvalidOperationException(NoSubscriptionMessage);
 
-        if (!string.IsNullOrWhiteSpace(pending.AsaasSubscriptionId))
+        if (!string.IsNullOrWhiteSpace(pending.GatewaySubscriptionId))
         {
             if (!_asaas.IsConfigured)
                 throw new PaymentUnavailableException();
-            await _asaas.DeleteSubscriptionAsync(pending.AsaasSubscriptionId);
+            await _asaas.DeleteSubscriptionAsync(pending.GatewaySubscriptionId);
         }
 
         var now = UtcNow;
@@ -344,7 +344,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
 
         var subscription = await _subscriptions.GetActiveByAgentAsync(agent.AgentId);
         if (subscription == null || subscription.PaymentMethod != PaymentMethod.CreditCard
-            || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
+            || string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId))
             throw new ArgumentException(NoCardSubscriptionMessage);
         SavedCardService.EnsureValidCardInput(PaymentMethod.CreditCard, info.CreditCard, info.CreditCardHolder, info.SaveCard, info.UseSavedCard);
         if (string.IsNullOrWhiteSpace(remoteIp))
@@ -362,7 +362,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         AsaasSubscriptionInfo updated;
         try
         {
-            updated = await _asaas.UpdateSubscriptionCreditCardAsync(subscription.AsaasSubscriptionId, request, cancellationToken);
+            updated = await _asaas.UpdateSubscriptionCreditCardAsync(subscription.GatewaySubscriptionId, request, cancellationToken);
         }
         catch (AsaasException ex) when (ex.IsCardRefused)
         {
@@ -428,8 +428,8 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         var previous = await _subscriptions.GetActiveByAgentAsync(agent.AgentId);
         if (previous != null && previous.AgentSubscriptionId != subscription.AgentSubscriptionId)
         {
-            if (!string.IsNullOrWhiteSpace(previous.AsaasSubscriptionId))
-                await _asaas.DeleteSubscriptionAsync(previous.AsaasSubscriptionId);
+            if (!string.IsNullOrWhiteSpace(previous.GatewaySubscriptionId))
+                await _asaas.DeleteSubscriptionAsync(previous.GatewaySubscriptionId);
             previous.Status = AgentSubscriptionStatus.Replaced;
             previous.ScheduledPlanKey = null;
             previous.ScheduledBillingCycle = null;
@@ -745,7 +745,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         if (remote == null || remote.Deleted || AsaasPaymentStatus.IsReversed(remote.Status))
             return null;
 
-        var existing = await _purchases.GetByAsaasPaymentIdAsync(remote.Id);
+        var existing = await _purchases.GetByGatewayPaymentIdAsync(remote.Id);
         if (existing != null)
             return existing;
 
@@ -758,10 +758,10 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         // Primeira cobranca de uma assinatura pendente: a compra foi gravada antes de a cobranca existir.
         if (subscription.Status is AgentSubscriptionStatus.Pending or AgentSubscriptionStatus.Failed)
         {
-            var first = purchases.FirstOrDefault(p => p.Type != PurchaseType.Renewal && string.IsNullOrWhiteSpace(p.AsaasPaymentId));
+            var first = purchases.FirstOrDefault(p => p.Type != PurchaseType.Renewal && string.IsNullOrWhiteSpace(p.GatewayPaymentId));
             if (first == null)
                 return null;
-            first.AsaasPaymentId = remote.Id;
+            first.GatewayPaymentId = remote.Id;
             first.DueDate ??= PaymentApplyService.ParseDate(remote.DueDate);
             await _purchases.UpdateAsync(first);
             _logger.LogInformation("Cobranca {PaymentId} associada a primeira compra {PurchaseId} da assinatura {SubscriptionId}.",
@@ -794,7 +794,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
             Currency = PurchaseEnumNames.DefaultCurrency,
             PaymentStatus = PurchasePaymentStatus.Pending,
             PaymentMethod = method,
-            AsaasPaymentId = remote.Id,
+            GatewayPaymentId = remote.Id,
             AgentSubscriptionId = subscription.AgentSubscriptionId,
             DueDate = PaymentApplyService.ParseDate(remote.DueDate),
             UserId = agent.OwnerUserId,
@@ -880,8 +880,8 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         }
 
         // R7: a assinatura e cancelada e o agente vai para o Gratuito em plan_renews_at (rotina diaria).
-        if (!string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
-            await _asaas.DeleteSubscriptionAsync(subscription.AsaasSubscriptionId);
+        if (!string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId))
+            await _asaas.DeleteSubscriptionAsync(subscription.GatewaySubscriptionId);
         MarkCanceled(subscription, now, agent.PlanRenewsAt > now ? agent.PlanRenewsAt : now);
         await _subscriptions.UpdateAsync(subscription);
         await CancelPendingPurchasesAsync(subscription.AgentSubscriptionId, now);
@@ -1027,11 +1027,11 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
 
     private async Task TryDeleteRemoteAsync(AgentSubscription subscription)
     {
-        if (string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId) || !_asaas.IsConfigured)
+        if (string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId) || !_asaas.IsConfigured)
             return;
         try
         {
-            await _asaas.DeleteSubscriptionAsync(subscription.AsaasSubscriptionId);
+            await _asaas.DeleteSubscriptionAsync(subscription.GatewaySubscriptionId);
         }
         catch (AsaasException ex)
         {
@@ -1068,7 +1068,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
     {
         if (!string.IsNullOrWhiteSpace(asaasSubscriptionId))
         {
-            var byId = await _subscriptions.GetByAsaasIdAsync(asaasSubscriptionId);
+            var byId = await _subscriptions.GetByGatewayIdAsync(asaasSubscriptionId);
             if (byId != null)
                 return byId;
         }
@@ -1082,12 +1082,12 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         var subscription = await _subscriptions.GetByIdAsync(subscriptionId);
         if (subscription == null)
             return null;
-        if (!string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
-            return string.Equals(subscription.AsaasSubscriptionId, asaasSubscriptionId, StringComparison.Ordinal) ? subscription : null;
+        if (!string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId))
+            return string.Equals(subscription.GatewaySubscriptionId, asaasSubscriptionId, StringComparison.Ordinal) ? subscription : null;
         if (string.IsNullOrWhiteSpace(asaasSubscriptionId))
             return null;
 
-        subscription.AsaasSubscriptionId = asaasSubscriptionId.Length > 40 ? asaasSubscriptionId[..40] : asaasSubscriptionId;
+        subscription.GatewaySubscriptionId = asaasSubscriptionId.Length > 40 ? asaasSubscriptionId[..40] : asaasSubscriptionId;
         await _subscriptions.UpdateAsync(subscription);
         return subscription;
     }
@@ -1102,13 +1102,13 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         CancellationToken cancellationToken = default)
     {
         if (subscription is not { Status: AgentSubscriptionStatus.Active, NextDueDate: { } expected }
-            || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId) || expected < TodayBrasilia)
+            || string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId) || expected < TodayBrasilia)
             return false;
 
         var live = payments.Where(p => !p.Deleted && !string.IsNullOrWhiteSpace(p.Id) && !AsaasPaymentStatus.IsReversed(p.Status)).ToList();
         foreach (var paid in live.Where(p => AsaasPaymentStatus.IsPaid(p.Status)))
         {
-            var purchase = await _purchases.GetByAsaasPaymentIdAsync(paid.Id);
+            var purchase = await _purchases.GetByGatewayPaymentIdAsync(paid.Id);
             if (purchase is not { PaymentStatus: PurchasePaymentStatus.Paid or PurchasePaymentStatus.Refunded })
                 return false;
             // Feature 035: renovacao paga aguardando o vencimento; o periodo novo ainda nao foi aberto.
@@ -1127,7 +1127,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
             actual = unpaid;
         else
         {
-            var remote = await _asaas.GetSubscriptionAsync(subscription.AsaasSubscriptionId, cancellationToken);
+            var remote = await _asaas.GetSubscriptionAsync(subscription.GatewaySubscriptionId, cancellationToken);
             if (remote == null || remote.Deleted)
                 return false;
             actual = PaymentApplyService.ParseDate(remote.NextDueDate);
@@ -1151,13 +1151,13 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
     public async Task<bool> TryRepositionNextDueDateAsync(AgentSubscription subscription, decimal? fullValue = null,
         CancellationToken cancellationToken = default)
     {
-        if (subscription.NextDueDate is not { } nextDueDate || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId)
+        if (subscription.NextDueDate is not { } nextDueDate || string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId)
             || !_asaas.IsConfigured)
             return false;
 
         try
         {
-            await _asaas.UpdateSubscriptionAsync(subscription.AsaasSubscriptionId, new AsaasSubscriptionUpdateRequest
+            await _asaas.UpdateSubscriptionAsync(subscription.GatewaySubscriptionId, new AsaasSubscriptionUpdateRequest
             {
                 NextDueDate = nextDueDate.ToString("yyyy-MM-dd"),
                 Value = fullValue,
@@ -1193,7 +1193,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
     public async Task<bool> ReconcileValueAsync(AgentSubscription subscription, CancellationToken cancellationToken = default)
     {
         if (subscription is not { Status: AgentSubscriptionStatus.Active } || subscription.Value <= 0
-            || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId) || !_asaas.IsConfigured)
+            || string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId) || !_asaas.IsConfigured)
             return false;
 
         var purchases = await _purchases.ListBySubscriptionAsync(subscription.AgentSubscriptionId);
@@ -1201,11 +1201,11 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
             || !purchases.Any(p => p.Type != PurchaseType.Renewal && p.PaymentStatus == PurchasePaymentStatus.Paid && p.ProrationCredit is > 0))
             return false;
 
-        var remote = await _asaas.GetSubscriptionAsync(subscription.AsaasSubscriptionId, cancellationToken);
+        var remote = await _asaas.GetSubscriptionAsync(subscription.GatewaySubscriptionId, cancellationToken);
         if (remote == null || remote.Deleted || remote.Value == subscription.Value)
             return false;
 
-        await _asaas.UpdateSubscriptionAsync(subscription.AsaasSubscriptionId, new AsaasSubscriptionUpdateRequest
+        await _asaas.UpdateSubscriptionAsync(subscription.GatewaySubscriptionId, new AsaasSubscriptionUpdateRequest
         {
             Value = subscription.Value,
             UpdatePendingPayments = true
@@ -1221,7 +1221,7 @@ public class SubscriptionService : ISubscriptionPaymentHook, IPlanSubscriptions,
         AsaasSubscriptionInfo? remote;
         try
         {
-            remote = await _asaas.GetSubscriptionAsync(subscription.AsaasSubscriptionId!, cancellationToken);
+            remote = await _asaas.GetSubscriptionAsync(subscription.GatewaySubscriptionId!, cancellationToken);
         }
         catch (AsaasException ex)
         {

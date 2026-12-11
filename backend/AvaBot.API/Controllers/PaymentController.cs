@@ -25,6 +25,7 @@ public class PaymentController : ControllerBase
     private readonly IValidator<SubscriptionCheckoutInfo> _subscriptionValidator;
     private readonly IValidator<SubscriptionCardUpdateInfo> _cardValidator;
     private readonly SavedCardService _savedCards;
+    private readonly BoletoDownloadService _boletoDownload;
 
     public PaymentController(
         PaymentQueryService queryService,
@@ -34,7 +35,8 @@ public class PaymentController : ControllerBase
         SubscriptionCheckoutService subscriptionCheckout,
         IValidator<SubscriptionCheckoutInfo> subscriptionValidator,
         IValidator<SubscriptionCardUpdateInfo> cardValidator,
-        SavedCardService savedCards)
+        SavedCardService savedCards,
+        BoletoDownloadService boletoDownload)
     {
         _queryService = queryService;
         _customerService = customerService;
@@ -44,6 +46,7 @@ public class PaymentController : ControllerBase
         _subscriptionValidator = subscriptionValidator;
         _cardValidator = cardValidator;
         _savedCards = savedCards;
+        _boletoDownload = boletoDownload;
     }
 
     /// <summary>Pagamento da compra (PIX e boleto lidos do Asaas na hora). Membros do agente; os demais recebem 404.</summary>
@@ -54,6 +57,43 @@ public class PaymentController : ControllerBase
         {
             var result = await _queryService.GetAsync(purchaseId, User.GetUserId(), cancellationToken);
             return Ok(Result<PaymentCheckoutInfo>.Success(result, "Pagamento obtido com sucesso"));
+        }
+        catch (Exception ex)
+        {
+            return PaymentResults.Failure(this, ex, PaymentQueryService.PurchaseNotFoundMessage);
+        }
+    }
+
+    /// <summary>
+    /// PDF do boleto da compra (feature 038, contracts/api.md secao 1), baixado pela API: a resposta nao traz endereco do
+    /// provedor. Membros do agente; os demais recebem 404. 400 quando a compra nao e boleto; 503 boleto_unavailable
+    /// quando o PDF nao pode ser obtido agora.
+    /// </summary>
+    [HttpGet("purchases/{purchaseId:long}/boleto")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/pdf")]
+    [ProducesResponseType(typeof(Result<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(Result<object>), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(Result<object>), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> DownloadBoleto(long purchaseId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _boletoDownload.DownloadAsync(purchaseId, User.GetUserId(), cancellationToken);
+            switch (result.Status)
+            {
+                case BoletoDownloadStatus.Ok:
+                    Response.Headers.CacheControl = "no-store";
+                    Response.Headers.XContentTypeOptions = "nosniff";
+                    return File(result.Content!, "application/pdf", result.FileName);
+                case BoletoDownloadStatus.NotFound:
+                    return NotFound(Result<object>.Failure(PaymentQueryService.PurchaseNotFoundMessage));
+                case BoletoDownloadStatus.NoBoleto:
+                    return BadRequest(Result<object>.Failure(BoletoDownloadService.NoBoletoMessage,
+                        new[] { BoletoDownloadService.NoBoletoMessage }));
+                default:
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, Result<object>.Failure(
+                        BoletoDownloadService.UnavailableMessage, new[] { BoletoDownloadService.UnavailableErrorCode }));
+            }
         }
         catch (Exception ex)
         {

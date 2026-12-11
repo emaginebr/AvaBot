@@ -34,6 +34,9 @@ public class AsaasAppServiceTest
         var client = new HttpClient(handler) { BaseAddress = new Uri(settings.ResolveApiUrl()) };
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(AsaasAppService.HTTP_CLIENT_NAME)).Returns(client);
+        // PDF do boleto (feature 038): cliente proprio, sem BaseAddress e sem redirecionamento automatico.
+        var bankSlipClient = new HttpClient(handler, disposeHandler: false);
+        factory.Setup(f => f.CreateClient(AsaasAppService.BANK_SLIP_HTTP_CLIENT_NAME)).Returns(bankSlipClient);
         return (new AsaasAppService(factory.Object, Options.Create(settings), new ListLogger<AsaasAppService>(_logs)), handler);
     }
 
@@ -495,5 +498,373 @@ public class AsaasAppServiceTest
         Assert.Equal(HttpMethod.Put, handler.Last.Request.Method);
         Assert.Equal("/v3/subscriptions/sub_1/creditCard", handler.Last.Request.RequestUri!.AbsolutePath);
         Assert.DoesNotContain(CardNumber, _logs.All);
+    }
+
+    // ---------- PDF do boleto (feature 038, research R1) ----------
+
+    private const string BankSlipUrl = "https://sandbox.asaas.com/b/pdf/abc123";
+
+    private static byte[] PdfBytes(int size = 64)
+    {
+        var bytes = new byte[size];
+        "%PDF-1.4"u8.ToArray().CopyTo(bytes, 0);
+        return bytes;
+    }
+
+    private static HttpResponseMessage Pdf(byte[] bytes)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+        response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+        return response;
+    }
+
+    private static HttpResponseMessage Redirect(string? location, HttpStatusCode status = HttpStatusCode.Found)
+    {
+        var response = new HttpResponseMessage(status);
+        if (location != null)
+            response.Headers.Location = new Uri(location, UriKind.RelativeOrAbsolute);
+        return response;
+    }
+
+    [Fact]
+    public void BankSlipConstants_ShouldMatchTheContract()
+    {
+        Assert.Equal("AsaasBankSlip", AsaasAppService.BANK_SLIP_HTTP_CLIENT_NAME);
+        Assert.Equal(3, AsaasAppService.MAX_BANK_SLIP_REDIRECTS);
+    }
+
+    [Theory]
+    [InlineData("https://sandbox.asaas.com/b/pdf/abc123")]
+    [InlineData("https://www.asaas.com/b/pdf/abc123")]
+    [InlineData("https://asaas.com/b/pdf/abc123")]
+    [InlineData("https://WWW.ASAAS.COM/b/pdf/abc123")]
+    public async Task DownloadBankSlip_ShouldDownloadThePdf_FromTheProviderDomain(string url)
+    {
+        var pdf = PdfBytes();
+        var (sut, handler) = Create((_, _) => Pdf(pdf));
+
+        var bytes = await sut.DownloadBankSlipAsync(url);
+
+        Assert.Equal(pdf, bytes);
+        var request = Assert.Single(handler.Requests).Request;
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal(new Uri(url), request.RequestUri);
+    }
+
+    [Theory]
+    [InlineData("http://sandbox.asaas.com/b/pdf/abc123")]
+    [InlineData("https://evil.com/b/pdf/abc123")]
+    [InlineData("https://asaas.com.evil.com/b/pdf/abc123")]
+    [InlineData("https://evilasaas.com/b/pdf/abc123")]
+    [InlineData("https://sandbox.asaas.com:8443/b/pdf/abc123")]
+    [InlineData("https://user:pass@sandbox.asaas.com/b/pdf/abc123")]
+    [InlineData("ftp://sandbox.asaas.com/b/pdf/abc123")]
+    [InlineData("/b/pdf/abc123")]
+    [InlineData("nao e url")]
+    [InlineData("")]
+    public async Task DownloadBankSlip_ShouldRefuse_WithoutCallingTheNetwork_OutsideTheAllowedDomain(string url)
+    {
+        var (sut, handler) = Create((_, _) => Pdf(PdfBytes()));
+
+        var bytes = await sut.DownloadBankSlipAsync(url);
+
+        Assert.Null(bytes);
+        Assert.Empty(handler.Requests);
+        if (url.Length > 0)
+            Assert.DoesNotContain(url, _logs.All);
+    }
+
+    [Theory]
+    [InlineData("https://evil.com/x.pdf")]
+    [InlineData("https://169.254.169.254/latest/meta-data/")]
+    [InlineData("http://www.asaas.com/b/pdf/final")]
+    [InlineData("https://www.asaas.com:8443/b/pdf/final")]
+    [InlineData("https://user:pass@www.asaas.com/b/pdf/final")]
+    [InlineData("https://asaas.com.evil.com/b/pdf/final")]
+    public async Task DownloadBankSlip_ShouldRefuse_WithoutRequestingTheTarget_WhenRedirectedOutsideTheAllowedList(string target)
+    {
+        var (sut, handler) = Create((req, _) => req.RequestUri == new Uri(BankSlipUrl) ? Redirect(target) : Pdf(PdfBytes()));
+
+        var bytes = await sut.DownloadBankSlipAsync(BankSlipUrl);
+
+        Assert.Null(bytes);
+        // So a requisicao original: o destino e validado ANTES de ser requisitado.
+        var request = Assert.Single(handler.Requests).Request;
+        Assert.Equal(new Uri(BankSlipUrl), request.RequestUri);
+        Assert.DoesNotContain(target, _logs.All);
+        Assert.DoesNotContain("abc123", _logs.All);
+        Assert.Contains(_logs.Entries, e => e.Text.Contains("fora da lista permitida"));
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldNeverRequestAnInternalHost_WhenRedirectedThere()
+    {
+        var (sut, handler) = Create((req, _) => req.RequestUri!.Host == "169.254.169.254"
+            ? Pdf(PdfBytes())
+            : Redirect("https://169.254.169.254/"));
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+
+        Assert.DoesNotContain(handler.Requests, r => r.Request.RequestUri!.Host == "169.254.169.254");
+        Assert.Single(handler.Requests);
+        Assert.DoesNotContain("169.254.169.254", _logs.All);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.MovedPermanently)]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.SeeOther)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    [InlineData(HttpStatusCode.PermanentRedirect)]
+    public async Task DownloadBankSlip_ShouldFollowTheRedirect_InsideTheAllowedDomain(HttpStatusCode status)
+    {
+        const string final = "https://www.asaas.com/b/pdf/final";
+        var pdf = PdfBytes();
+        var (sut, handler) = Create((req, _) => req.RequestUri == new Uri(final) ? Pdf(pdf) : Redirect(final, status));
+
+        var bytes = await sut.DownloadBankSlipAsync(BankSlipUrl);
+
+        Assert.Equal(pdf, bytes);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(new Uri(BankSlipUrl), handler.Requests[0].Request.RequestUri);
+        Assert.Equal(new Uri(final), handler.Requests[1].Request.RequestUri);
+        Assert.All(handler.Requests, r =>
+        {
+            Assert.Equal(HttpMethod.Get, r.Request.Method);
+            Assert.False(r.Request.Headers.Contains("access_token"));
+        });
+        Assert.DoesNotContain("/b/pdf", _logs.All);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldResolveARelativeLocation_AgainstTheCurrentUri()
+    {
+        var pdf = PdfBytes();
+        var (sut, handler) = Create((req, _) => req.RequestUri!.AbsolutePath == "/b/pdf/abc123"
+            ? Redirect("/b/pdf/final.pdf")
+            : Pdf(pdf));
+
+        var bytes = await sut.DownloadBankSlipAsync(BankSlipUrl);
+
+        Assert.Equal(pdf, bytes);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(new Uri("https://sandbox.asaas.com/b/pdf/final.pdf"), handler.Requests[1].Request.RequestUri);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldReturnNull_WhenTheRedirectHasNoLocation()
+    {
+        var (sut, handler) = Create((_, _) => Redirect(null));
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+
+        Assert.Single(handler.Requests);
+        Assert.Contains(_logs.Entries, e => e.Text.Contains("sem Location"));
+        Assert.DoesNotContain("abc123", _logs.All);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldFollowUpToThreeRedirects()
+    {
+        var pdf = PdfBytes();
+        var (sut, handler) = Create((req, _) => req.RequestUri!.AbsolutePath switch
+        {
+            "/b/pdf/abc123" => Redirect("https://www.asaas.com/r/1"),
+            "/r/1" => Redirect("https://www.asaas.com/r/2"),
+            "/r/2" => Redirect("https://www.asaas.com/r/3"),
+            _ => Pdf(pdf)
+        });
+
+        Assert.Equal(pdf, await sut.DownloadBankSlipAsync(BankSlipUrl));
+        Assert.Equal(AsaasAppService.MAX_BANK_SLIP_REDIRECTS + 1, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldReturnNull_AfterMoreThanThreeRedirects()
+    {
+        var (sut, handler) = Create((req, _) => req.RequestUri!.AbsolutePath switch
+        {
+            "/b/pdf/abc123" => Redirect("https://www.asaas.com/r/1"),
+            "/r/1" => Redirect("https://www.asaas.com/r/2"),
+            "/r/2" => Redirect("https://www.asaas.com/r/3"),
+            "/r/3" => Redirect("https://www.asaas.com/r/4"),
+            _ => Pdf(PdfBytes())
+        });
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+
+        // Original + 3 redirecionamentos; o 4o destino nunca e requisitado.
+        Assert.Equal(AsaasAppService.MAX_BANK_SLIP_REDIRECTS + 1, handler.Requests.Count);
+        Assert.DoesNotContain(handler.Requests, r => r.Request.RequestUri!.AbsolutePath == "/r/4");
+        Assert.Contains(_logs.Entries, e => e.Text.Contains("redirecionamentos"));
+        Assert.DoesNotContain("/r/", _logs.All);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldNeverLogTheUrl_InAnyRedirectScenario()
+    {
+        var scenarios = new Func<HttpRequestMessage, string?, HttpResponseMessage>[]
+        {
+            (req, _) => req.RequestUri!.Host == "www.asaas.com" ? Pdf(PdfBytes()) : Redirect("https://www.asaas.com/b/pdf/xyz789"),
+            (_, _) => Redirect("https://evil.com/b/pdf/xyz789"),
+            (_, _) => Redirect(null),
+            (req, _) => Redirect(req.RequestUri!.AbsolutePath + "x"),
+            (req, _) => req.RequestUri!.Host == "www.asaas.com"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("nao e pdf") }
+                : Redirect("https://www.asaas.com/b/pdf/xyz789")
+        };
+
+        foreach (var respond in scenarios)
+        {
+            var (sut, _) = Create(respond);
+            await sut.DownloadBankSlipAsync(BankSlipUrl);
+        }
+
+        Assert.NotEmpty(_logs.Entries);
+        Assert.DoesNotContain("abc123", _logs.All);
+        Assert.DoesNotContain("xyz789", _logs.All);
+        Assert.DoesNotContain("/b/pdf", _logs.All);
+        Assert.DoesNotContain("evil.com", _logs.All);
+        Assert.DoesNotContain("asaas.com/", _logs.All);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldRefuse_ABodyThatIsNotAPdf()
+    {
+        var (sut, _) = Create((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<html>login</html>")
+        });
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldRefuse_AnEmptyBody()
+    {
+        var (sut, _) = Create((_, _) => Pdf(Array.Empty<byte>()));
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldAccept_ExactlyTheLimit()
+    {
+        var pdf = PdfBytes(AsaasAppService.MAX_BANK_SLIP_BYTES);
+        var (sut, _) = Create((_, _) => Pdf(pdf));
+
+        var bytes = await sut.DownloadBankSlipAsync(BankSlipUrl);
+
+        Assert.NotNull(bytes);
+        Assert.Equal(AsaasAppService.MAX_BANK_SLIP_BYTES, bytes!.Length);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldRefuse_ABodyAboveTheLimit_WithContentLength()
+    {
+        Assert.Equal(5 * 1024 * 1024, AsaasAppService.MAX_BANK_SLIP_BYTES);
+        var (sut, _) = Create((_, _) => Pdf(PdfBytes(AsaasAppService.MAX_BANK_SLIP_BYTES + 1)));
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldRefuse_ABodyAboveTheLimit_WithoutContentLength()
+    {
+        var (sut, _) = Create((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new UnknownLengthContent(PdfBytes(AsaasAppService.MAX_BANK_SLIP_BYTES + 1))
+        });
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldReturnNull_On404()
+    {
+        var (sut, _) = Create((_, _) => FakeHttpHandler.Json(HttpStatusCode.NotFound, "{}"));
+
+        Assert.Null(await sut.DownloadBankSlipAsync(BankSlipUrl));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData((HttpStatusCode)429)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task DownloadBankSlip_ShouldThrowAsaasException_OnProviderErrors(HttpStatusCode status)
+    {
+        var (sut, _) = Create((_, _) => FakeHttpHandler.Json(status, """{"errors":[{"code":"x","description":"falha"}]}"""));
+
+        var ex = await Assert.ThrowsAsync<AsaasException>(() => sut.DownloadBankSlipAsync(BankSlipUrl));
+
+        Assert.Equal(status, ex.StatusCode);
+        Assert.DoesNotContain(BankSlipUrl, _logs.All);
+        Assert.DoesNotContain("abc123", ex.Message);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldThrowAsaasException_OnNetworkFailure()
+    {
+        var (sut, _) = Create((_, _) => throw new HttpRequestException("conexao recusada"));
+
+        var ex = await Assert.ThrowsAsync<AsaasException>(() => sut.DownloadBankSlipAsync(BankSlipUrl));
+
+        Assert.True(ex.IsTransient);
+        Assert.DoesNotContain(BankSlipUrl, _logs.All);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldNotSendTheApiKey()
+    {
+        var (sut, handler) = Create((_, _) => Pdf(PdfBytes()));
+
+        await sut.DownloadBankSlipAsync(BankSlipUrl);
+
+        var request = handler.Last.Request;
+        Assert.False(request.Headers.Contains("access_token"));
+        Assert.Null(request.Headers.Authorization);
+        Assert.DoesNotContain(ApiKey, request.Headers.ToString());
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldThrowNotConfigured_WithoutCallingTheNetwork_WhenPaymentIsDisabled()
+    {
+        var (sut, handler) = Create((_, _) => Pdf(PdfBytes()), apiKey: "");
+
+        var ex = await Assert.ThrowsAsync<AsaasException>(() => sut.DownloadBankSlipAsync(BankSlipUrl));
+
+        Assert.True(ex.IsNotConfigured);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task DownloadBankSlip_ShouldNeverLogTheUrl()
+    {
+        var (sut, _) = Create((_, _) => Pdf(PdfBytes()));
+        await sut.DownloadBankSlipAsync(BankSlipUrl);
+        var (refused, _) = Create((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("nao e pdf") });
+        await refused.DownloadBankSlipAsync(BankSlipUrl);
+
+        Assert.DoesNotContain("abc123", _logs.All);
+        Assert.DoesNotContain("/b/pdf", _logs.All);
+    }
+
+    /// <summary>Conteudo sem Content-Length (resposta em chunks), para exercitar o limite durante a leitura.</summary>
+    private sealed class UnknownLengthContent : HttpContent
+    {
+        private readonly byte[] _bytes;
+
+        public UnknownLengthContent(byte[] bytes) => _bytes = bytes;
+
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
+            stream.WriteAsync(_bytes, 0, _bytes.Length);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 }

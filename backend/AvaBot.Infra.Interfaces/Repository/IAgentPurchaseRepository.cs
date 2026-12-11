@@ -19,11 +19,11 @@ public interface IAgentPurchaseRepository<T> where T : class
     Task<T?> GetByIdAsync(long agentPurchaseId);
 
     /// <summary>A compra da cobranca pay_... (rastreada), com o agente carregado.</summary>
-    Task<T?> GetByAsaasPaymentIdAsync(string asaasPaymentId);
+    Task<T?> GetByGatewayPaymentIdAsync(string gatewayPaymentId);
 
     Task<T> UpdateAsync(T purchase);
 
-    /// <summary>Compras Pending com cobranca no Asaas criadas antes de olderThan, mais antigas primeiro.</summary>
+    /// <summary>Compras Pending com cobranca no provedor de pagamentos criadas antes de olderThan, mais antigas primeiro.</summary>
     Task<List<T>> ListPendingAsync(DateTime olderThan, int limit);
 
     /// <summary>A compra Pending mais recente do mesmo pacote de tokens do agente.</summary>

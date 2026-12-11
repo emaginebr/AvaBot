@@ -12,8 +12,8 @@ public class User
 
     /// <summary>Feature 032: CPF ou CNPJ do pagador, so digitos (11 ou 14). Devolvido sempre mascarado.</summary>
     public string? CpfCnpj { get; set; }
-    /// <summary>Feature 032: cliente no Asaas (cus_...) do ambiente atual.</summary>
-    public string? AsaasCustomerId { get; set; }
+    /// <summary>Feature 032: cliente no provedor de pagamentos do ambiente atual.</summary>
+    public string? GatewayCustomerId { get; set; }
 
     /// <summary>Feature 036: data da confirmacao do e-mail. Nula = e-mail ainda nao confirmado.</summary>
     public DateTime? EmailVerifiedAt { get; set; }

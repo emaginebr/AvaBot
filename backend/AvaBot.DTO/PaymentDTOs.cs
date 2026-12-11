@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace AvaBot.DTO;
 
-// Feature 032: pagamento de planos e tokens pelo Asaas (contracts/api.md). Os dados do cartao so passam pela
+// Feature 032: pagamento de planos e tokens pelo provedor de pagamentos (contracts/api.md). Os dados do cartao so passam pela
 // requisicao: as classes de cartao sobrescrevem ToString() com "***" e nunca sao gravadas, logadas ou devolvidas.
 
 /// <summary>Forma de pagamento (research R5: sem debito). Valores novos entram no fim.</summary>
@@ -238,9 +238,9 @@ public class BoletoDisplayInfo
     [JsonPropertyName("identificationField")]
     public string? IdentificationField { get; set; }
 
-    /// <summary>PDF do boleto, para baixar.</summary>
-    [JsonPropertyName("bankSlipUrl")]
-    public string? BankSlipUrl { get; set; }
+    /// <summary>Ha PDF para baixar em GET purchases/{id}/boleto.</summary>
+    [JsonPropertyName("pdfAvailable")]
+    public bool PdfAvailable { get; set; }
 
     [JsonPropertyName("dueDate")]
     public DateOnly? DueDate { get; set; }

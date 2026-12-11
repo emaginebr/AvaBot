@@ -198,9 +198,9 @@ public class PaymentReconciliationServiceTest
     {
         _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
         _ctx.Agent.PlanKey = PlanKeys.Business;
-        var overdue = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue, asaasId: "sub_o");
+        var overdue = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue, gatewayId: "sub_o");
         overdue.OverdueSince = new DateOnly(2026, 12, 1);
-        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, asaasId: "sub_c");
+        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, gatewayId: "sub_c");
         canceled.EndsAt = Now.AddHours(-1);
 
         await CreateSut().RunDailyAsync(default);
@@ -278,7 +278,7 @@ public class PaymentReconciliationServiceTest
         {
             AgentId = AgentId, Type = PurchaseType.Renewal, FromPlanKey = PlanKeys.Business, ToPlanKey = PlanKeys.Pro,
             BillingCycle = BillingCycle.Monthly, Amount = 490m, PaymentStatus = PurchasePaymentStatus.Paid,
-            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_ren", AgentSubscriptionId = subscription.AgentSubscriptionId,
+            PaymentMethod = PaymentMethod.CreditCard, GatewayPaymentId = "pay_ren", AgentSubscriptionId = subscription.AgentSubscriptionId,
             UserId = OwnerId, CreatedAt = Now.AddDays(-1), PaidAt = Now, ApplyAt = Midnight(2026, 12, 29), Agent = _ctx.Agent
         });
     }
@@ -338,13 +338,13 @@ public class PaymentReconciliationServiceTest
         // Upgrade confirmado com credito (663,34 de 990); a atualizacao do valor no Asaas falhou na confirmacao.
         _ctx.Agent.PlanKey = PlanKeys.Business;
         _ctx.Agent.PlanRenewsAt = Midnight(2027, 1, 8);
-        var subscription = _ctx.SeedSubscription(asaasId: "sub_new");
+        var subscription = _ctx.SeedSubscription(gatewayId: "sub_new");
         subscription.NextDueDate = new DateOnly(2027, 1, 7);
         _ctx.Purchases.Seed(new AgentPurchase
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, FromPlanKey = PlanKeys.Pro, ToPlanKey = PlanKeys.Business,
             BillingCycle = BillingCycle.Monthly, Amount = 663.34m, ListAmount = 990m, ProrationCredit = 326.66m,
-            PaymentStatus = PurchasePaymentStatus.Paid, PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_first",
+            PaymentStatus = PurchasePaymentStatus.Paid, PaymentMethod = PaymentMethod.CreditCard, GatewayPaymentId = "pay_first",
             AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId, CreatedAt = Now, PaidAt = Now, AppliedAt = Now,
             Agent = _ctx.Agent
         });
@@ -367,12 +367,12 @@ public class PaymentReconciliationServiceTest
     {
         _ctx.Agent.PlanKey = PlanKeys.Business;
         _ctx.Agent.PlanRenewsAt = Midnight(2027, 1, 8);
-        var subscription = _ctx.SeedSubscription(asaasId: "sub_new");
+        var subscription = _ctx.SeedSubscription(gatewayId: "sub_new");
         subscription.NextDueDate = new DateOnly(2027, 1, 7);
         _ctx.Purchases.Seed(new AgentPurchase
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, ToPlanKey = PlanKeys.Business, Amount = 663.34m, ListAmount = 990m,
-            ProrationCredit = 326.66m, PaymentStatus = PurchasePaymentStatus.Paid, AsaasPaymentId = "pay_first",
+            ProrationCredit = 326.66m, PaymentStatus = PurchasePaymentStatus.Paid, GatewayPaymentId = "pay_first",
             AgentSubscriptionId = subscription.AgentSubscriptionId, CreatedAt = Now, AppliedAt = Now
         });
         _ctx.AsaasMock.Setup(a => a.ListSubscriptionPaymentsAsync("sub_new", It.IsAny<CancellationToken>()))

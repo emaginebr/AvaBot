@@ -145,6 +145,9 @@ public sealed class PaymentTestContext
         var client = new HttpClient(Http) { BaseAddress = new Uri(settings.ResolveApiUrl()) };
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(AsaasAppService.HTTP_CLIENT_NAME)).Returns(client);
+        // PDF do boleto (feature 038): cliente nomeado proprio, sem BaseAddress e sem redirecionamento automatico.
+        factory.Setup(f => f.CreateClient(AsaasAppService.BANK_SLIP_HTTP_CLIENT_NAME))
+            .Returns(new HttpClient(Http, disposeHandler: false));
         Asaas = new AsaasAppService(factory.Object, Options.Create(settings), Logger<AsaasAppService>());
         return Http;
     }
@@ -213,6 +216,11 @@ public sealed class PaymentTestContext
         Agents.Object, Users.Object, Purchases, Policy, Asaas, Pricing, Customers, Apply, Checkout, SavedCards, Options.Create(Payments), Time,
         Logger<TokenCheckoutService>());
 
+    private BoletoDownloadService? _boletoDownload;
+    /// <summary>Feature 038: PDF do boleto baixado pela API.</summary>
+    public BoletoDownloadService BoletoDownload => _boletoDownload ??= new BoletoDownloadService(
+        Purchases, Agents.Object, Asaas, Logger<BoletoDownloadService>());
+
     private SubscriptionCheckoutService? _subscriptionCheckout;
     public SubscriptionCheckoutService SubscriptionCheckout => _subscriptionCheckout ??= new SubscriptionCheckoutService(
         Agents.Object, Users.Object, Subscriptions, Purchases, Policy, Asaas, PlanService, Customers, Apply, Checkout, SavedCards,
@@ -231,19 +239,19 @@ public sealed class PaymentTestContext
             Amount = amount,
             PaymentStatus = status,
             PaymentMethod = method,
-            AsaasPaymentId = paymentId,
+            GatewayPaymentId = paymentId,
             UserId = OwnerId,
             CreatedAt = createdAt ?? Now.AddMinutes(-10),
             Agent = Agent
         });
 
     public AgentSubscription SeedSubscription(string planKey = PlanKeys.Business, BillingCycle cycle = BillingCycle.Monthly,
-        AgentSubscriptionStatus status = AgentSubscriptionStatus.Active, string? asaasId = "sub_1",
+        AgentSubscriptionStatus status = AgentSubscriptionStatus.Active, string? gatewayId = "sub_1",
         PaymentMethod method = PaymentMethod.CreditCard, decimal? value = null) =>
         Subscriptions.Seed(new AgentSubscription
         {
             AgentId = AgentId,
-            AsaasSubscriptionId = asaasId,
+            GatewaySubscriptionId = gatewayId,
             PlanKey = planKey,
             BillingCycle = cycle,
             Value = value ?? AgentPurchaseService.Amount(Plans.Find(planKey)!, cycle),
@@ -281,11 +289,11 @@ public sealed class PaymentTestContext
     /// Feature 034 (research R10): GET subscriptions/{id} no Asaas devolve a assinatura com o cliente (cus_...), usado na
     /// troca do cartao da assinatura.
     /// </summary>
-    public void WithRemoteSubscription(string customer = "cus_1", string asaasId = "sub_1") =>
-        AsaasMock.Setup(a => a.GetSubscriptionAsync(asaasId, It.IsAny<CancellationToken>()))
+    public void WithRemoteSubscription(string customer = "cus_1", string gatewayId = "sub_1") =>
+        AsaasMock.Setup(a => a.GetSubscriptionAsync(gatewayId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AsaasSubscriptionInfo
             {
-                Id = asaasId, Customer = customer, Status = "ACTIVE", BillingType = AsaasBillingType.CREDIT_CARD
+                Id = gatewayId, Customer = customer, Status = "ACTIVE", BillingType = AsaasBillingType.CREDIT_CARD
             });
 
     public static AsaasPaymentInfo Payment(string id = "pay_100", string status = AsaasPaymentStatus.CONFIRMED, decimal value = 24.75m,
@@ -443,8 +451,8 @@ public sealed class FakePurchaseRepository : IAgentPurchaseRepository<AgentPurch
     public Task<AgentPurchase?> GetByIdAsync(long agentPurchaseId) =>
         Task.FromResult(Items.FirstOrDefault(p => p.AgentPurchaseId == agentPurchaseId));
 
-    public Task<AgentPurchase?> GetByAsaasPaymentIdAsync(string asaasPaymentId) =>
-        Task.FromResult(Items.FirstOrDefault(p => p.AsaasPaymentId == asaasPaymentId));
+    public Task<AgentPurchase?> GetByGatewayPaymentIdAsync(string gatewayPaymentId) =>
+        Task.FromResult(Items.FirstOrDefault(p => p.GatewayPaymentId == gatewayPaymentId));
 
     public Task<AgentPurchase> UpdateAsync(AgentPurchase purchase)
     {
@@ -456,7 +464,7 @@ public sealed class FakePurchaseRepository : IAgentPurchaseRepository<AgentPurch
 
     public Task<List<AgentPurchase>> ListPendingAsync(DateTime olderThan, int limit) =>
         Task.FromResult(Items
-            .Where(p => StatusOf(p) == PurchasePaymentStatus.Pending && !string.IsNullOrWhiteSpace(p.AsaasPaymentId) && p.CreatedAt < olderThan)
+            .Where(p => StatusOf(p) == PurchasePaymentStatus.Pending && !string.IsNullOrWhiteSpace(p.GatewayPaymentId) && p.CreatedAt < olderThan)
             .OrderBy(p => p.CreatedAt).Take(limit).ToList());
 
     public Task<AgentPurchase?> GetPendingTokenPackAsync(long agentId, long tokens) =>
@@ -644,8 +652,8 @@ public sealed class FakeSubscriptionRepository : IAgentSubscriptionRepository<Ag
         Task.FromResult(Items.Where(s => s.AgentId == agentId && s.Status == AgentSubscriptionStatus.Pending)
             .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.AgentSubscriptionId).FirstOrDefault());
 
-    public Task<AgentSubscription?> GetByAsaasIdAsync(string asaasSubscriptionId) =>
-        Task.FromResult(Items.FirstOrDefault(s => s.AsaasSubscriptionId == asaasSubscriptionId));
+    public Task<AgentSubscription?> GetByGatewayIdAsync(string gatewaySubscriptionId) =>
+        Task.FromResult(Items.FirstOrDefault(s => s.GatewaySubscriptionId == gatewaySubscriptionId));
 
     public Task<AgentSubscription> AddAsync(AgentSubscription subscription)
     {
@@ -672,7 +680,7 @@ public sealed class FakeSubscriptionRepository : IAgentSubscriptionRepository<Ag
 
     public Task<List<AgentSubscription>> ListCurrentAsync() =>
         Task.FromResult(Items.Where(s => s.Status is AgentSubscriptionStatus.Active or AgentSubscriptionStatus.Overdue
-            && !string.IsNullOrWhiteSpace(s.AsaasSubscriptionId)).ToList());
+            && !string.IsNullOrWhiteSpace(s.GatewaySubscriptionId)).ToList());
 
     public Task<List<long>> ListAgentIdsWithoutSubscriptionAsync(string freePlanKey, DateTime renewsBefore) =>
         Task.FromResult(AgentIdsWithoutSubscription.ToList());

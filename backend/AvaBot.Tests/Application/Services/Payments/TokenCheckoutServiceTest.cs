@@ -64,7 +64,7 @@ public class TokenCheckoutServiceTest
         Assert.Equal(24.75m, purchase.Amount);
         Assert.Equal(PaymentMethod.Pix, purchase.PaymentMethod);
         Assert.Equal(PurchasePaymentStatus.Pending, purchase.PaymentStatus);
-        Assert.Equal("pay_1", purchase.AsaasPaymentId);
+        Assert.Equal("pay_1", purchase.GatewayPaymentId);
         Assert.Equal(new DateOnly(2026, 12, 9), purchase.DueDate);
 
         Assert.Equal("cus_1", _sent!.Customer);
@@ -105,17 +105,29 @@ public class TokenCheckoutServiceTest
         Assert.Equal(49.50m, _sent.Value);
         Assert.Equal("boleto", checkout.Method);
         Assert.Equal("23793.38128", checkout.Boleto!.IdentificationField);
-        Assert.Equal("https://sandbox.asaas.com/b/pdf/x", checkout.Boleto.BankSlipUrl);
+        Assert.True(checkout.Boleto.PdfAvailable);
+        Assert.DoesNotContain("asaas", System.Text.Json.JsonSerializer.Serialize(checkout), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(new DateOnly(2026, 12, 11), checkout.Boleto.DueDate);
         Assert.Null(checkout.Pix);
         Assert.Equal(PaymentCheckoutFactory.BoletoPendingMessage, checkout.Message);
     }
 
     [Fact]
+    public async Task Start_WithBoleto_WithoutPdfUrl_ShouldReportThePdfAsUnavailable()
+    {
+        CreatedIs(r => Payment("pay_2", AsaasPaymentStatus.PENDING, r.Value, AsaasBillingType.BOLETO, dueDate: r.DueDate));
+
+        var checkout = await Sut.StartAsync(AgentId, OwnerId, 10_000_000, Boleto(), null);
+
+        Assert.Equal("boleto", checkout.Method);
+        Assert.False(checkout.Boleto!.PdfAvailable);
+    }
+
+    [Fact]
     public async Task Start_ShouldUseTheStoredDocument_WhenNoneIsInformed()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_stored";
+        _ctx.Owner.GatewayCustomerId = "cus_stored";
         CreatedIs(r => Payment("pay_1", AsaasPaymentStatus.PENDING, r.Value));
 
         await Sut.StartAsync(AgentId, OwnerId, 5_000_000, Pix(cpf: null), null);
@@ -180,7 +192,7 @@ public class TokenCheckoutServiceTest
         Assert.Equal("refused", ex.Checkout!.Status);
         var purchase = Assert.Single(_ctx.Purchases.Items);
         Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
-        Assert.Null(purchase.AsaasPaymentId);
+        Assert.Null(purchase.GatewayPaymentId);
         Assert.DoesNotContain(_ctx.TokenLotRepo.Items, l => l.Source == TokenLotSource.Purchase);
     }
 
@@ -226,7 +238,7 @@ public class TokenCheckoutServiceTest
     private void WithStoredCustomer()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
     }
 
     private void TokenizeReturns() =>
@@ -236,7 +248,7 @@ public class TokenCheckoutServiceTest
     private void SeedSavedCard(string customerId = "cus_1") =>
         _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
         {
-            UserId = OwnerId, AsaasCustomerId = customerId, TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            UserId = OwnerId, GatewayCustomerId = customerId, TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
             CreatedAt = Now.AddDays(-3)
         });
 
@@ -279,7 +291,7 @@ public class TokenCheckoutServiceTest
         Assert.Equal("8829", purchase.CardLast4);
         Assert.Equal("MASTERCARD", purchase.CardBrand);
         Assert.Equal("enc:" + NewToken, saved!.TokenEncrypted);
-        Assert.Equal("cus_1", saved.AsaasCustomerId);
+        Assert.Equal("cus_1", saved.GatewayCustomerId);
     }
 
     // Research R10: com a cobranca aceita (pendente), o cartao e salvo e a compra registra que o salvou.
@@ -301,7 +313,7 @@ public class TokenCheckoutServiceTest
         Assert.Equal(PurchasePaymentStatus.Pending, purchase.PaymentStatus);
         var saved = store[OwnerId];
         Assert.Equal("enc:" + NewToken, saved.TokenEncrypted);
-        Assert.Equal("cus_1", saved.AsaasCustomerId);
+        Assert.Equal("cus_1", saved.GatewayCustomerId);
         Assert.Equal("8829", saved.Last4);
         // O instante gravado e o created_at da compra (criterio da remocao na recusa posterior).
         Assert.Equal(purchase.CreatedAt, saved.UpdatedAt);
@@ -380,7 +392,7 @@ public class TokenCheckoutServiceTest
         _ctx.Time.Advance(TimeSpan.FromMinutes(5));
         await _ctx.SavedCardRepo.Object.UpsertAsync(new UserSavedCard
         {
-            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:tok_outro", Brand = "VISA", Last4 = newLast4,
+            UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = "enc:tok_outro", Brand = "VISA", Last4 = newLast4,
             UpdatedAt = _ctx.Time.UtcNow
         });
 
@@ -400,7 +412,7 @@ public class TokenCheckoutServiceTest
         var store = _ctx.UseSavedCardStore();
         store[OwnerId] = new UserSavedCard
         {
-            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
             CreatedAt = Now.AddDays(-3), UpdatedAt = Now.AddDays(-3)
         };
         CreatedIs(r => Payment("pay_3", AsaasPaymentStatus.AWAITING_RISK_ANALYSIS, r.Value, AsaasBillingType.CREDIT_CARD));
@@ -571,7 +583,7 @@ public class TokenCheckoutServiceTest
         await Assert.ThrowsAsync<SavedCardUnavailableException>(() =>
             Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(ValidCnpj), RemoteIp));
 
-        Assert.Equal("cus_cnpj", _ctx.Owner.AsaasCustomerId);
+        Assert.Equal("cus_cnpj", _ctx.Owner.GatewayCustomerId);
         _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.AtLeastOnce);
         Assert.Empty(_ctx.Purchases.Items);
         _ctx.AsaasMock.Verify(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -586,7 +598,7 @@ public class TokenCheckoutServiceTest
 
         await Assert.ThrowsAsync<SavedCardUnavailableException>(() => Sut.StartAsync(AgentId, OwnerId, 5_000_000, SavedCard(), RemoteIp));
 
-        Assert.Null(_ctx.Owner.AsaasCustomerId);
+        Assert.Null(_ctx.Owner.GatewayCustomerId);
         Assert.Equal(PurchasePaymentStatus.Canceled, _ctx.Purchases.Items.Single().PaymentStatus);
         _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.Once);
         _ctx.AsaasMock.Verify(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -780,7 +792,7 @@ public class TokenCheckoutServiceTest
     public async Task Start_ShouldRecreateTheCustomerOnce_WhenTheStoredOneNoLongerExists()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_gone";
+        _ctx.Owner.GatewayCustomerId = "cus_gone";
         var calls = 0;
         _ctx.AsaasMock.Setup(a => a.CreatePaymentAsync(It.IsAny<AsaasPaymentRequest>(), It.IsAny<CancellationToken>()))
             .Callback<AsaasPaymentRequest, CancellationToken>((r, _) => _sent = r)
@@ -792,7 +804,7 @@ public class TokenCheckoutServiceTest
 
         Assert.Equal(2, calls);
         Assert.Equal("cus_1", _sent!.Customer);
-        Assert.Equal("cus_1", _ctx.Owner.AsaasCustomerId);
+        Assert.Equal("cus_1", _ctx.Owner.GatewayCustomerId);
         Assert.Equal("pending", checkout.Status);
     }
 

@@ -4,7 +4,7 @@ namespace AvaBot.Domain.Models;
 
 /// <summary>
 /// Compra do agente (feature 031): uma linha por troca de plano ou pacote de tokens, com os valores da
-/// epoca. Feature 032: a compra paga tem a cobranca no Asaas e so e aplicada uma vez (AppliedAt). Nenhum
+/// epoca. Feature 032: a compra paga tem a cobranca no provedor de pagamentos e so e aplicada uma vez (AppliedAt). Nenhum
 /// dado do cartao alem da bandeira e do final.
 /// </summary>
 public class AgentPurchase
@@ -32,8 +32,8 @@ public class AgentPurchase
     // ---------- Feature 032: pagamento ----------
     /// <summary>Nulo nas compras sem cobranca.</summary>
     public PaymentMethod? PaymentMethod { get; set; }
-    /// <summary>pay_... da cobranca no Asaas.</summary>
-    public string? AsaasPaymentId { get; set; }
+    /// <summary>Id da cobranca no provedor de pagamentos.</summary>
+    public string? GatewayPaymentId { get; set; }
     /// <summary>Assinatura do plano a que a compra pertence (primeira cobranca ou renovacao).</summary>
     public long? AgentSubscriptionId { get; set; }
     /// <summary>Vencimento da cobranca.</summary>
@@ -44,7 +44,7 @@ public class AgentPurchase
     public string? CardBrand { get; set; }
     /// <summary>Os 4 ultimos digitos do cartao. Nada mais do cartao e gravado.</summary>
     public string? CardLast4 { get; set; }
-    /// <summary>Ultima consulta da situacao no Asaas (limite de 1 a cada 30 s).</summary>
+    /// <summary>Ultima consulta da situacao no provedor de pagamentos (limite de 1 a cada 30 s).</summary>
     public DateTime? StatusCheckedAt { get; set; }
     /// <summary>Quando o credito ou o plano foi aplicado. Garante que se aplica uma vez so.</summary>
     public DateTime? AppliedAt { get; set; }

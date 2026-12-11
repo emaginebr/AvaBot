@@ -44,7 +44,7 @@ interface OrderSummaryProps {
   titleId?: string
   /** Feature 035: selo do tipo de troca, à direita do título (e no topo da versão compacta aberta). */
   badge?: ReactNode
-  /** Feature 035: aviso de privacidade do Asaas (some nos casos sem cobrança). */
+  /** Feature 035: aviso de privacidade do pagamento (some nos casos sem cobrança). */
   showPrivacy?: boolean
 }
 
@@ -52,7 +52,7 @@ const methodText = (method: PaymentMethod, card?: CardSummaryInfo | null) =>
   method === 'credit_card' && card?.last4 ? `${cardBrandName(card.brand)} •••• ${card.last4}` : PAYMENT_METHOD_LABELS[method]
 
 const PRIVACY_NOTE =
-  'Pagamentos processados pelo Asaas. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.'
+  'Pagamentos processados por instituição de pagamento parceira, com certificação PCI-DSS. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot.'
 
 /**
  * Resumo do pedido do checkout (design/plan-wizard §6.2): coluna lateral fixa no desktop

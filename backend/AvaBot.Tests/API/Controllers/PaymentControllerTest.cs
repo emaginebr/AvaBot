@@ -37,7 +37,7 @@ public class PaymentControllerTest
         var time = new FixedTimeProvider { Now = ctx.Time.Now };
         var controller = new PaymentController(ctx.Query, ctx.Customers, new BillingProfileValidator(), ctx.SubscriptionService,
             ctx.SubscriptionCheckout, new SubscriptionCheckoutValidator(Options.Create(ctx.Plans), time),
-            new SubscriptionCardUpdateValidator(time), ctx.SavedCards).WithUser(userId);
+            new SubscriptionCardUpdateValidator(time), ctx.SavedCards, ctx.BoletoDownload).WithUser(userId);
         controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse(remoteIp);
         return controller;
     }
@@ -204,7 +204,7 @@ public class PaymentControllerTest
     [Fact]
     public async Task StartSubscription_ShouldReturn409_WithThePendingPurchase()
     {
-        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_p");
+        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_p");
         var open = _ctx.Purchases.Seed(new AgentPurchase
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, Amount = 2500m, PaymentStatus = PurchasePaymentStatus.Pending,
@@ -313,7 +313,7 @@ public class PaymentControllerTest
     private void SeedSavedCard() =>
         _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
         {
-            SavedCardId = 1, UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "MASTERCARD",
+            SavedCardId = 1, UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "MASTERCARD",
             Last4 = "8275", CreatedAt = new DateTime(2026, 12, 9, 14, 2, 0, DateTimeKind.Utc)
         });
 
@@ -391,7 +391,7 @@ public class PaymentControllerTest
     public async Task StartSubscription_ShouldReturn400_SavedCardUnavailable_WithoutASavedCard()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
 
         var (status, body) = Read<object>(await Create(_ctx).StartSubscription(AgentId,
             Subscribe(new PaymentInfo { Method = "credit_card", UseSavedCard = true }), default));
@@ -405,7 +405,7 @@ public class PaymentControllerTest
     public async Task StartSubscription_ShouldReturn402_WithTheSavedCardMessage_WhenTheSavedCardIsRefused()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         SeedSavedCard();
         _ctx.AsaasMock.Setup(a => a.CreateSubscriptionAsync(It.IsAny<AsaasSubscriptionRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AsaasException("Asaas: dados recusados.", HttpStatusCode.BadRequest, new[] { "invalid_creditCard" }));
@@ -438,7 +438,7 @@ public class PaymentControllerTest
     public async Task UpdateSubscriptionCard_WithSavedCard_ShouldReturnTheSummary_AndMapTheRefusal()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         SeedSavedCard();
         _ctx.SeedSubscription();
         _ctx.WithRemoteSubscription();
@@ -459,5 +459,112 @@ public class PaymentControllerTest
         Assert.DoesNotContain("cardSaved", System.Text.Json.JsonSerializer.Serialize(ok.Dados.Card));
         Assert.Equal(402, refused.StatusCode);
         Assert.Equal(SavedCardService.SavedCardRefusedMessage, Assert.IsType<Result<PaymentCheckoutInfo?>>(refused.Value).Mensagem);
+    }
+
+    // ---------- PDF do boleto (feature 038, contracts/api.md secao 1) ----------
+
+    private const string BankSlipUrl = "https://sandbox.asaas.com/b/pdf/xyz";
+
+    private AgentPurchase SeedBoletoPurchase(string? bankSlipUrl = BankSlipUrl, byte[]? pdf = null)
+    {
+        var purchase = _ctx.SeedTokenPurchase(method: PaymentMethod.Boleto, paymentId: "pay_b");
+        var remote = Payment("pay_b", AsaasPaymentStatus.PENDING, billingType: AsaasBillingType.BOLETO);
+        remote.BankSlipUrl = bankSlipUrl;
+        _ctx.AsaasMock.Setup(a => a.GetPaymentAsync("pay_b", It.IsAny<CancellationToken>())).ReturnsAsync(remote);
+        _ctx.AsaasMock.Setup(a => a.DownloadBankSlipAsync(BankSlipUrl, It.IsAny<CancellationToken>())).ReturnsAsync(pdf);
+        return purchase;
+    }
+
+    [Fact]
+    public void DownloadBoleto_ShouldBeAGet_OnThePurchaseBoletoRoute()
+    {
+        var method = typeof(PaymentController).GetMethod(nameof(PaymentController.DownloadBoleto))!;
+        var get = Assert.Single(method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpGetAttribute), false)
+            .Cast<Microsoft.AspNetCore.Mvc.HttpGetAttribute>());
+
+        Assert.Equal("purchases/{purchaseId:long}/boleto", get.Template);
+    }
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldReturnThePdf_ToAMember_WithoutCache()
+    {
+        var pdf = "%PDF-1.4 boleto"u8.ToArray();
+        var purchase = SeedBoletoPurchase(pdf: pdf);
+        var controller = Create(_ctx, MemberId);
+
+        var file = Assert.IsType<FileContentResult>(await controller.DownloadBoleto(purchase.AgentPurchaseId, default));
+
+        Assert.Equal("application/pdf", file.ContentType);
+        Assert.Equal($"boleto-{purchase.AgentPurchaseId}.pdf", file.FileDownloadName);
+        Assert.Equal(pdf, file.FileContents);
+        Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
+        Assert.Equal("nosniff", controller.Response.Headers.XContentTypeOptions.ToString());
+        Assert.DoesNotContain(BankSlipUrl, _ctx.Logs.All);
+    }
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldReturn400_ForAPurchaseWithoutBoleto()
+    {
+        var purchase = _ctx.SeedTokenPurchase(method: PaymentMethod.Pix);
+
+        var (status, body) = Read<object>(await Create(_ctx).DownloadBoleto(purchase.AgentPurchaseId, default));
+
+        Assert.Equal(400, status);
+        Assert.False(body.Sucesso);
+        Assert.Equal("Esta compra não tem boleto.", body.Mensagem);
+    }
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldReturn404_ToANonMember_AndForAnUnknownPurchase()
+    {
+        var purchase = SeedBoletoPurchase(pdf: "%PDF"u8.ToArray());
+
+        var (status, body) = Read<object>(await Create(_ctx, 999).DownloadBoleto(purchase.AgentPurchaseId, default));
+        var (unknownStatus, unknown) = Read<object>(await Create(_ctx).DownloadBoleto(987654, default));
+
+        Assert.Equal(404, status);
+        Assert.Equal(PaymentQueryService.PurchaseNotFoundMessage, body.Mensagem);
+        Assert.Equal(404, unknownStatus);
+        Assert.Equal(PaymentQueryService.PurchaseNotFoundMessage, unknown.Mensagem);
+        _ctx.AsaasMock.Verify(a => a.DownloadBankSlipAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldReturn503_WhenThePdfIsUnavailable()
+    {
+        var purchase = SeedBoletoPurchase(pdf: null);
+
+        var (status, body) = Read<object>(await Create(_ctx).DownloadBoleto(purchase.AgentPurchaseId, default));
+
+        Assert.Equal(503, status);
+        Assert.Equal("Boleto indisponível no momento. Tente de novo em instantes.", body.Mensagem);
+        Assert.Equal(new[] { "boleto_unavailable" }, body.Erros);
+        Assert.DoesNotContain("asaas", System.Text.Json.JsonSerializer.Serialize(body), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldReturn503_WhenTheProviderFails()
+    {
+        var purchase = SeedBoletoPurchase();
+        _ctx.AsaasMock.Setup(a => a.DownloadBankSlipAsync(BankSlipUrl, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AsaasException("Asaas indisponível no momento.", HttpStatusCode.ServiceUnavailable));
+
+        var (status, body) = Read<object>(await Create(_ctx).DownloadBoleto(purchase.AgentPurchaseId, default));
+
+        Assert.Equal(503, status);
+        Assert.Equal(BoletoDownloadService.UnavailableErrorCode, Assert.Single(body.Erros));
+        Assert.DoesNotContain("asaas", System.Text.Json.JsonSerializer.Serialize(body), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldReturn503_WhenPaymentIsDisabled()
+    {
+        var ctx = new PaymentTestContext(asaasConfigured: false);
+        var purchase = ctx.SeedTokenPurchase(method: PaymentMethod.Boleto, paymentId: "pay_b");
+
+        var (status, body) = Read<object>(await Create(ctx).DownloadBoleto(purchase.AgentPurchaseId, default));
+
+        Assert.Equal(503, status);
+        Assert.Equal(BoletoDownloadService.UnavailableMessage, body.Mensagem);
     }
 }

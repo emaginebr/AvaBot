@@ -9,8 +9,8 @@ public interface IUserRepository<T> where T : class
     Task<int> CountAsync();
     Task<T> CreateAsync(T user);
     Task<T> UpdateAsync(T user);
-    /// <summary>Feature 032: grava o CPF/CNPJ (so digitos) e o cliente do Asaas do usuario.</summary>
-    Task UpdateBillingAsync(long userId, string? cpfCnpj, string? asaasCustomerId);
+    /// <summary>Feature 032: grava o CPF/CNPJ (so digitos) e o cliente do usuario no provedor de pagamentos.</summary>
+    Task UpdateBillingAsync(long userId, string? cpfCnpj, string? gatewayCustomerId);
     /// <summary>
     /// Feature 036: grava email_verified_at so se ainda for nulo. Devolve true apenas na transicao de pendente
     /// para confirmado, o que garante as boas-vindas uma unica vez mesmo com confirmacoes simultaneas.

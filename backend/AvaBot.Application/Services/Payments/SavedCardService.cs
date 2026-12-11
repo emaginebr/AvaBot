@@ -88,7 +88,7 @@ public class SavedCardService
     }
 
     /// <summary>
-    /// Cartao da cobranca no cartao de credito. O cliente do Asaas e o user.AsaasCustomerId atual (o chamador ja
+    /// Cartao da cobranca no cartao de credito. O cliente do Asaas e o user.GatewayCustomerId atual (o chamador ja
     /// passou pelo PaymentCustomerService.EnsureCustomerAsync).
     /// - useSavedCard: o token decifrado. Sem cartao salvo, ou com o cartao de outro cliente (que e apagado), lanca
     ///   SavedCardUnavailableException;
@@ -98,7 +98,7 @@ public class SavedCardService
     /// </summary>
     public Task<CardCharge> PrepareAsync(User user, CreditCardInfo? card, CreditCardHolderInfo? holder, bool saveCard,
         bool useSavedCard, string? remoteIp, CancellationToken cancellationToken = default) =>
-        PrepareCoreAsync(user, user.AsaasCustomerId, subscriptionCustomer: false, card, holder, saveCard, useSavedCard, remoteIp,
+        PrepareCoreAsync(user, user.GatewayCustomerId, subscriptionCustomer: false, card, holder, saveCard, useSavedCard, remoteIp,
             cancellationToken);
 
     /// <summary>
@@ -106,7 +106,7 @@ public class SavedCardService
     /// e a assinatura pode ser de um cliente anterior do usuario (CPF/CNPJ trocado depois de assinar):
     /// - useSavedCard: o cartao salvo precisa ser do cliente da assinatura; senao, SavedCardUnavailableException com
     ///   "outro cadastro de pagador" e o cartao NAO e apagado (continua valido para o cliente atual);
-    /// - saveCard: tokeniza com o cliente da assinatura; o CommitAsync so grava se ele for o user.AsaasCustomerId atual
+    /// - saveCard: tokeniza com o cliente da assinatura; o CommitAsync so grava se ele for o user.GatewayCustomerId atual
     ///   (senao, troca o cartao e responde CardSaved = false). Sem cliente atual, a mesma regra: nao grava.
     /// </summary>
     public Task<CardCharge> PrepareForSubscriptionAsync(User user, string subscriptionCustomerId, CreditCardInfo? card,
@@ -127,7 +127,7 @@ public class SavedCardService
             if (saved == null)
                 throw new SavedCardUnavailableException();
 
-            if (subscriptionCustomer && !string.Equals(saved.AsaasCustomerId, customerId, StringComparison.Ordinal))
+            if (subscriptionCustomer && !string.Equals(saved.GatewayCustomerId, customerId, StringComparison.Ordinal))
             {
                 // R10: o cartao salvo e de outro cliente que nao o da assinatura. Continua salvo (vale para o cliente atual).
                 _logger.LogInformation("Cartao salvo do usuario {UserId} e de outro cliente do Asaas que nao o da assinatura; mantido.",
@@ -135,7 +135,7 @@ public class SavedCardService
                 throw new SavedCardUnavailableException(SavedCardOtherCustomerMessage);
             }
 
-            if (string.IsNullOrWhiteSpace(customerId) || !string.Equals(saved.AsaasCustomerId, customerId, StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(customerId) || !string.Equals(saved.GatewayCustomerId, customerId, StringComparison.Ordinal))
             {
                 // O token pertence ao cliente que o gerou (research R3): com outro cliente, nao serve mais.
                 await _cards.DeleteByUserAsync(user.UserId);
@@ -173,7 +173,7 @@ public class SavedCardService
             TypedLast4 = PaymentApplyService.Last4(card.Number),
             // R10: o token so e gravado se for do cliente atual do usuario (na troca do cartao, o da assinatura pode ser outro).
             Storable = !string.IsNullOrWhiteSpace(customerId)
-                && string.Equals(customerId, user.AsaasCustomerId, StringComparison.Ordinal)
+                && string.Equals(customerId, user.GatewayCustomerId, StringComparison.Ordinal)
         };
         if (!saveCard)
             return charge;
@@ -250,7 +250,7 @@ public class SavedCardService
                 await _cards.UpsertAsync(new UserSavedCard
                 {
                     UserId = userId,
-                    AsaasCustomerId = charge.CustomerId,
+                    GatewayCustomerId = charge.CustomerId,
                     TokenEncrypted = _protector.Protect(charge.Token),
                     Brand = charge.Brand ?? string.Empty,
                     Last4 = charge.Last4 ?? string.Empty,

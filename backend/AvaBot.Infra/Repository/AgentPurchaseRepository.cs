@@ -43,10 +43,10 @@ public class AgentPurchaseRepository : IAgentPurchaseRepository<AgentPurchase>
             .Include(p => p.Agent)
             .FirstOrDefaultAsync(p => p.AgentPurchaseId == agentPurchaseId);
 
-    public Task<AgentPurchase?> GetByAsaasPaymentIdAsync(string asaasPaymentId) =>
+    public Task<AgentPurchase?> GetByGatewayPaymentIdAsync(string gatewayPaymentId) =>
         _context.AgentPurchases
             .Include(p => p.Agent)
-            .FirstOrDefaultAsync(p => p.AsaasPaymentId == asaasPaymentId);
+            .FirstOrDefaultAsync(p => p.GatewayPaymentId == gatewayPaymentId);
 
     public async Task<AgentPurchase> UpdateAsync(AgentPurchase purchase)
     {
@@ -61,7 +61,7 @@ public class AgentPurchaseRepository : IAgentPurchaseRepository<AgentPurchase>
     public Task<List<AgentPurchase>> ListPendingAsync(DateTime olderThan, int limit) =>
         _context.AgentPurchases
             .Include(p => p.Agent)
-            .Where(p => p.PaymentStatus == PurchasePaymentStatus.Pending && p.AsaasPaymentId != null && p.CreatedAt < olderThan)
+            .Where(p => p.PaymentStatus == PurchasePaymentStatus.Pending && p.GatewayPaymentId != null && p.CreatedAt < olderThan)
             .OrderBy(p => p.CreatedAt)
             .Take(limit)
             .ToListAsync();

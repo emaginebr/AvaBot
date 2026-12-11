@@ -84,9 +84,9 @@ public class AgentFreezeServiceTest
     [Fact]
     public async Task Get_ShouldPreferTheCurrentSubscription_OverAnOldCanceledOne()
     {
-        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, asaasId: "sub_old");
+        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, gatewayId: "sub_old");
         canceled.EndsAt = _ctx.Agent.PlanRenewsAt;
-        _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue, asaasId: "sub_new");
+        _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue, gatewayId: "sub_new");
 
         Assert.True((await Sut.GetAsync(_ctx.Agent)).Frozen);
     }
@@ -121,7 +121,7 @@ public class AgentFreezeServiceTest
         {
             AgentId = PaymentTestContext.AgentId, Type = PurchaseType.Renewal, FromPlanKey = PlanKeys.Business, ToPlanKey = toPlan,
             BillingCycle = BillingCycle.Monthly, Amount = amount, PaymentStatus = PurchasePaymentStatus.Paid,
-            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_ren", AgentSubscriptionId = subscription.AgentSubscriptionId,
+            PaymentMethod = PaymentMethod.CreditCard, GatewayPaymentId = "pay_ren", AgentSubscriptionId = subscription.AgentSubscriptionId,
             UserId = PaymentTestContext.OwnerId, CreatedAt = Now.AddDays(-6), PaidAt = Now.AddDays(-5),
             ApplyAt = _ctx.Agent.PlanRenewsAt, Agent = _ctx.Agent
         });
@@ -165,8 +165,8 @@ public class AgentFreezeServiceTest
     public async Task Get_ShouldStillFreeze_WhenTheAwaitingRenewalBelongsToACanceledSubscription()
     {
         // A assinatura da renovacao foi substituida; a atual esta em atraso. A renovacao e fechada sem aplicar.
-        var replaced = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Replaced, asaasId: "sub_old");
-        _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue, asaasId: "sub_new");
+        var replaced = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Replaced, gatewayId: "sub_old");
+        _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue, gatewayId: "sub_new");
         var renewal = SeedAwaitingRenewal(replaced);
 
         Assert.True((await Sut.GetAsync(_ctx.Agent)).Frozen);

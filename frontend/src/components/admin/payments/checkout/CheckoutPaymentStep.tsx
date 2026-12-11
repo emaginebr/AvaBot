@@ -213,7 +213,7 @@ const CheckoutPaymentStep = ({
               </>
             ) : checkout.method === 'boleto' && checkout.boleto ? (
               <>
-                <BoletoPanel boleto={checkout.boleto} amount={checkout.amount} currency={checkout.currency} />
+                <BoletoPanel purchaseId={checkout.purchaseId} boleto={checkout.boleto} amount={checkout.amount} currency={checkout.currency} />
                 <div className="mt-4">{autoUpdate}</div>
               </>
             ) : (

@@ -183,7 +183,7 @@ public class PaymentControllerTest : TestBase
     {
         using var anonymous = new FlurlClient(Settings.BaseUrl);
 
-        var (status, _) = await SendAsync(() => anonymous.Request("webhooks/asaas")
+        var (status, _) = await SendAsync(() => anonymous.Request("webhooks/payments")
             .PostJsonAsync(new { id = "evt_teste", @event = "PAYMENT_CONFIRMED", payment = new { id = "pay_inexistente" } }));
 
         status.Should().Be(401);
@@ -194,9 +194,41 @@ public class PaymentControllerTest : TestBase
     {
         using var anonymous = new FlurlClient(Settings.BaseUrl);
 
-        var (status, _) = await SendAsync(() => anonymous.Request("webhooks/asaas")
+        var (status, _) = await SendAsync(() => anonymous.Request("webhooks/payments")
             .WithHeader("asaas-access-token", $"errado-{Guid.NewGuid():N}")
             .PostJsonAsync(new { id = "evt_teste", @event = "PAYMENT_CONFIRMED", payment = new { id = "pay_inexistente" } }));
+
+        status.Should().Be(401);
+    }
+
+    [Fact]
+    public async Task Webhook_OldProviderRoute_ShouldNotExist()
+    {
+        using var anonymous = new FlurlClient(Settings.BaseUrl);
+
+        var (status, _) = await SendAsync(() => anonymous.Request("webhooks/asaas")
+            .PostJsonAsync(new { id = "evt_teste", @event = "PAYMENT_CONFIRMED", payment = new { id = "pay_inexistente" } }));
+
+        status.Should().Be(404);
+    }
+
+    // ---------- PDF do boleto (feature 038) ----------
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldReturn404_ForAnUnknownPurchase()
+    {
+        var (status, raw) = await SendAsync(() => Api($"purchases/{long.MaxValue - 1}/boleto").GetAsync());
+
+        status.Should().Be(404);
+        raw.Should().NotContainEquivalentOf("asaas");
+    }
+
+    [Fact]
+    public async Task DownloadBoleto_ShouldRequireLogin()
+    {
+        using var anonymous = new FlurlClient(Settings.BaseUrl);
+
+        var (status, _) = await SendAsync(() => anonymous.Request("purchases/1/boleto").GetAsync());
 
         status.Should().Be(401);
     }

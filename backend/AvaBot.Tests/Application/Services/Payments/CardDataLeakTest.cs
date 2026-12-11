@@ -198,7 +198,7 @@ public class CardDataLeakTest
     private void UseCipherAndStore(bool seedSavedCard)
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         _ctx.Protector.Setup(p => p.Protect(It.IsAny<string>()))
             .Returns((string plain) => "v1:" + new string(Convert.ToBase64String(Encoding.UTF8.GetBytes(plain)).Reverse().ToArray()));
         _ctx.Protector.Setup(p => p.Unprotect(It.IsAny<string>()))
@@ -211,7 +211,7 @@ public class CardDataLeakTest
         if (seedSavedCard)
             _stored.Add(new UserSavedCard
             {
-                UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = _ctx.Protector.Object.Protect(Token), Brand = "MASTERCARD",
+                UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = _ctx.Protector.Object.Protect(Token), Brand = "MASTERCARD",
                 Last4 = "8829", CreatedAt = Now.AddDays(-1)
             });
     }

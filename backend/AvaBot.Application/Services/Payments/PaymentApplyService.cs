@@ -217,7 +217,7 @@ public class PaymentApplyService
         purchase.StatusCheckedAt = now;
 
         _logger.LogInformation("Compra {PurchaseId} (cobranca {PaymentId}) marcada {Status}.",
-            purchase.AgentPurchaseId, purchase.AsaasPaymentId, status.ToKey());
+            purchase.AgentPurchaseId, purchase.GatewayPaymentId, status.ToKey());
 
         if (purchase.SavedCardOnPurchase)
             await _savedCards.ForgetSavedByPurchaseAsync(purchase);
@@ -266,7 +266,7 @@ public class PaymentApplyService
         purchase.PaymentStatus = PurchasePaymentStatus.Refunded;
         purchase.StatusCheckedAt = now;
         _logger.LogWarning("Compra {PurchaseId} (cobranca {PaymentId}, {Type}) estornada; {Revoked} lotes retirados do agente {AgentId}.",
-            purchase.AgentPurchaseId, purchase.AsaasPaymentId, purchase.Type, revoked, agent.AgentId);
+            purchase.AgentPurchaseId, purchase.GatewayPaymentId, purchase.Type, revoked, agent.AgentId);
         return true;
     }
 

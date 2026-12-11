@@ -78,6 +78,12 @@ jobs:
           npm ci
           npm run build
 
+      # Feature 038: src/ e dist/ sem o nome do provedor de pagamento (falha rápida, antes das
+      # imagens; o bundle que vai para a imagem é verificado de novo no frontend/Dockerfile).
+      - name: Frontend — neutralidade do provedor de pagamento
+        working-directory: frontend
+        run: node scripts/check-provider-neutrality.mjs
+
   manifests:
     name: Validação dos manifestos
     runs-on: ubuntu-latest
@@ -257,8 +263,13 @@ jobs:
           AVABOT_CONNECTION_STRING: ${{ secrets.AVABOT_CONNECTION_STRING }}
           AVABOT_JWT_SECRET: ${{ secrets.AVABOT_JWT_SECRET }}
           POWERBI_SECRET_ENCRYPTION_KEY: ${{ secrets.POWERBI_SECRET_ENCRYPTION_KEY }}
-          # Opcional (feature 032): só entra na conferência do prefixo da chave.
-          AVABOT_ASAAS_API_KEY: ${{ secrets.AVABOT_ASAAS_API_KEY }}
+          # Pagamento, opcionais (features 032 e 038): conferência do prefixo da chave e do token
+          # obrigatório junto com a chave.
+          AVABOT_PAYMENT_API_KEY: ${{ secrets.AVABOT_PAYMENT_API_KEY }}
+          AVABOT_PAYMENT_WEBHOOK_TOKEN: ${{ secrets.AVABOT_PAYMENT_WEBHOOK_TOKEN }}
+          # Nomes antigos (feature 038): lidos só para avisar da troca de nome; nunca vão ao cluster.
+          OLD_PAYMENT_API_KEY: ${{ secrets.AVABOT_ASAAS_API_KEY }}
+          OLD_PAYMENT_WEBHOOK_TOKEN: ${{ secrets.AVABOT_ASAAS_WEBHOOK_TOKEN }}
         run: |
           set -euo pipefail
           missing=0
@@ -286,12 +297,32 @@ jobs:
               missing=1
             fi
           fi
-          # Asaas (feature 032), opcional: sem a chave o pagamento fica desligado. Se existir,
-          # precisa ser de produção. Prefixo entre aspas simples (sem expansão de `$aact`); o
-          # valor nunca é impresso.
-          if [[ -n "${AVABOT_ASAAS_API_KEY:-}" && "$AVABOT_ASAAS_API_KEY" != '$aact_prod_'* ]]; then
-            echo "::error::Secret AVABOT_ASAAS_API_KEY não é uma chave de produção do Asaas (prefixo esperado: \$aact_prod_)."
-            missing=1
+          # Pagamento (feature 038): secrets renomeados. Nome antigo sem o novo publicaria com o
+          # pagamento desligado por esquecimento; a pipeline orienta, não migra.
+          for pair in \
+            AVABOT_ASAAS_API_KEY:OLD_PAYMENT_API_KEY:AVABOT_PAYMENT_API_KEY \
+            AVABOT_ASAAS_WEBHOOK_TOKEN:OLD_PAYMENT_WEBHOOK_TOKEN:AVABOT_PAYMENT_WEBHOOK_TOKEN; do
+            old_name="${pair%%:*}"
+            rest="${pair#*:}"
+            old_var="${rest%%:*}"
+            new_name="${rest#*:}"
+            if [[ -n "${!old_var:-}" && -z "${!new_name:-}" ]]; then
+              echo "::error::Secret $old_name foi renomeado para $new_name. Crie o novo com o mesmo valor e apague o antigo."
+              missing=1
+            fi
+          done
+          # Pagamento (features 032 e 038), opcional: sem a chave e o token o pagamento fica
+          # desligado. Com a chave, o token do webhook é obrigatório e a chave precisa ser de
+          # produção. Prefixo entre aspas simples (sem expansão de `$aact`); o valor nunca é impresso.
+          if [[ -n "${AVABOT_PAYMENT_API_KEY:-}" ]]; then
+            if [[ "$AVABOT_PAYMENT_API_KEY" != '$aact_prod_'* ]]; then
+              echo "::error::Secret AVABOT_PAYMENT_API_KEY não é uma chave de produção do provedor de pagamento (prefixo esperado: \$aact_prod_)."
+              missing=1
+            fi
+            if [[ -z "${AVABOT_PAYMENT_WEBHOOK_TOKEN:-}" ]]; then
+              echo "::error::Secret AVABOT_PAYMENT_WEBHOOK_TOKEN é obrigatório quando AVABOT_PAYMENT_API_KEY está definido."
+              missing=1
+            fi
           fi
           exit "$missing"
 
@@ -319,9 +350,9 @@ jobs:
           AVABOT_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_MAILERSEND_API_TOKEN }}
           # Opcional (feature 027): sem ele os agentes no modo AvaBot respondem "Sistema não disponível".
           AVABOT_AI_API_KEY: ${{ secrets.AVABOT_AI_API_KEY }}
-          # Opcionais (feature 032): sem eles o pagamento pelo Asaas fica desligado.
-          AVABOT_ASAAS_API_KEY: ${{ secrets.AVABOT_ASAAS_API_KEY }}
-          AVABOT_ASAAS_WEBHOOK_TOKEN: ${{ secrets.AVABOT_ASAAS_WEBHOOK_TOKEN }}
+          # Opcionais (features 032 e 038): sem eles o pagamento fica desligado.
+          AVABOT_PAYMENT_API_KEY: ${{ secrets.AVABOT_PAYMENT_API_KEY }}
+          AVABOT_PAYMENT_WEBHOOK_TOKEN: ${{ secrets.AVABOT_PAYMENT_WEBHOOK_TOKEN }}
           GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER || vars.GHCR_PULL_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
@@ -336,8 +367,8 @@ jobs:
             PowerBI__SecretEncryptionKey:POWERBI_SECRET_ENCRYPTION_KEY \
             MailerSend__ApiToken:AVABOT_MAILERSEND_API_TOKEN \
             AvaBotModels__ApiKey:AVABOT_AI_API_KEY \
-            Asaas__ApiKey:AVABOT_ASAAS_API_KEY \
-            Asaas__WebhookToken:AVABOT_ASAAS_WEBHOOK_TOKEN; do
+            Asaas__ApiKey:AVABOT_PAYMENT_API_KEY \
+            Asaas__WebhookToken:AVABOT_PAYMENT_WEBHOOK_TOKEN; do
             key="${pair%%:*}"
             var="${pair#*:}"
             [[ -n "${!var:-}" ]] || continue

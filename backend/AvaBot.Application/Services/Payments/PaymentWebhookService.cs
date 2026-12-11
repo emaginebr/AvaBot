@@ -107,7 +107,7 @@ public class PaymentWebhookService
         if (paymentId == null || !evt.Event.StartsWith("PAYMENT_", StringComparison.Ordinal))
             return PaymentEventOutcomes.Ignored;
 
-        var purchase = await _purchases.GetByAsaasPaymentIdAsync(paymentId)
+        var purchase = await _purchases.GetByGatewayPaymentIdAsync(paymentId)
             ?? await FindByReferenceAsync(evt.Payment?.ExternalReference, paymentId);
 
         if (purchase == null)
@@ -143,10 +143,10 @@ public class PaymentWebhookService
         var purchase = await _purchases.GetByIdAsync(purchaseId);
         if (purchase == null)
             return null;
-        if (!string.IsNullOrWhiteSpace(purchase.AsaasPaymentId))
-            return string.Equals(purchase.AsaasPaymentId, paymentId, StringComparison.Ordinal) ? purchase : null;
+        if (!string.IsNullOrWhiteSpace(purchase.GatewayPaymentId))
+            return string.Equals(purchase.GatewayPaymentId, paymentId, StringComparison.Ordinal) ? purchase : null;
 
-        purchase.AsaasPaymentId = paymentId;
+        purchase.GatewayPaymentId = paymentId;
         await _purchases.UpdateAsync(purchase);
         _logger.LogInformation("Cobranca {PaymentId} associada a compra {PurchaseId} pelo externalReference.", paymentId, purchase.AgentPurchaseId);
         return purchase;

@@ -1,4 +1,4 @@
-/** Feature 032: pagamentos pelo Asaas (contracts/api.md). */
+/** Feature 032: pagamentos pelo provedor de pagamentos (contracts/api.md). */
 
 import type { BillingCycle, PlanFeature } from './plan'
 import type { Result } from './result'
@@ -60,7 +60,7 @@ export interface PaymentInfo {
 
 /** Cartão salvo da conta (`GET /me/saved-card`, feature 034). O token nunca chega ao navegador. */
 export interface SavedCardInfo {
-  /** Em maiúsculas, como vem do Asaas ("MASTERCARD"). */
+  /** Em maiúsculas, como vem do provedor ("MASTERCARD"). */
   brand: string | null
   last4: string
   createdAt: string
@@ -76,8 +76,8 @@ export interface PixDisplayInfo {
 
 export interface BoletoDisplayInfo {
   identificationField: string | null
-  /** PDF do boleto, para baixar. Não é uma página de pagamento. */
-  bankSlipUrl: string | null
+  /** Feature 038: há PDF para baixar por `GET /purchases/{id}/boleto` (sem link externo). */
+  pdfAvailable: boolean
   /** "2026-12-11". */
   dueDate: string | null
 }

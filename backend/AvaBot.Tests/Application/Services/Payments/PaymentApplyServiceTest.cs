@@ -31,7 +31,7 @@ public class PaymentApplyServiceTest
             Amount = amount,
             PaymentStatus = PurchasePaymentStatus.Pending,
             PaymentMethod = PaymentMethod.CreditCard,
-            AsaasPaymentId = "pay_200",
+            GatewayPaymentId = "pay_200",
             AgentSubscriptionId = subscriptionId,
             UserId = OwnerId,
             CreatedAt = Now.AddMinutes(-2),
@@ -445,7 +445,7 @@ public class PaymentApplyServiceTest
             Amount = subscription.Value,
             PaymentStatus = PurchasePaymentStatus.Pending,
             PaymentMethod = PaymentMethod.CreditCard,
-            AsaasPaymentId = "pay_200",
+            GatewayPaymentId = "pay_200",
             AgentSubscriptionId = subscription.AgentSubscriptionId,
             UserId = OwnerId,
             CreatedAt = Now.AddMinutes(-2),
@@ -466,7 +466,7 @@ public class PaymentApplyServiceTest
             Amount = amount,
             PaymentStatus = PurchasePaymentStatus.Pending,
             PaymentMethod = PaymentMethod.CreditCard,
-            AsaasPaymentId = "pay_300",
+            GatewayPaymentId = "pay_300",
             AgentSubscriptionId = subscription.AgentSubscriptionId,
             UserId = OwnerId,
             CreatedAt = Now.AddMinutes(-2),
@@ -474,8 +474,8 @@ public class PaymentApplyServiceTest
         });
     }
 
-    private static void VerifyRepositioned(PaymentTestContext ctx, string asaasId, string nextDueDate) =>
-        ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(asaasId,
+    private static void VerifyRepositioned(PaymentTestContext ctx, string gatewayId, string nextDueDate) =>
+        ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(gatewayId,
             It.Is<AsaasSubscriptionUpdateRequest>(r => r.NextDueDate == nextDueDate && r.UpdatePendingPayments == true),
             It.IsAny<CancellationToken>()), Times.Once);
 
@@ -595,12 +595,12 @@ public class PaymentApplyServiceTest
             TokensUsed = 200_000, StartsAt = Midnight(2026, 11, 25), ExpiresAt = Midnight(2026, 12, 25), CreatedAt = Midnight(2026, 11, 25)
         };
         ctx.TokenLotRepo.Items.Add(old);
-        ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
-        var next = ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        ctx.SeedSubscription(PlanKeys.Pro, gatewayId: "sub_old");
+        var next = ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_new");
         var purchase = ctx.Purchases.Seed(new AgentPurchase
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, FromPlanKey = PlanKeys.Pro, ToPlanKey = PlanKeys.Max, BillingCycle = BillingCycle.Monthly,
-            Amount = next.Value, PaymentStatus = PurchasePaymentStatus.Pending, PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_200",
+            Amount = next.Value, PaymentStatus = PurchasePaymentStatus.Pending, PaymentMethod = PaymentMethod.CreditCard, GatewayPaymentId = "pay_200",
             AgentSubscriptionId = next.AgentSubscriptionId, UserId = OwnerId, CreatedAt = Now.AddMinutes(-2), Agent = ctx.Agent
         });
 

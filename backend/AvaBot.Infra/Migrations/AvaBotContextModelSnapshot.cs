@@ -641,11 +641,6 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("apply_at");
 
-                    b.Property<string>("AsaasPaymentId")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("asaas_payment_id");
-
                     b.Property<int?>("BillingCycle")
                         .HasColumnType("integer")
                         .HasColumnName("billing_cycle");
@@ -683,6 +678,11 @@ namespace AvaBot.Infra.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("from_plan_name");
+
+                    b.Property<string>("GatewayPaymentId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("gateway_payment_id");
 
                     b.Property<decimal?>("ListAmount")
                         .HasColumnType("numeric(12,2)")
@@ -748,10 +748,10 @@ namespace AvaBot.Infra.Migrations
                         .HasDatabaseName("ix_agent_purchases_apply_at")
                         .HasFilter("applied_at IS NULL AND apply_at IS NOT NULL");
 
-                    b.HasIndex("AsaasPaymentId")
+                    b.HasIndex("GatewayPaymentId")
                         .IsUnique()
-                        .HasDatabaseName("ux_agent_purchases_asaas_payment")
-                        .HasFilter("asaas_payment_id IS NOT NULL");
+                        .HasDatabaseName("ux_agent_purchases_gateway_payment")
+                        .HasFilter("gateway_payment_id IS NOT NULL");
 
                     b.HasIndex("UserId");
 
@@ -774,11 +774,6 @@ namespace AvaBot.Infra.Migrations
                     b.Property<long>("AgentId")
                         .HasColumnType("bigint")
                         .HasColumnName("agent_id");
-
-                    b.Property<string>("AsaasSubscriptionId")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("asaas_subscription_id");
 
                     b.Property<int>("BillingCycle")
                         .HasColumnType("integer")
@@ -809,6 +804,11 @@ namespace AvaBot.Infra.Migrations
                     b.Property<DateTime?>("EndsAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("ends_at");
+
+                    b.Property<string>("GatewaySubscriptionId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("gateway_subscription_id");
 
                     b.Property<DateOnly?>("NextDueDate")
                         .HasColumnType("date")
@@ -865,13 +865,13 @@ namespace AvaBot.Infra.Migrations
                         .HasDatabaseName("ux_agent_subscriptions_agent_active")
                         .HasFilter("status IN (2,3)");
 
-                    b.HasIndex("AsaasSubscriptionId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_agent_subscriptions_asaas")
-                        .HasFilter("asaas_subscription_id IS NOT NULL");
-
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_agent_subscriptions_created_by");
+
+                    b.HasIndex("GatewaySubscriptionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agent_subscriptions_gateway")
+                        .HasFilter("gateway_subscription_id IS NOT NULL");
 
                     b.HasIndex("AgentId", "Status")
                         .HasDatabaseName("ix_agent_subscriptions_agent");
@@ -1451,22 +1451,22 @@ namespace AvaBot.Infra.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("PaymentEventId"));
 
-                    b.Property<string>("AsaasEventId")
-                        .IsRequired()
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)")
-                        .HasColumnName("asaas_event_id");
-
-                    b.Property<string>("AsaasPaymentId")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("asaas_payment_id");
-
                     b.Property<string>("Event")
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("event");
+
+                    b.Property<string>("GatewayEventId")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("gateway_event_id");
+
+                    b.Property<string>("GatewayPaymentId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("gateway_payment_id");
 
                     b.Property<string>("Outcome")
                         .IsRequired()
@@ -1481,7 +1481,7 @@ namespace AvaBot.Infra.Migrations
                     b.HasKey("PaymentEventId")
                         .HasName("avabot_payment_events_pkey");
 
-                    b.HasIndex("AsaasEventId")
+                    b.HasIndex("GatewayEventId")
                         .IsUnique()
                         .HasDatabaseName("ux_payment_events_event");
 
@@ -1702,11 +1702,6 @@ namespace AvaBot.Infra.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("UserId"));
 
-                    b.Property<string>("AsaasCustomerId")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("asaas_customer_id");
-
                     b.Property<string>("CpfCnpj")
                         .HasMaxLength(14)
                         .HasColumnType("character varying(14)")
@@ -1725,6 +1720,11 @@ namespace AvaBot.Infra.Migrations
                     b.Property<DateTime?>("EmailVerifiedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("email_verified_at");
+
+                    b.Property<string>("GatewayCustomerId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("gateway_customer_id");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1767,12 +1767,6 @@ namespace AvaBot.Infra.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("SavedCardId"));
 
-                    b.Property<string>("AsaasCustomerId")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("asaas_customer_id");
-
                     b.Property<string>("Brand")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -1782,6 +1776,12 @@ namespace AvaBot.Infra.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<string>("GatewayCustomerId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("gateway_customer_id");
 
                     b.Property<string>("Last4")
                         .IsRequired()

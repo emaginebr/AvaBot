@@ -55,7 +55,7 @@ public class PaymentCheckoutFactory
         };
 
         var canDisplay = purchase.PaymentStatus == PurchasePaymentStatus.Pending
-            && !string.IsNullOrWhiteSpace(purchase.AsaasPaymentId)
+            && !string.IsNullOrWhiteSpace(purchase.GatewayPaymentId)
             && _asaas.IsConfigured;
         if (!canDisplay)
             return info;
@@ -64,7 +64,7 @@ public class PaymentCheckoutFactory
         {
             if (purchase.PaymentMethod == PaymentMethod.Pix)
             {
-                var qr = await _asaas.GetPixQrCodeAsync(purchase.AsaasPaymentId!, cancellationToken);
+                var qr = await _asaas.GetPixQrCodeAsync(purchase.GatewayPaymentId!, cancellationToken);
                 info.Pix = new PixDisplayInfo
                 {
                     QrCodeImage = qr.EncodedImage,
@@ -74,13 +74,14 @@ public class PaymentCheckoutFactory
             }
             else if (purchase.PaymentMethod == PaymentMethod.Boleto)
             {
-                var boleto = await _asaas.GetBoletoAsync(purchase.AsaasPaymentId!, cancellationToken);
+                var boleto = await _asaas.GetBoletoAsync(purchase.GatewayPaymentId!, cancellationToken);
                 var slipUrl = remote?.BankSlipUrl
-                    ?? (await _asaas.GetPaymentAsync(purchase.AsaasPaymentId!, cancellationToken))?.BankSlipUrl;
+                    ?? (await _asaas.GetPaymentAsync(purchase.GatewayPaymentId!, cancellationToken))?.BankSlipUrl;
                 info.Boleto = new BoletoDisplayInfo
                 {
                     IdentificationField = boleto.IdentificationField,
-                    BankSlipUrl = slipUrl,
+                    // Feature 038: o endereco do PDF fica no servidor; o painel baixa por GET purchases/{id}/boleto.
+                    PdfAvailable = !string.IsNullOrEmpty(slipUrl),
                     DueDate = purchase.DueDate
                 };
             }
@@ -88,7 +89,7 @@ public class PaymentCheckoutFactory
         catch (AsaasException ex)
         {
             _logger.LogWarning("Dados de exibicao da cobranca {PaymentId} (compra {PurchaseId}) indisponiveis: {Status}",
-                purchase.AsaasPaymentId, purchase.AgentPurchaseId, (int?)ex.StatusCode);
+                purchase.GatewayPaymentId, purchase.AgentPurchaseId, (int?)ex.StatusCode);
             info.Message = DisplayUnavailableMessage;
         }
 

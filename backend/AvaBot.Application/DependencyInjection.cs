@@ -101,6 +101,15 @@ public static class DependencyInjection
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(string.IsNullOrWhiteSpace(settings.UserAgent) ? "AvaBot" : settings.UserAgent.Trim());
         });
+        // Feature 038: download do PDF do boleto em cliente proprio, sem redirecionamento automatico. O
+        // AsaasAppService segue os 3xx a mao e valida cada destino antes de requisitar (protecao contra SSRF).
+        services.AddHttpClient(AsaasAppService.BANK_SLIP_HTTP_CLIENT_NAME, (sp, client) =>
+        {
+            var settings = sp.GetRequiredService<IOptions<AsaasSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 30);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(string.IsNullOrWhiteSpace(settings.UserAgent) ? "AvaBot" : settings.UserAgent.Trim());
+        })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         services.AddScoped<IAsaasAppService, AsaasAppService>();
         services.AddSingleton<TokenPricing>();
         // Assinaturas (T038-T044): o SubscriptionService atende o PaymentApplyService/webhook (hook) e a troca de plano
@@ -118,6 +127,8 @@ public static class DependencyInjection
         services.AddScoped<PaymentApplyService>();
         services.AddScoped<PaymentWebhookService>();
         services.AddScoped<PaymentQueryService>();
+        // Feature 038: PDF do boleto entregue pela API (o navegador nao acessa o provedor).
+        services.AddScoped<BoletoDownloadService>();
         services.AddScoped<TokenCheckoutService>();
 
         // Feature 030: catalogo das imagens prontas; carrega os recursos aqui, na subida.

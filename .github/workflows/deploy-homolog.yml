@@ -82,6 +82,12 @@ jobs:
           npm ci
           npm run build
 
+      # Feature 038: src/ e dist/ sem o nome do provedor de pagamento (falha rápida, antes das
+      # imagens; o bundle que vai para a imagem é verificado de novo no frontend/Dockerfile).
+      - name: Frontend — neutralidade do provedor de pagamento
+        working-directory: frontend
+        run: node scripts/check-provider-neutrality.mjs
+
   manifests:
     name: Validação dos manifestos
     runs-on: ubuntu-latest
@@ -289,11 +295,15 @@ jobs:
           # Opcionais (feature 025): só entram na trava de valor igual ao de produção.
           AVABOT_HOMOLOG_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_HOMOLOG_MAILERSEND_API_TOKEN }}
           PROD_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_MAILERSEND_API_TOKEN }}
-          # Opcionais (feature 032): trava de valor igual ao de produção e de chave de produção.
-          AVABOT_HOMOLOG_ASAAS_API_KEY: ${{ secrets.AVABOT_HOMOLOG_ASAAS_API_KEY }}
-          AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN: ${{ secrets.AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN }}
-          PROD_ASAAS_API_KEY: ${{ secrets.AVABOT_ASAAS_API_KEY }}
-          PROD_ASAAS_WEBHOOK_TOKEN: ${{ secrets.AVABOT_ASAAS_WEBHOOK_TOKEN }}
+          # Pagamento, opcionais (features 032 e 038): trava de valor igual ao de produção, de chave
+          # de produção e de chave sem token.
+          AVABOT_HOMOLOG_PAYMENT_API_KEY: ${{ secrets.AVABOT_HOMOLOG_PAYMENT_API_KEY }}
+          AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN: ${{ secrets.AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN }}
+          PROD_PAYMENT_API_KEY: ${{ secrets.AVABOT_PAYMENT_API_KEY }}
+          PROD_PAYMENT_WEBHOOK_TOKEN: ${{ secrets.AVABOT_PAYMENT_WEBHOOK_TOKEN }}
+          # Nomes antigos (feature 038): lidos só para avisar da troca de nome; nunca vão ao cluster.
+          OLD_HOMOLOG_PAYMENT_API_KEY: ${{ secrets.AVABOT_HOMOLOG_ASAAS_API_KEY }}
+          OLD_HOMOLOG_PAYMENT_WEBHOOK_TOKEN: ${{ secrets.AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN }}
         run: |
           set -euo pipefail
           missing=0
@@ -327,8 +337,8 @@ jobs:
             AVABOT_HOMOLOG_JWT_SECRET:PROD_JWT_SECRET \
             AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY:PROD_POWERBI_KEY \
             AVABOT_HOMOLOG_MAILERSEND_API_TOKEN:PROD_MAILERSEND_API_TOKEN \
-            AVABOT_HOMOLOG_ASAAS_API_KEY:PROD_ASAAS_API_KEY \
-            AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN:PROD_ASAAS_WEBHOOK_TOKEN; do
+            AVABOT_HOMOLOG_PAYMENT_API_KEY:PROD_PAYMENT_API_KEY \
+            AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN:PROD_PAYMENT_WEBHOOK_TOKEN; do
             homolog="${pair%%:*}"
             prod="${pair#*:}"
             if [[ -n "${!homolog:-}" && -n "${!prod:-}" && "${!homolog}" == "${!prod}" ]]; then
@@ -336,11 +346,32 @@ jobs:
               missing=1
             fi
           done
-          # Asaas (feature 032): homologação usa só o Sandbox. Prefixo entre aspas simples (sem
-          # expansão de `$aact`); o valor nunca é impresso.
-          if [[ -n "${AVABOT_HOMOLOG_ASAAS_API_KEY:-}" && "$AVABOT_HOMOLOG_ASAAS_API_KEY" == '$aact_prod_'* ]]; then
-            echo "::error::Secret AVABOT_HOMOLOG_ASAAS_API_KEY é uma chave de produção do Asaas (\$aact_prod_). Use uma chave do Sandbox."
-            missing=1
+          # Pagamento (feature 038): secrets renomeados. Nome antigo sem o novo publicaria com o
+          # pagamento desligado por esquecimento; a pipeline orienta, não migra.
+          for pair in \
+            AVABOT_HOMOLOG_ASAAS_API_KEY:OLD_HOMOLOG_PAYMENT_API_KEY:AVABOT_HOMOLOG_PAYMENT_API_KEY \
+            AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN:OLD_HOMOLOG_PAYMENT_WEBHOOK_TOKEN:AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN; do
+            old_name="${pair%%:*}"
+            rest="${pair#*:}"
+            old_var="${rest%%:*}"
+            new_name="${rest#*:}"
+            if [[ -n "${!old_var:-}" && -z "${!new_name:-}" ]]; then
+              echo "::error::Secret $old_name foi renomeado para $new_name. Crie o novo com o mesmo valor e apague o antigo."
+              missing=1
+            fi
+          done
+          # Pagamento (features 032 e 038), opcional: sem a chave e o token o pagamento fica
+          # desligado. Homologação usa só o Sandbox; com a chave, o token do webhook é obrigatório.
+          # Prefixo entre aspas simples (sem expansão de `$aact`); o valor nunca é impresso.
+          if [[ -n "${AVABOT_HOMOLOG_PAYMENT_API_KEY:-}" ]]; then
+            if [[ "$AVABOT_HOMOLOG_PAYMENT_API_KEY" == '$aact_prod_'* ]]; then
+              echo "::error::Secret AVABOT_HOMOLOG_PAYMENT_API_KEY é uma chave de produção do provedor de pagamento (\$aact_prod_). Use uma chave do Sandbox."
+              missing=1
+            fi
+            if [[ -z "${AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN:-}" ]]; then
+              echo "::error::Secret AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN é obrigatório quando AVABOT_HOMOLOG_PAYMENT_API_KEY está definido."
+              missing=1
+            fi
           fi
           exit "$missing"
 
@@ -368,11 +399,11 @@ jobs:
           AVABOT_HOMOLOG_MAILERSEND_API_TOKEN: ${{ secrets.AVABOT_HOMOLOG_MAILERSEND_API_TOKEN }}
           # Opcional (feature 027): sem ele os agentes no modo AvaBot respondem "Sistema não disponível".
           AVABOT_HOMOLOG_AI_API_KEY: ${{ secrets.AVABOT_HOMOLOG_AI_API_KEY }}
-          # Opcionais (feature 032): sem eles o pagamento pelo Asaas fica desligado em homologação.
-          # O ambiente do Asaas fica Sandbox (padrão do appsettings.json; ASPNETCORE_ENVIRONMENT
-          # aqui é Homolog, então o appsettings.Production.json não é lido).
-          AVABOT_HOMOLOG_ASAAS_API_KEY: ${{ secrets.AVABOT_HOMOLOG_ASAAS_API_KEY }}
-          AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN: ${{ secrets.AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN }}
+          # Opcionais (features 032 e 038): sem eles o pagamento fica desligado em homologação.
+          # O ambiente do provedor de pagamento fica Sandbox (padrão do appsettings.json;
+          # ASPNETCORE_ENVIRONMENT aqui é Homolog, então o appsettings.Production.json não é lido).
+          AVABOT_HOMOLOG_PAYMENT_API_KEY: ${{ secrets.AVABOT_HOMOLOG_PAYMENT_API_KEY }}
+          AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN: ${{ secrets.AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN }}
           GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER || vars.GHCR_PULL_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
@@ -387,8 +418,8 @@ jobs:
             PowerBI__SecretEncryptionKey:AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY \
             MailerSend__ApiToken:AVABOT_HOMOLOG_MAILERSEND_API_TOKEN \
             AvaBotModels__ApiKey:AVABOT_HOMOLOG_AI_API_KEY \
-            Asaas__ApiKey:AVABOT_HOMOLOG_ASAAS_API_KEY \
-            Asaas__WebhookToken:AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN; do
+            Asaas__ApiKey:AVABOT_HOMOLOG_PAYMENT_API_KEY \
+            Asaas__WebhookToken:AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN; do
             key="${pair%%:*}"
             var="${pair#*:}"
             [[ -n "${!var:-}" ]] || continue
