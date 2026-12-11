@@ -194,7 +194,7 @@ public class TokenCheckoutService
                 charge?.ClearOpenCard();
             }
 
-            purchase.AsaasPaymentId = created.Id;
+            purchase.GatewayPaymentId = created.Id;
             purchase.DueDate = PaymentApplyService.ParseDate(created.DueDate) ?? dueDate;
             if (created.CreditCard != null)
             {
@@ -257,7 +257,7 @@ public class TokenCheckoutService
         if (pending == null)
             return;
 
-        if (string.IsNullOrWhiteSpace(pending.AsaasPaymentId))
+        if (string.IsNullOrWhiteSpace(pending.GatewayPaymentId))
         {
             // Criacao interrompida antes de gravar a cobranca: o aviso ainda pode associar pelo externalReference.
             if (_time.GetUtcNow().UtcDateTime - pending.CreatedAt > TimeSpan.FromMinutes(5))
@@ -270,12 +270,12 @@ public class TokenCheckoutService
         {
             try
             {
-                var remote = await _asaas.GetPaymentAsync(pending.AsaasPaymentId, cancellationToken);
+                var remote = await _asaas.GetPaymentAsync(pending.GatewayPaymentId, cancellationToken);
                 await _apply.SyncAsync(pending, remote);
             }
             catch (AsaasException ex)
             {
-                _logger.LogWarning("Consulta da cobranca pendente {PaymentId} falhou: {Status}", pending.AsaasPaymentId, (int?)ex.StatusCode);
+                _logger.LogWarning("Consulta da cobranca pendente {PaymentId} falhou: {Status}", pending.GatewayPaymentId, (int?)ex.StatusCode);
             }
             if (pending.PaymentStatus != PurchasePaymentStatus.Pending)
                 return;

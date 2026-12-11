@@ -31,8 +31,8 @@ public class AgentSubscriptionRepository : IAgentSubscriptionRepository<AgentSub
             .OrderByDescending(s => s.AgentSubscriptionId)
             .FirstOrDefaultAsync();
 
-    public Task<AgentSubscription?> GetByAsaasIdAsync(string asaasSubscriptionId) =>
-        _context.AgentSubscriptions.FirstOrDefaultAsync(s => s.AsaasSubscriptionId == asaasSubscriptionId);
+    public Task<AgentSubscription?> GetByGatewayIdAsync(string gatewaySubscriptionId) =>
+        _context.AgentSubscriptions.FirstOrDefaultAsync(s => s.GatewaySubscriptionId == gatewaySubscriptionId);
 
     public async Task<AgentSubscription> AddAsync(AgentSubscription subscription)
     {
@@ -80,7 +80,7 @@ public class AgentSubscriptionRepository : IAgentSubscriptionRepository<AgentSub
         _context.AgentSubscriptions
             .Include(s => s.Agent)
             .Where(s => (s.Status == AgentSubscriptionStatus.Active || s.Status == AgentSubscriptionStatus.Overdue)
-                && s.AsaasSubscriptionId != null)
+                && s.GatewaySubscriptionId != null)
             .OrderBy(s => s.AgentSubscriptionId)
             .ToListAsync();
 

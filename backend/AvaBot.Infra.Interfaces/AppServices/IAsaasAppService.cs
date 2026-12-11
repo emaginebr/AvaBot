@@ -22,8 +22,19 @@ public interface IAsaasAppService
     /// <summary>Apaga a cobranca. Uma cobranca que ja nao existe (404) conta como apagada.</summary>
     Task DeletePaymentAsync(string paymentId, CancellationToken cancellationToken = default);
     Task<AsaasPixQrCodeInfo> GetPixQrCodeAsync(string paymentId, CancellationToken cancellationToken = default);
-    /// <summary>Linha digitavel do boleto (o PDF esta em AsaasPaymentInfo.BankSlipUrl).</summary>
+    /// <summary>
+    /// Linha digitavel do boleto. O endereco do PDF (AsaasPaymentInfo.BankSlipUrl) fica so no servidor: o PDF e baixado
+    /// por DownloadBankSlipAsync e entregue pela propria API (feature 038).
+    /// </summary>
     Task<AsaasBoletoInfo> GetBoletoAsync(string paymentId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Feature 038 (research R1): baixa o PDF do boleto (AsaasPaymentInfo.BankSlipUrl). So aceita URL https em asaas.com
+    /// ou *.asaas.com (protecao contra SSRF), ate 5 MB e comecando com %PDF; nao envia a chave de API. Devolve
+    /// <c>null</c> quando a URL nao e permitida, a cobranca/arquivo nao existe (404) ou o arquivo nao e um PDF valido.
+    /// Rede, timeout, 401/403/429/5xx viram AsaasException (transitoria nos casos de rede, 429 e 5xx). A URL nunca e
+    /// logada.
+    /// </summary>
+    Task<byte[]?> DownloadBankSlipAsync(string bankSlipUrl, CancellationToken cancellationToken = default);
 
     // Cartao (feature 034)
     /// <summary>

@@ -59,8 +59,38 @@ avabot-api → PostgreSQL externo (dados e base de conhecimento)
 | `AVABOT_JWT_SECRET` (≥ 32 bytes) | repositório ou `production` | `Auth__JwtSecret` |
 | `POWERBI_SECRET_ENCRYPTION_KEY` | repositório ou `production` | `PowerBI__SecretEncryptionKey` (a mesma de hoje, senão os segredos salvos ficam ilegíveis) |
 | `AVABOT_MAILERSEND_API_TOKEN` (opcional) | environment `production` | `MailerSend__ApiToken`. Sem ele, os emails não saem e a API registra "envio desligado" ([docs/EMAILS.md](../../docs/EMAILS.md)) |
-| `AVABOT_ASAAS_API_KEY` (opcional) | environment `production` | `Asaas__ApiKey` (feature 032). Sem ele, o pagamento pelo Asaas fica desligado. Precisa começar com `$aact_prod_`; outra chave faz a pipeline falhar em "Validar secrets" |
-| `AVABOT_ASAAS_WEBHOOK_TOKEN` (opcional) | environment `production` | `Asaas__WebhookToken`: o mesmo token cadastrado no webhook do Asaas (`https://avabot.net/api/webhooks/asaas`), conferido no header `asaas-access-token` |
+| `AVABOT_PAYMENT_API_KEY` (opcional) | environment `production` | `Asaas__ApiKey` (features 032 e 038). Sem ele, o pagamento fica desligado. Precisa começar com `$aact_prod_`; outra chave faz a pipeline falhar em "Validar secrets" |
+| `AVABOT_PAYMENT_WEBHOOK_TOKEN` (opcional; obrigatório com a chave) | environment `production` | `Asaas__WebhookToken`: o mesmo token cadastrado no webhook do provedor de pagamento (`https://avabot.net/api/webhooks/payments`), conferido no header `asaas-access-token`. Chave sem token faz a pipeline falhar |
+
+### Migração dos secrets de pagamento (feature 038)
+
+Os secrets de pagamento foram renomeados e a rota do webhook mudou de `/api/webhooks/asaas` para
+`/api/webhooks/payments` (a antiga deixou de existir). A pipeline **não** migra valores: se o nome
+antigo existir e o novo não, "Validar secrets" falha com "Secret `<antigo>` foi renomeado para
+`<novo>`. Crie o novo com o mesmo valor e apague o antigo."
+
+| Antes | Depois |
+|---|---|
+| `AVABOT_ASAAS_API_KEY` | `AVABOT_PAYMENT_API_KEY` |
+| `AVABOT_ASAAS_WEBHOOK_TOKEN` | `AVABOT_PAYMENT_WEBHOOK_TOKEN` |
+| `AVABOT_HOMOLOG_ASAAS_API_KEY` | `AVABOT_HOMOLOG_PAYMENT_API_KEY` |
+| `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN` | `AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN` |
+
+Para cada ambiente, **antes** de publicar a versão da feature 038:
+
+1. Criar o secret novo com o **mesmo valor** do antigo, no mesmo environment (`production` ou
+   `homolog`). O valor não é legível no GitHub: copie-o da origem (painel do provedor de
+   pagamento ou cofre de senhas). Ex.: `gh secret set AVABOT_PAYMENT_API_KEY --env production`
+   (o valor é pedido no terminal; não passe com `-b`, que fica no histórico do shell).
+2. Apagar o antigo: `gh secret delete AVABOT_ASAAS_API_KEY --env production` (idem para o token
+   e para os `AVABOT_HOMOLOG_ASAAS_*` em `--env homolog`). Se o antigo estava no nível do
+   repositório, use o comando sem `--env`.
+3. Publicar pela pipeline e, logo depois, **recadastrar o webhook** no painel do provedor de
+   pagamento com a URL nova (`https://avabot.net/api/webhooks/payments` em produção,
+   `https://homolog.avabot.net/api/webhooks/payments` no Sandbox), mantendo o mesmo token. Até o
+   recadastro, os avisos para a URL antiga recebem 404; a conciliação em segundo plano cobre o
+   intervalo. Depois do recadastro, confira no painel se a fila de avisos do webhook ficou
+   pausada por causa das falhas e reative-a.
 
 Os secrets `AVABOT_*` e `POWERBI_*` já existem no repositório (eram do deploy antigo) e
 são reaproveitados. Cada um vira uma chave do Secret `avabot-api-secrets`.
@@ -240,16 +270,17 @@ Os demais pontos:
 | `AVABOT_HOMOLOG_JWT_SECRET` | sim | `Auth__JwtSecret` (≥ 32 bytes) |
 | `AVABOT_HOMOLOG_POWERBI_SECRET_ENCRYPTION_KEY` | sim | `PowerBI__SecretEncryptionKey` |
 | `AVABOT_HOMOLOG_MAILERSEND_API_TOKEN` | não | `MailerSend__ApiToken` de homologação (token próprio; igual ao de produção é recusado) |
-| `AVABOT_HOMOLOG_ASAAS_API_KEY` | não | `Asaas__ApiKey` do **Sandbox** (feature 032). Igual à de produção ou com prefixo `$aact_prod_` é recusada. Sem ela, o pagamento fica desligado |
-| `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN` | não | `Asaas__WebhookToken` do webhook do Sandbox (`https://homolog.avabot.net/api/webhooks/asaas`); igual ao de produção é recusado |
+| `AVABOT_HOMOLOG_PAYMENT_API_KEY` | não | `Asaas__ApiKey` do **Sandbox** (features 032 e 038). Igual à de produção ou com prefixo `$aact_prod_` é recusada. Sem ela, o pagamento fica desligado |
+| `AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN` | só com a chave | `Asaas__WebhookToken` do webhook do Sandbox (`https://homolog.avabot.net/api/webhooks/payments`); igual ao de produção é recusado |
 | `GHCR_PULL_USER` / `GHCR_PULL_TOKEN` | sim | reaproveitados (só leitura de pacotes) |
 
 **Por que nomes próprios:** os secrets `AVABOT_*` de produção estão no nível do **repositório**.
 Se homologação usasse os mesmos nomes e um faltasse no environment, o GitHub entregaria o valor de
 produção sem avisar. Com nomes próprios isso não acontece. Além disso, o passo "Validar secrets"
 **falha** se a connection string, o JWT, a chave de cifragem, o token da MailerSend ou a chave e o
-token do Asaas de homologação forem iguais aos de produção, ou se a chave do Asaas for de produção
-(`$aact_prod_`). O Asaas de homologação roda no Sandbox: `ASPNETCORE_ENVIRONMENT=Homolog` não lê o
+token de pagamento de homologação forem iguais aos de produção, se a chave de pagamento for de
+produção (`$aact_prod_`), se houver chave sem token ou se só existir o nome antigo
+`AVABOT_HOMOLOG_ASAAS_*` (ver "Migração dos secrets de pagamento"). O pagamento de homologação roda no Sandbox: `ASPNETCORE_ENVIRONMENT=Homolog` não lê o
 `appsettings.Production.json`, então vale o `Asaas:Environment=Sandbox` do `appsettings.json`. *Recomendado:* mover os `AVABOT_*` de produção para o environment `production`.
 
 O modelo está em [`.env.homolog.example`](../../.env.homolog.example), na raiz do repositório.

@@ -1,17 +1,17 @@
 namespace AvaBot.Domain.Models;
 
 /// <summary>
-/// Aviso do Asaas ja recebido (feature 032, research R7): a idempotencia e o indice unico em AsaasEventId. O
+/// Aviso do provedor de pagamentos ja recebido (feature 032, research R7): a idempotencia e o indice unico em GatewayEventId. O
 /// corpo do aviso nao e gravado (traz nome, CPF e email do pagador).
 /// </summary>
 public class PaymentEvent
 {
     public long PaymentEventId { get; set; }
-    /// <summary>evt_... do Asaas.</summary>
-    public string AsaasEventId { get; set; } = string.Empty;
+    /// <summary>Id do evento no provedor de pagamentos.</summary>
+    public string GatewayEventId { get; set; } = string.Empty;
     /// <summary>Ex.: PAYMENT_RECEIVED.</summary>
     public string Event { get; set; } = string.Empty;
-    public string? AsaasPaymentId { get; set; }
+    public string? GatewayPaymentId { get; set; }
     /// <summary>applied, ignored, duplicate, unknown_payment, amount_mismatch ou error.</summary>
     public string Outcome { get; set; } = PaymentEventOutcomes.Received;
     public DateTime ReceivedAt { get; set; }

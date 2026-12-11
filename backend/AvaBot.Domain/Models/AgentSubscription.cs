@@ -3,15 +3,15 @@ using AvaBot.DTO;
 namespace AvaBot.Domain.Models;
 
 /// <summary>
-/// Assinatura recorrente do plano do agente no Asaas (feature 032, research R6). No maximo uma Active ou
-/// Overdue por agente. Do cartao, so a bandeira e o final: o proprio Asaas guarda o cartao das renovacoes.
+/// Assinatura recorrente do plano do agente no provedor de pagamentos (feature 032, research R6). No maximo uma Active ou
+/// Overdue por agente. Do cartao, so a bandeira e o final: o proprio provedor guarda o cartao das renovacoes.
 /// </summary>
 public class AgentSubscription
 {
     public long AgentSubscriptionId { get; set; }
     public long AgentId { get; set; }
-    /// <summary>sub_... no Asaas; nulo ate a criacao la.</summary>
-    public string? AsaasSubscriptionId { get; set; }
+    /// <summary>Id da assinatura no provedor de pagamentos; nulo ate a criacao la.</summary>
+    public string? GatewaySubscriptionId { get; set; }
     public string PlanKey { get; set; } = string.Empty;
     public BillingCycle BillingCycle { get; set; } = BillingCycle.Monthly;
     /// <summary>Valor por periodo (mensal = MonthlyPrice; anual = AnnualTotalPrice).</summary>

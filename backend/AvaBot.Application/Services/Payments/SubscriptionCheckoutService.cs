@@ -230,7 +230,7 @@ public class SubscriptionCheckoutService
                 charge?.ClearOpenCard();
             }
 
-            subscription.AsaasSubscriptionId = created.Id;
+            subscription.GatewaySubscriptionId = created.Id;
             if (created.CreditCard != null)
             {
                 subscription.CardBrand = PaymentApplyService.Truncate(created.CreditCard.CreditCardBrand, 20);
@@ -273,7 +273,7 @@ public class SubscriptionCheckoutService
             }
             else
             {
-                purchase.AsaasPaymentId = first.Id;
+                purchase.GatewayPaymentId = first.Id;
                 purchase.DueDate = PaymentApplyService.ParseDate(first.DueDate) ?? dueDate;
                 if (first.CreditCard != null)
                 {
@@ -328,16 +328,16 @@ public class SubscriptionCheckoutService
 
         var purchases = await _purchases.ListBySubscriptionAsync(pending.AgentSubscriptionId);
         var open = purchases.FirstOrDefault(p => p.PaymentStatus == PurchasePaymentStatus.Pending);
-        if (open != null && !string.IsNullOrWhiteSpace(open.AsaasPaymentId))
+        if (open != null && !string.IsNullOrWhiteSpace(open.GatewayPaymentId))
         {
             try
             {
-                var remote = await _asaas.GetPaymentAsync(open.AsaasPaymentId);
+                var remote = await _asaas.GetPaymentAsync(open.GatewayPaymentId);
                 await _apply.SyncAsync(open, remote);
             }
             catch (AsaasException ex)
             {
-                _logger.LogWarning("Consulta da primeira cobranca {PaymentId} falhou: {Status}", open.AsaasPaymentId, (int?)ex.StatusCode);
+                _logger.LogWarning("Consulta da primeira cobranca {PaymentId} falhou: {Status}", open.GatewayPaymentId, (int?)ex.StatusCode);
             }
         }
 
@@ -352,11 +352,11 @@ public class SubscriptionCheckoutService
         {
             refreshed.Status = AgentSubscriptionStatus.Failed;
             await _subscriptions.UpdateAsync(refreshed);
-            if (!string.IsNullOrWhiteSpace(refreshed.AsaasSubscriptionId))
+            if (!string.IsNullOrWhiteSpace(refreshed.GatewaySubscriptionId))
             {
                 try
                 {
-                    await _asaas.DeleteSubscriptionAsync(refreshed.AsaasSubscriptionId);
+                    await _asaas.DeleteSubscriptionAsync(refreshed.GatewaySubscriptionId);
                 }
                 catch (AsaasException ex)
                 {

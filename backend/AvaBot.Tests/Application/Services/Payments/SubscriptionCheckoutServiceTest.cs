@@ -87,7 +87,7 @@ public class SubscriptionCheckoutServiceTest
 
         var subscription = Assert.Single(_ctx.Subscriptions.Items);
         Assert.Equal($"agent-subscription:{subscription.AgentSubscriptionId}", _sent.ExternalReference);
-        Assert.Equal("sub_new", subscription.AsaasSubscriptionId);
+        Assert.Equal("sub_new", subscription.GatewaySubscriptionId);
         Assert.Equal(AgentSubscriptionStatus.Active, subscription.Status);
         Assert.Equal("8829", subscription.CardLast4);
         // Feature 033: confirmado em 08/12, V = 08/12 + 30 dias = 07/01; a proxima cobranca vence em V.
@@ -98,7 +98,7 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal(PlanKeys.Free, purchase.FromPlanKey);
         Assert.Equal(PlanKeys.Business, purchase.ToPlanKey);
         Assert.Equal(PurchasePaymentStatus.Paid, purchase.PaymentStatus);
-        Assert.Equal("pay_first", purchase.AsaasPaymentId);
+        Assert.Equal("pay_first", purchase.GatewayPaymentId);
         Assert.Equal(subscription.AgentSubscriptionId, purchase.AgentSubscriptionId);
 
         Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
@@ -156,7 +156,7 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal("000201", checkout.Pix!.Payload);
         Assert.Equal(AgentSubscriptionStatus.Pending, _ctx.Subscriptions.Items.Single().Status);
         Assert.Equal(PlanKeys.Free, _ctx.Agent.PlanKey);
-        Assert.Equal("pay_first", _ctx.Purchases.Items.Single().AsaasPaymentId);
+        Assert.Equal("pay_first", _ctx.Purchases.Items.Single().GatewayPaymentId);
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class SubscriptionCheckoutServiceTest
         var checkout = await Start(payment: Pix(), ip: null);
 
         Assert.Equal(SubscriptionCheckoutService.FirstChargePendingMessage, checkout.Message);
-        Assert.Null(_ctx.Purchases.Items.Single().AsaasPaymentId);
+        Assert.Null(_ctx.Purchases.Items.Single().GatewayPaymentId);
         Assert.Equal("pending", checkout.Status);
     }
 
@@ -199,7 +199,7 @@ public class SubscriptionCheckoutServiceTest
     public async Task Start_Upgrade_ShouldReplaceTheCurrentSubscription_OnConfirmation()
     {
         _ctx.Agent.PlanKey = PlanKeys.Pro;
-        var current = _ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
+        var current = _ctx.SeedSubscription(PlanKeys.Pro, gatewayId: "sub_old");
         FirstChargeIs(AsaasPaymentStatus.CONFIRMED, 990m, AsaasBillingType.CREDIT_CARD);
 
         await Start();
@@ -222,7 +222,7 @@ public class SubscriptionCheckoutServiceTest
         _ctx.Agent.PlanKey = PlanKeys.Business;
         _ctx.Agent.PlanStartedAt = currentEnd;
         _ctx.Agent.PlanRenewsAt = renewalEnd;
-        var current = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_old");
+        var current = _ctx.SeedSubscription(PlanKeys.Business, gatewayId: "sub_old");
 
         var paidPeriod = _ctx.Purchases.Seed(new AgentPurchase
         {
@@ -234,7 +234,7 @@ public class SubscriptionCheckoutServiceTest
         {
             AgentId = AgentId, Type = PurchaseType.Renewal, ToPlanKey = PlanKeys.Business, BillingCycle = BillingCycle.Monthly,
             Amount = 990m, PaymentStatus = PurchasePaymentStatus.Paid, AgentSubscriptionId = current.AgentSubscriptionId,
-            AsaasPaymentId = "pay_renewal", PaidAt = Now.AddHours(-2), AppliedAt = Now.AddHours(-2), CreatedAt = Now.AddHours(-3),
+            GatewayPaymentId = "pay_renewal", PaidAt = Now.AddHours(-2), AppliedAt = Now.AddHours(-2), CreatedAt = Now.AddHours(-3),
             UserId = OwnerId, Agent = _ctx.Agent
         });
         await _ctx.TokenLotRepo.AddRangeAsync(new[]
@@ -263,7 +263,7 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal(967m, upgrade.Amount);
         Assert.Equal(1990m, upgrade.ListAmount);
         Assert.Equal(1023m, upgrade.ProrationCredit);
-        Assert.Equal(1990m, _ctx.Subscriptions.Items.Single(x => x.AsaasSubscriptionId == "sub_new").Value);
+        Assert.Equal(1990m, _ctx.Subscriptions.Items.Single(x => x.GatewaySubscriptionId == "sub_new").Value);
         Assert.Equal(PlanKeys.BusinessBI, _ctx.Agent.PlanKey);
         // A confirmacao revoga (Replaced) o lote agendado da renovacao abatida, pelo ReplacePlanLotsAsync.
         Assert.Equal(TokenLotRevokeReason.Replaced, scheduledLot.RevokeReason);
@@ -280,7 +280,7 @@ public class SubscriptionCheckoutServiceTest
     public async Task Start_ShouldKeepTheCurrentSubscription_WhileTheNewOneIsPending()
     {
         _ctx.Agent.PlanKey = PlanKeys.Pro;
-        var current = _ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
+        var current = _ctx.SeedSubscription(PlanKeys.Pro, gatewayId: "sub_old");
         FirstChargeIs(AsaasPaymentStatus.PENDING, 990m, AsaasBillingType.PIX);
 
         await Start(payment: Pix(), ip: null);
@@ -318,11 +318,11 @@ public class SubscriptionCheckoutServiceTest
     [Fact]
     public async Task Start_ShouldReturnConflict_WhileAnotherSubscriptionAwaitsPayment()
     {
-        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_p");
+        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_p");
         var open = _ctx.Purchases.Seed(new AgentPurchase
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, ToPlanKey = PlanKeys.Max, Amount = 2500m,
-            PaymentStatus = PurchasePaymentStatus.Pending, PaymentMethod = PaymentMethod.Pix, AsaasPaymentId = "pay_p",
+            PaymentStatus = PurchasePaymentStatus.Pending, PaymentMethod = PaymentMethod.Pix, GatewayPaymentId = "pay_p",
             AgentSubscriptionId = pending.AgentSubscriptionId, CreatedAt = Now.AddMinutes(-2)
         });
         _ctx.AsaasMock.Setup(a => a.GetPaymentAsync("pay_p", It.IsAny<CancellationToken>()))
@@ -338,11 +338,11 @@ public class SubscriptionCheckoutServiceTest
     [Fact]
     public async Task Start_ShouldDiscardAPendingSubscription_WhoseFirstChargeExpired()
     {
-        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_p");
+        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_p");
         _ctx.Purchases.Seed(new AgentPurchase
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, ToPlanKey = PlanKeys.Max, Amount = 2500m,
-            PaymentStatus = PurchasePaymentStatus.Pending, PaymentMethod = PaymentMethod.Pix, AsaasPaymentId = "pay_p",
+            PaymentStatus = PurchasePaymentStatus.Pending, PaymentMethod = PaymentMethod.Pix, GatewayPaymentId = "pay_p",
             AgentSubscriptionId = pending.AgentSubscriptionId, CreatedAt = Now.AddDays(-2)
         });
         _ctx.AsaasMock.Setup(a => a.GetPaymentAsync("pay_p", It.IsAny<CancellationToken>()))
@@ -415,13 +415,13 @@ public class SubscriptionCheckoutServiceTest
     private void WithStoredCustomer()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
     }
 
     private void SeedSavedCard() =>
         _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
         {
-            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
             CreatedAt = Now.AddDays(-3)
         });
 
@@ -519,7 +519,7 @@ public class SubscriptionCheckoutServiceTest
     {
         var store = WithSaveCardStore();
         _ctx.Agent.PlanKey = PlanKeys.Pro;
-        _ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
+        _ctx.SeedSubscription(PlanKeys.Pro, gatewayId: "sub_old");
         FirstTokenChargeIs(AsaasPaymentStatus.AWAITING_RISK_ANALYSIS);
         await Start(payment: CardToSave());
         var purchase = _ctx.Purchases.Items.Single(p => p.SavedCardOnPurchase);
@@ -529,7 +529,7 @@ public class SubscriptionCheckoutServiceTest
             AsaasWebhookEvents.PAYMENT_REPROVED_BY_RISK_ANALYSIS);
 
         Assert.Equal(PurchasePaymentStatus.Refused, purchase.PaymentStatus);
-        Assert.Equal(AgentSubscriptionStatus.Failed, _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new").Status);
+        Assert.Equal(AgentSubscriptionStatus.Failed, _ctx.Subscriptions.Items.Single(s => s.GatewaySubscriptionId == "sub_new").Status);
         Assert.Empty(store);
     }
 
@@ -543,7 +543,7 @@ public class SubscriptionCheckoutServiceTest
         _ctx.Time.Advance(TimeSpan.FromMinutes(3));
         store[OwnerId] = new UserSavedCard
         {
-            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:tok_outro", Brand = "VISA", Last4 = "4242",
+            UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = "enc:tok_outro", Brand = "VISA", Last4 = "4242",
             CreatedAt = _ctx.Time.UtcNow, UpdatedAt = _ctx.Time.UtcNow
         };
 
@@ -598,7 +598,7 @@ public class SubscriptionCheckoutServiceTest
         WithStoredCustomer();
         SeedSavedCard();
         _ctx.Agent.PlanKey = PlanKeys.Pro;
-        var current = _ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
+        var current = _ctx.SeedSubscription(PlanKeys.Pro, gatewayId: "sub_old");
         FirstTokenChargeIs(AsaasPaymentStatus.CONFIRMED);
 
         var checkout = await Start(payment: SavedCard());
@@ -616,7 +616,7 @@ public class SubscriptionCheckoutServiceTest
         Assert.True(purchase.PaidWithSavedCard);
         Assert.Equal("4242", purchase.CardLast4);
         Assert.Equal("VISA", purchase.CardBrand);
-        var created = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        var created = _ctx.Subscriptions.Items.Single(s => s.GatewaySubscriptionId == "sub_new");
         Assert.Equal("4242", created.CardLast4);
         Assert.Equal(AgentSubscriptionStatus.Replaced, current.Status);
         Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
@@ -667,7 +667,7 @@ public class SubscriptionCheckoutServiceTest
 
         await Assert.ThrowsAsync<SavedCardUnavailableException>(() => Start(payment: SavedCard()));
 
-        Assert.Null(_ctx.Owner.AsaasCustomerId);
+        Assert.Null(_ctx.Owner.GatewayCustomerId);
         Assert.Equal(AgentSubscriptionStatus.Failed, _ctx.Subscriptions.Items.Single().Status);
         Assert.Equal(PurchasePaymentStatus.Canceled, _ctx.Purchases.Items.Single().PaymentStatus);
         _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(OwnerId), Times.Once);
@@ -690,12 +690,12 @@ public class SubscriptionCheckoutServiceTest
         _ctx.Agent.BillingCycle = BillingCycle.Monthly;
         _ctx.Agent.PlanStartedAt = PeriodStart;
         _ctx.Agent.PlanRenewsAt = PeriodEnd;
-        var current = _ctx.SeedSubscription(planKey, asaasId: "sub_old");
+        var current = _ctx.SeedSubscription(planKey, gatewayId: "sub_old");
         var paid = _ctx.Purchases.Seed(new AgentPurchase
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, FromPlanKey = PlanKeys.Free, ToPlanKey = planKey,
             BillingCycle = BillingCycle.Monthly, Amount = amount, PaymentStatus = PurchasePaymentStatus.Paid,
-            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = "pay_old", AgentSubscriptionId = current.AgentSubscriptionId,
+            PaymentMethod = PaymentMethod.CreditCard, GatewayPaymentId = "pay_old", AgentSubscriptionId = current.AgentSubscriptionId,
             UserId = OwnerId, CreatedAt = PeriodStart, PaidAt = PeriodStart, AppliedAt = PeriodStart, Agent = _ctx.Agent
         });
         var lot = new AgentTokenLot
@@ -714,7 +714,7 @@ public class SubscriptionCheckoutServiceTest
         {
             AgentId = AgentId, Type = PurchaseType.Renewal, FromPlanKey = subscription.PlanKey, ToPlanKey = toPlan,
             BillingCycle = BillingCycle.Monthly, Amount = amount, PaymentStatus = PurchasePaymentStatus.Paid,
-            PaymentMethod = PaymentMethod.CreditCard, AsaasPaymentId = $"pay_r{_ctx.Purchases.Items.Count}",
+            PaymentMethod = PaymentMethod.CreditCard, GatewayPaymentId = $"pay_r{_ctx.Purchases.Items.Count}",
             AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId, CreatedAt = paidAt.AddDays(-1), PaidAt = paidAt,
             ApplyAt = _ctx.Agent.PlanRenewsAt, Agent = _ctx.Agent
         });
@@ -723,7 +723,7 @@ public class SubscriptionCheckoutServiceTest
 
     private AgentPurchase NewPurchase() =>
         _ctx.Purchases.Items.Single(p => p.AgentSubscriptionId != null
-            && _ctx.Subscriptions.Items.Single(s => s.AgentSubscriptionId == p.AgentSubscriptionId).AsaasSubscriptionId == "sub_new");
+            && _ctx.Subscriptions.Items.Single(s => s.AgentSubscriptionId == p.AgentSubscriptionId).GatewaySubscriptionId == "sub_new");
 
     private void VerifyFullValueSent(string nextDueDate, decimal fullValue, Times times) =>
         _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync("sub_new",
@@ -760,7 +760,7 @@ public class SubscriptionCheckoutServiceTest
 
         Assert.Equal(663.34m, _sent!.Value);
         Assert.Equal(AsaasCycle.MONTHLY, _sent.Cycle);
-        var subscription = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        var subscription = _ctx.Subscriptions.Items.Single(s => s.GatewaySubscriptionId == "sub_new");
         Assert.Equal(990m, subscription.Value);
         Assert.Equal(AgentSubscriptionStatus.Pending, subscription.Status);
         // Ainda sem confirmacao: o valor no Asaas nao e mexido.
@@ -780,7 +780,7 @@ public class SubscriptionCheckoutServiceTest
         var purchase = NewPurchase();
         Assert.Equal(PurchasePaymentStatus.Paid, purchase.PaymentStatus);
         Assert.Equal(663.34m, purchase.Amount);
-        var subscription = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        var subscription = _ctx.Subscriptions.Items.Single(s => s.GatewaySubscriptionId == "sub_new");
         Assert.Equal(AgentSubscriptionStatus.Active, subscription.Status);
         Assert.Equal(990m, subscription.Value);
         // Periodo novo a partir da confirmacao (08/12): V = 07/01; as proximas cobrancas voltam ao valor cheio.
@@ -807,7 +807,7 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal(AgentSubscriptionStatus.Replaced, current.Status);
         Assert.Null(current.ScheduledPlanKey);
         Assert.Null(current.ScheduledBillingCycle);
-        var subscription = _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new");
+        var subscription = _ctx.Subscriptions.Items.Single(s => s.GatewaySubscriptionId == "sub_new");
         Assert.Null(subscription.ScheduledPlanKey);
         Assert.Equal(PlanKeys.Business, _ctx.Agent.PlanKey);
         _ctx.AsaasMock.Verify(a => a.DeleteSubscriptionAsync("sub_old", It.IsAny<CancellationToken>()), Times.Once);
@@ -857,7 +857,7 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal(446.66m, purchase.ProrationCredit);
         Assert.Equal(5.00m, purchase.Amount);
         Assert.Equal(5.00m, _sent!.Value);
-        Assert.Equal(450m, _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new").Value);
+        Assert.Equal(450m, _ctx.Subscriptions.Items.Single(s => s.GatewaySubscriptionId == "sub_new").Value);
         Assert.Contains(_ctx.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.Text.Contains("se perde"));
     }
 
@@ -893,6 +893,6 @@ public class SubscriptionCheckoutServiceTest
         Assert.Equal(8844m, purchase.Amount);
         Assert.Equal(8844m, _sent!.Value);
         Assert.Equal(AsaasCycle.YEARLY, _sent.Cycle);
-        Assert.Equal(9504m, _ctx.Subscriptions.Items.Single(s => s.AsaasSubscriptionId == "sub_new").Value);
+        Assert.Equal(9504m, _ctx.Subscriptions.Items.Single(s => s.GatewaySubscriptionId == "sub_new").Value);
     }
 }

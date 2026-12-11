@@ -133,10 +133,10 @@ public class PaymentReconciliationService : BackgroundService
                 var apply = scope.ServiceProvider.GetRequiredService<PaymentApplyService>();
 
                 var purchase = await purchases.GetByIdAsync(id);
-                if (purchase is not { PaymentStatus: PurchasePaymentStatus.Pending } || string.IsNullOrWhiteSpace(purchase.AsaasPaymentId))
+                if (purchase is not { PaymentStatus: PurchasePaymentStatus.Pending } || string.IsNullOrWhiteSpace(purchase.GatewayPaymentId))
                     continue;
 
-                var remote = await asaas.GetPaymentAsync(purchase.AsaasPaymentId, cancellationToken);
+                var remote = await asaas.GetPaymentAsync(purchase.GatewayPaymentId, cancellationToken);
                 var outcome = await apply.SyncAsync(purchase, remote);
                 if (outcome == PaymentEventOutcomes.Applied)
                     changed++;
@@ -226,13 +226,13 @@ public class PaymentReconciliationService : BackgroundService
 
         var subscription = await subscriptions.GetByIdAsync(subscriptionId);
         if (subscription is not { Status: AgentSubscriptionStatus.Active or AgentSubscriptionStatus.Overdue }
-            || string.IsNullOrWhiteSpace(subscription.AsaasSubscriptionId))
+            || string.IsNullOrWhiteSpace(subscription.GatewaySubscriptionId))
             return;
 
-        var list = await asaas.ListSubscriptionPaymentsAsync(subscription.AsaasSubscriptionId, cancellationToken);
+        var list = await asaas.ListSubscriptionPaymentsAsync(subscription.GatewaySubscriptionId, cancellationToken);
         foreach (var payment in list.Data.Where(p => !p.Deleted && !string.IsNullOrWhiteSpace(p.Id)))
         {
-            if (AsaasPaymentStatus.IsReversed(payment.Status) || await purchases.GetByAsaasPaymentIdAsync(payment.Id) != null)
+            if (AsaasPaymentStatus.IsReversed(payment.Status) || await purchases.GetByGatewayPaymentIdAsync(payment.Id) != null)
                 continue;
 
             var purchase = await hook.ResolveSubscriptionPurchaseAsync(AsaasWebhookEvents.PAYMENT_CREATED, payment, cancellationToken);

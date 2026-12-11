@@ -105,6 +105,170 @@ public class AsaasAppService : IAsaasAppService
     public Task<AsaasBoletoInfo> GetBoletoAsync(string paymentId, CancellationToken cancellationToken = default)
         => SendAsync<AsaasBoletoInfo>(HttpMethod.Get, $"payments/{Escape(paymentId)}/identificationField", null, cancellationToken);
 
+    // ---------- PDF do boleto (feature 038) ----------
+
+    /// <summary>
+    /// Baixa o PDF do boleto (research R1). A URL vem do proprio provedor, mas so e seguida se for https em asaas.com
+    /// ou *.asaas.com, na porta padrao (protecao contra SSRF). Redirecionamentos sao seguidos a mao (no maximo 3) e
+    /// cada destino e validado antes de ser requisitado. A URL e publica:
+    /// o header access_token nao e enviado. Limite de 5 MB e conteudo comecando com %PDF. Nunca loga a URL.
+    /// </summary>
+    public async Task<byte[]?> DownloadBankSlipAsync(string bankSlipUrl, CancellationToken cancellationToken = default)
+    {
+        if (!_settings.IsConfigured)
+            throw AsaasException.NotConfigured();
+
+        if (!TryParseAllowedBankSlipUrl(bankSlipUrl, out var uri))
+        {
+            _logger.LogWarning("Asaas ({Environment}) PDF do boleto recusado: endereço fora da lista permitida.", _settings.Environment);
+            return null;
+        }
+
+        // Cliente sem redirecionamento automatico: cada 3xx e validado aqui ANTES de requisitar o novo destino.
+        var client = _httpClientFactory.CreateClient(BANK_SLIP_HTTP_CLIENT_NAME);
+
+        // Timeout do corpo tambem: com ResponseHeadersRead o HttpClient.Timeout so cobre ate os headers.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(_settings.TimeoutSeconds > 0 ? _settings.TimeoutSeconds : 30));
+
+        try
+        {
+            using var response = await SendBankSlipRequestAsync(client, uri, timeout.Token);
+            if (response == null)
+                return null;
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                _logger.LogWarning("Asaas ({Environment}) PDF do boleto não encontrado (HTTP 404).", _settings.Environment);
+                return null;
+            }
+            if (!response.IsSuccessStatusCode)
+                throw await BuildExceptionAsync(HttpMethod.Get, BANK_SLIP_ROUTE_FOR_LOG, response, timeout.Token);
+
+            if (response.Content.Headers.ContentLength is long length && length > MAX_BANK_SLIP_BYTES)
+            {
+                _logger.LogWarning("Asaas ({Environment}) PDF do boleto recusado: {Length} bytes (limite {Limit}).",
+                    _settings.Environment, length, MAX_BANK_SLIP_BYTES);
+                return null;
+            }
+
+            var bytes = await ReadLimitedAsync(response.Content, MAX_BANK_SLIP_BYTES, timeout.Token);
+            if (bytes == null)
+            {
+                _logger.LogWarning("Asaas ({Environment}) PDF do boleto recusado: maior que {Limit} bytes.", _settings.Environment, MAX_BANK_SLIP_BYTES);
+                return null;
+            }
+            if (!StartsWithPdfSignature(bytes))
+            {
+                _logger.LogWarning("Asaas ({Environment}) PDF do boleto recusado: o arquivo não é um PDF.", _settings.Environment);
+                return null;
+            }
+
+            _logger.LogDebug("Asaas ({Environment}) PDF do boleto baixado ({Length} bytes).", _settings.Environment, bytes.Length);
+            return bytes;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("Asaas ({Environment}) GET {Route} falhou: {Error}", _settings.Environment, BANK_SLIP_ROUTE_FOR_LOG, ex.GetType().Name);
+            throw new AsaasException("Asaas indisponível no momento.", inner: ex);
+        }
+    }
+
+    /// <summary>
+    /// GET do PDF seguindo redirecionamentos a mao (no maximo <see cref="MAX_BANK_SLIP_REDIRECTS"/>). Cada Location
+    /// e resolvido contra a URI atual e validado antes de qualquer requisicao ao novo destino. Devolve nulo (com log,
+    /// sem a URL) se o destino sair da lista, se faltar Location ou se passar do limite de redirecionamentos.
+    /// </summary>
+    private async Task<HttpResponseMessage?> SendBankSlipRequestAsync(HttpClient client, Uri uri, CancellationToken cancellationToken)
+    {
+        var current = uri;
+        for (var redirects = 0; ; redirects++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            request.Headers.Accept.ParseAdd("application/pdf");
+            var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+            if (!IsRedirect(response.StatusCode))
+                return response;
+
+            var location = response.Headers.Location;
+            response.Dispose();
+
+            if (location == null)
+            {
+                _logger.LogWarning("Asaas ({Environment}) PDF do boleto recusado: redirecionamento sem Location.", _settings.Environment);
+                return null;
+            }
+            if (redirects >= MAX_BANK_SLIP_REDIRECTS)
+            {
+                _logger.LogWarning("Asaas ({Environment}) PDF do boleto recusado: mais de {Limit} redirecionamentos.",
+                    _settings.Environment, MAX_BANK_SLIP_REDIRECTS);
+                return null;
+            }
+
+            var next = location.IsAbsoluteUri ? location : new Uri(current, location);
+            if (!IsAllowedBankSlipUri(next))
+            {
+                _logger.LogWarning("Asaas ({Environment}) PDF do boleto recusado: redirecionado para fora da lista permitida.", _settings.Environment);
+                return null;
+            }
+            current = next;
+        }
+    }
+
+    private static bool IsRedirect(HttpStatusCode status) => status is
+        HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+        or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+
+    /// <summary>Cliente HTTP do download do PDF do boleto: sem redirecionamento automatico (feature 038).</summary>
+    public const string BANK_SLIP_HTTP_CLIENT_NAME = "AsaasBankSlip";
+    /// <summary>Maximo de redirecionamentos seguidos no download do PDF do boleto.</summary>
+    public const int MAX_BANK_SLIP_REDIRECTS = 3;
+    /// <summary>Limite do PDF do boleto (research R1).</summary>
+    public const int MAX_BANK_SLIP_BYTES = 5 * 1024 * 1024;
+    private const string BANK_SLIP_HOST = "asaas.com";
+    // Rota fixa nos logs: a URL do boleto nunca e logada.
+    private const string BANK_SLIP_ROUTE_FOR_LOG = "bankSlip";
+    private static readonly byte[] PDF_SIGNATURE = "%PDF"u8.ToArray();
+
+    private static bool TryParseAllowedBankSlipUrl(string? url, out Uri uri)
+    {
+        uri = null!;
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var parsed))
+            return false;
+        if (!IsAllowedBankSlipUri(parsed))
+            return false;
+        uri = parsed;
+        return true;
+    }
+
+    private static bool IsAllowedBankSlipUri(Uri uri) =>
+        uri.IsAbsoluteUri
+        && uri.Scheme == Uri.UriSchemeHttps
+        && uri.IsDefaultPort
+        && string.IsNullOrEmpty(uri.UserInfo)
+        && (string.Equals(uri.Host, BANK_SLIP_HOST, StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith("." + BANK_SLIP_HOST, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Le no maximo <paramref name="limit"/> + 1 bytes; acima do limite devolve nulo.</summary>
+    private static async Task<byte[]?> ReadLimitedAsync(HttpContent content, int limit, CancellationToken cancellationToken)
+    {
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > limit)
+                return null;
+            buffer.Write(chunk, 0, read);
+        }
+        return buffer.ToArray();
+    }
+
+    private static bool StartsWithPdfSignature(byte[] bytes) =>
+        bytes.Length >= PDF_SIGNATURE.Length && bytes.AsSpan(0, PDF_SIGNATURE.Length).SequenceEqual(PDF_SIGNATURE);
+
     // ---------- Assinaturas ----------
 
     public async Task<AsaasSubscriptionInfo> CreateSubscriptionAsync(AsaasSubscriptionRequest request, CancellationToken cancellationToken = default)

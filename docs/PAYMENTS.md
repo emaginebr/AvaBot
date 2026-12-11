@@ -3,10 +3,11 @@
 > Cobrança dos planos e dos pacotes de tokens pelo Asaas: formas de pagamento, preço dos tokens,
 > assinatura recorrente com períodos de 30 dias, conta congelada no atraso, cartão de crédito salvo,
 > avisos (webhook) e conciliação, dados sensíveis, configuração e testes no Sandbox, com o crédito
-> proporcional do upgrade e a renovação paga aguardando o fim do período (features 032, 033, 034 e 035).
+> proporcional do upgrade, a renovação paga aguardando o fim do período e o provedor invisível para o
+> usuário final (features 032, 033, 034, 035 e 038).
 
 **Created:** 2026-12-08
-**Last Updated:** 2026-12-09
+**Last Updated:** 2026-12-10
 
 ---
 
@@ -46,6 +47,13 @@ Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails 
 > **Feature 036.** O wizard do primeiro agente usa o mesmo checkout com a origem `primeiro-agente`,
 > sem mudança de regra nem de API. Veja [Primeiro agente](#primeiro-agente-origem-primeiro-agente).
 
+> **Feature 038.** O provedor de pagamentos fica **invisível** para o usuário final: nenhum nome, id
+> ou URL dele em telas, emails, mensagens, rotas públicas e respostas da API. O PDF do boleto passa a
+> ser baixado pela própria API (`GET purchases/{purchaseId}/boleto`), o webhook muda para
+> `POST /api/webhooks/payments`, os secrets passam a `AVABOT_PAYMENT_*` / `AVABOT_HOMOLOG_PAYMENT_*` e
+> as colunas com ids do provedor passam a `gateway_*` (migração `NeutralPaymentGatewayNames`), sem
+> mudança de regra de cobrança. Veja [Provedor invisível](#provedor-invisível).
+
 ---
 
 ## Formas de pagamento
@@ -53,20 +61,21 @@ Regras de plano, tokens e histórico de compras em [PLANS.md](PLANS.md). Emails 
 | Forma | Chave | Como aparece no painel | Prazo | Liberação |
 |---|---|---|---|---|
 | PIX | `pix` | QR Code, "Copiar código PIX", valor e validade | 24 horas | na confirmação (segundos) |
-| Boleto | `boleto` | linha digitável, "Baixar boleto (PDF)" e vencimento | vence em 3 dias corridos; compensação em até 3 dias úteis | na compensação |
+| Boleto | `boleto` | linha digitável, "Baixar boleto (PDF)" (baixado pela API do AvaBot, feature 038) e vencimento | vence em 3 dias corridos; compensação em até 3 dias úteis | na compensação |
 | Cartão de crédito | `credit_card` | formulário no próprio diálogo de pagamento, ou o cartão salvo da conta (feature 034) | à vista, sem parcelamento | na hora, se aprovado |
 
 - **Sem redirecionamento**: nenhuma página do Asaas é aberta, nem em nova aba nem em quadro embutido.
   No cartão, a pessoa preenche número, nome impresso, validade, CVV e os dados do titular (nome, email,
   CPF ou CNPJ, CEP, número do endereço e telefone) no painel do AvaBot. Com um
-  [cartão salvo](#cartão-salvo), ela só confirma o pagamento. O único link externo é o PDF do
-  boleto, para baixar; ele não é uma página de pagamento.
+  [cartão salvo](#cartão-salvo), ela só confirma o pagamento. Desde a feature 038 não há **nenhum**
+  link externo: o PDF do boleto também é entregue pela API do AvaBot
+  (`GET purchases/{purchaseId}/boleto`), e o navegador não acessa nenhum domínio do provedor.
 - **Cartão de débito: fora por ora.** No Asaas, o débito só funciona na fatura hospedada por ele, o
   que contraria a regra de não redirecionar. Fica para uma feature futura.
 - **CPF ou CNPJ**: o Asaas exige o documento do pagador. Ele é pedido no primeiro pagamento, validado
   pelo dígito verificador, guardado no cadastro do usuário e sempre devolvido mascarado
   (`***.456.789-**`).
-- **Cliente no Asaas**: criado uma vez por usuário e reaproveitado (`asaas_customer_id`). Sem ele, a
+- **Cliente no Asaas**: criado uma vez por usuário e reaproveitado (`gateway_customer_id`). Sem ele, a
   API busca o cliente pelo CPF ou CNPJ e, se não achar, cria. O cliente é criado com
   `notificationDisabled: true`, porque quem avisa o dono é o AvaBot, não o Asaas.
 - **Duplo clique ou duas abas**: cada compra tem no máximo uma cobrança ativa. Um pedido repetido do
@@ -110,7 +119,7 @@ usuário** (índice único `ux_user_saved_cards_user` em `user_id`):
 |---|---|
 | `saved_card_id` | identificador |
 | `user_id` | dono do cartão (`avabot_users`) |
-| `asaas_customer_id` | cliente do Asaas que gerou o token |
+| `gateway_customer_id` | cliente do Asaas que gerou o token (era `asaas_customer_id` até a feature 038) |
 | `token_encrypted` | `creditCardToken` do Asaas **cifrado com o `ISecretProtector`** (AES-GCM, a mesma chave das credenciais de integrações) |
 | `brand` | bandeira normalizada em maiúsculas (ex.: `MASTERCARD`) |
 | `last4` | 4 últimos dígitos |
@@ -216,7 +225,7 @@ salvo é apagado:
 - na **troca do CPF/CNPJ** de pagador (`PUT me/billing-profile` ou um pagamento com outro documento);
 - na **troca do cliente do Asaas** (outro cliente associado à conta, ou o cliente apagado no Asaas e
   esquecido pela API);
-- quando a cobrança com `useSavedCard` encontra um `asaas_customer_id` diferente do atual;
+- quando a cobrança com `useSavedCard` encontra um `gateway_customer_id` diferente do atual;
 - quando a **compra que salvou o cartão** (`saved_card_on_purchase`), aceita como pendente, fecha depois
   **sem pagamento**: recusada, reprovada na análise de risco, cancelada ou vencida, pelo aviso do Asaas,
   pela conciliação ou pelo dono. Na assinatura nova ou no upgrade, vale a compra da primeira cobrança.
@@ -688,17 +697,22 @@ não mudam**: é o mesmo checkout da assinatura (dados do pagador, PIX, boleto, 
 
 ## Avisos do Asaas (webhook)
 
-### `POST /api/webhooks/asaas`
+### `POST /api/webhooks/payments`
 
-- **Rota anônima**, autenticada pelo header **`asaas-access-token`**, comparado em tempo constante com
+Desde a feature 038 o endereço é neutro (`PaymentWebhookController`, `[Route("webhooks/payments")]`).
+O endereço antigo `/api/webhooks/asaas` **deixou de existir** (`404`), sem período de transição: os
+avisos perdidos entre a publicação e o recadastro no painel do provedor são recuperados pela
+[conciliação](#conciliação) em até 30 minutos.
+
+- **Rota anônima**, autenticada pelo header **`asaas-access-token`** (nome definido pelo provedor), comparado em tempo constante com
   `Asaas:WebhookToken`. Ausente ou errado (ou sem `WebhookToken` configurado, como no pagamento
   desligado): `401`, sem ler o corpo.
 - O corpo tem limite de 256 KB. Um corpo inválido é ignorado com `200`.
 - **Idempotência**: cada aviso é registrado em `avabot_payment_events` (`outcome = received`) antes de
-  ser processado, com índice único em `asaas_event_id`. Um evento repetido responde `200` e não faz
+  ser processado, com índice único em `gateway_event_id`. Um evento repetido responde `200` e não faz
   nada (`outcome = duplicate`). No fim, o resultado substitui o `received`.
 - Só eventos `PAYMENT_*` com id de cobrança são processados; os demais ficam `ignored`. A compra é
-  achada pelo `asaas_payment_id`, pelo `externalReference` (`purchase:{id}`, se a gravação do id foi
+  achada pelo `gateway_payment_id`, pelo `externalReference` (`purchase:{id}`, se a gravação do id foi
   interrompida) ou, numa cobrança de assinatura, pela assinatura (`agent-subscription:{id}`).
 - **Conferência antes de aplicar**: antes de liberar qualquer coisa, a API consulta a cobrança no
   Asaas (`GET payments/{id}`) e confere a situação e o valor. O corpo do aviso nunca é usado sozinho
@@ -740,7 +754,7 @@ sequenceDiagram
     API->>Asaas: busca ou cria o cliente (CPF ou CNPJ)
     API->>Asaas: POST payments (billingType PIX, R$ 24,75)
     Asaas-->>API: pay_... (PENDING)
-    API->>DB: compra "Aguardando pagamento" com asaas_payment_id
+    API->>DB: compra "Aguardando pagamento" com gateway_payment_id
     API->>Asaas: GET payments/{id}/pixQrCode
     API-->>Painel: 201 PaymentCheckoutInfo (QR Code, copia e cola, validade)
     loop a cada 3 s, por até 30 min
@@ -748,7 +762,7 @@ sequenceDiagram
         API-->>Painel: status pending
     end
     Dono->>Asaas: paga o PIX no aplicativo do banco
-    Asaas->>API: POST /api/webhooks/asaas (asaas-access-token, PAYMENT_RECEIVED)
+    Asaas->>API: POST /api/webhooks/payments (asaas-access-token, PAYMENT_RECEIVED)
     API->>API: confere o token em tempo constante
     API->>DB: grava o evento em avabot_payment_events (índice único)
     API->>Asaas: GET payments/{id} (confere situação e valor)
@@ -796,11 +810,14 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 | Dado | Onde | Observação |
 |---|---|---|
 | Bandeira e 4 últimos dígitos do cartão | `avabot_agent_purchases.card_brand` / `card_last4`, `avabot_agent_subscriptions.card_brand` / `card_last4`, `avabot_user_saved_cards.brand` / `last4` | devolvidos pelo Asaas; aparecem só no histórico, na assinatura, no checkout e em "Minha conta" |
-| Token do cartão salvo, **só com consentimento** (feature 034) | `avabot_user_saved_cards.token_encrypted` | `creditCardToken` do Asaas cifrado com o `ISecretProtector`, ligado ao `asaas_customer_id`; um por usuário; nunca devolvido nem logado |
+| Token do cartão salvo, **só com consentimento** (feature 034) | `avabot_user_saved_cards.token_encrypted` | `creditCardToken` do Asaas cifrado com o `ISecretProtector`, ligado ao `gateway_customer_id`; um por usuário; nunca devolvido nem logado |
 | CPF ou CNPJ do pagador | `avabot_users.cpf_cnpj` (só dígitos) | sempre devolvido e logado mascarado |
-| Id do cliente no Asaas | `avabot_users.asaas_customer_id` | `cus_...`; limpo se o Asaas responder 404 |
-| Ids da cobrança e da assinatura | `asaas_payment_id`, `asaas_subscription_id` | `pay_...`, `sub_...` |
-| Avisos recebidos | `avabot_payment_events` | só id, tipo, id da cobrança, resultado e data |
+| Id do cliente no Asaas | `avabot_users.gateway_customer_id` | `cus_...`; limpo se o Asaas responder 404; nunca devolvido ao navegador |
+| Ids da cobrança e da assinatura | `avabot_agent_purchases.gateway_payment_id`, `avabot_agent_subscriptions.gateway_subscription_id` | `pay_...`, `sub_...`; nunca devolvidos ao navegador |
+| Avisos recebidos | `avabot_payment_events` (`gateway_event_id`, `gateway_payment_id`) | só id, tipo, id da cobrança, resultado e data |
+
+Os nomes `gateway_*` vêm da feature 038 (antes, `asaas_*`); veja
+[Nomes neutros no banco](#nomes-neutros-no-banco).
 
 ### O que nunca é guardado
 
@@ -837,6 +854,91 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 
 ---
 
+## Provedor invisível
+
+Feature 038, regras da skill `pagamento-asaas`. O usuário final não pode identificar qual provedor de
+pagamentos o AvaBot usa: se uma falha do provedor for divulgada, o AvaBot não deve ser apontável como
+alvo. Este documento é interno e pode continuar citando o Asaas.
+
+### Regras
+
+- **Nada do provedor fora do servidor**: nenhum nome, id (`pay_`, `cus_`, `sub_`, `evt_`) ou URL do
+  provedor em telas, emails, mensagens de erro, rotas públicas e respostas da API (`plans`,
+  `me/billing-profile`, `me/saved-card`, `agents/{id}/token-packs`, `agents/{id}/subscription*`,
+  `agents/{id}/plan*`, `agents/{id}/purchases`, `purchases/{id}/*`).
+- **Textos do painel** falam em **"instituição de pagamento parceira"**:
+
+  | Componente | Texto |
+  |---|---|
+  | `OrderSummary` | "Pagamentos processados por instituição de pagamento parceira, com certificação PCI-DSS. Os dados do cartão são enviados com segurança e não ficam guardados no AvaBot." |
+  | `CreditCardForm` (caixa "Salvar este cartão") | "Guardamos só uma referência segura do cartão, a bandeira e o final. O número e o código de segurança não ficam no AvaBot." |
+  | `PurchaseHistoryTable` | "Pagamentos processados por instituição de pagamento parceira. Os dados do cartão não ficam guardados no AvaBot." |
+
+- **Nenhuma página ou arquivo do provedor** é aberto pelo navegador: o PDF do boleto vem de
+  `GET purchases/{purchaseId}/boleto` (veja [Boleto em PDF](#boleto-em-pdf-feature-038)).
+- **Rota pública neutra**: o webhook é `POST /api/webhooks/payments`.
+- **Secrets neutros e padronizados**: `AVABOT_PAYMENT_*` e `AVABOT_HOMOLOG_PAYMENT_*` (veja
+  [Secrets por ambiente](#secrets-por-ambiente)).
+- **Código do painel** sem o nome do provedor, inclusive em comentários e nomes de tipos.
+- Os erros do provedor continuam virando mensagens fixas, sem citar o provedor.
+- A camada de integração do servidor mantém o nome do provedor, como manda a skill `dotnet-asaas`:
+  `AsaasSettings`, `IAsaasAppService`, DTOs em `AvaBot.DTO.Asaas`, seção `Asaas` e variáveis
+  `Asaas__*` do container.
+
+### Nomes neutros no banco
+
+Migração `NeutralPaymentGatewayNames`, só com `RenameColumn` e `RenameIndex` (valores, tipos,
+tamanhos, nulidade e unicidade preservados; nenhum dado copiado):
+
+| Tabela | Antes | Agora |
+|---|---|---|
+| `avabot_users` | `asaas_customer_id` | `gateway_customer_id` |
+| `avabot_user_saved_cards` | `asaas_customer_id` | `gateway_customer_id` |
+| `avabot_agent_purchases` | `asaas_payment_id` | `gateway_payment_id` |
+| `avabot_agent_subscriptions` | `asaas_subscription_id` | `gateway_subscription_id` |
+| `avabot_payment_events` | `asaas_event_id` | `gateway_event_id` |
+| `avabot_payment_events` | `asaas_payment_id` | `gateway_payment_id` |
+
+| Índice antigo | Índice novo | Filtro |
+|---|---|---|
+| `ux_agent_purchases_asaas_payment` | `ux_agent_purchases_gateway_payment` | `gateway_payment_id IS NOT NULL` |
+| `ux_agent_subscriptions_asaas` | `ux_agent_subscriptions_gateway` | `gateway_subscription_id IS NOT NULL` |
+
+No Domain, as propriedades passam de `Asaas*Id` para `GatewayCustomerId`, `GatewayPaymentId`,
+`GatewaySubscriptionId` e `GatewayEventId`. A `externalReference` enviada ao provedor
+(`purchase:{id}`, `agent-subscription:{id}`) não muda.
+
+### Checagem automática
+
+- **Backend**: `ProviderNeutralityTest` (`AvaBot.Tests`) serializa as respostas de checkout,
+  assinatura, histórico, cartão salvo e perfil de pagador montadas com dados simulados do Sandbox e
+  falha se encontrar `asaas` (qualquer caixa), `pay_`, `cus_`, `sub_` ou `evt_`; percorre os DTOs
+  públicos (fora de `AvaBot.DTO.Asaas` e `AvaBot.DTO.Settings`) e falha se um `JsonPropertyName`
+  contiver `asaas` ou `bankSlip`; confere que `webhooks/payments` existe e `webhooks/asaas` não; e
+  confere as mensagens fixas de pagamento.
+- **Frontend**: `frontend/scripts/check-provider-neutrality.mjs` varre `src/` (e `dist/`, quando
+  existir), inclusive comentários, e sai com código 1 listando arquivo e linha. Roda em
+  `npm run lint` (`eslint . && node scripts/check-provider-neutrality.mjs`) e em
+  `npm run check:neutral`. As pipelines rodam o script também **depois do build**, para checar o
+  bundle.
+
+```bash
+cd backend && dotnet test AvaBot.Tests --filter "FullyQualifiedName~ProviderNeutrality"
+cd frontend && npm run lint
+cd frontend && npm run build && npm run check:neutral
+```
+
+### Exposição residual (fora do alcance)
+
+- O **código PIX** e o **boleto** identificam a instituição recebedora: é próprio desses meios.
+- O header **`asaas-access-token`** do webhook tem o nome definido pelo provedor; ele só circula
+  entre o provedor e a API, nunca no navegador.
+- Os **logs do servidor** podem citar o provedor; não chegam ao cliente.
+- Documentos internos (`docs/`, `specs/`, `deploy/`) podem citar o provedor: não são publicados no
+  site.
+
+---
+
 ## Rotas
 
 | Método | Rota | Quem | Descrição |
@@ -852,9 +954,40 @@ minuto, no máximo uma vez a cada 30 segundos por compra (`status_checked_at`).
 | DELETE | `agents/{id}/subscription` | dono | cancela; o plano vale até `endsAt` |
 | PUT | `agents/{id}/subscription/card` | dono | troca o cartão das próximas cobranças; aceita `saveCard` e `useSavedCard` |
 | PUT | `agents/{id}/plan` | dono | downgrade agendado (`scheduled`) ou Gratuito; upgrade responde `402` `payment_required` |
-| GET | `purchases/{purchaseId}/payment` | membros | situação atualizada, PIX ou boleto lidos do Asaas |
+| GET | `purchases/{purchaseId}/payment` | membros | situação atualizada, PIX ou boleto lidos do Asaas; o boleto traz `pdfAvailable`, sem URL (feature 038) |
+| GET | `purchases/{purchaseId}/boleto` | membros | PDF do boleto entregue pela API: `200` `application/pdf`; `400` "Esta compra não tem boleto."; `503` `boleto_unavailable` (feature 038) |
 | POST | `purchases/{purchaseId}/cancel` | dono | cancela uma compra pendente (renovações não: `400`) |
-| POST | `webhooks/asaas` | Asaas (`asaas-access-token`) | avisos de cobrança |
+| POST | `webhooks/payments` | provedor (`asaas-access-token`) | avisos de cobrança (feature 038; antes `webhooks/asaas`, que não existe mais) |
+
+### Boleto em PDF (feature 038)
+
+`GET purchases/{purchaseId}/boleto` (`[Authorize]`, e-mail confirmado):
+
+| Resposta | Quando |
+|---|---|
+| `200` | corpo `application/pdf`, com `Content-Disposition: attachment; filename="boleto-{purchaseId}.pdf"`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff` |
+| `400` | "Esta compra não tem boleto." (outra forma de pagamento ou compra sem cobrança) |
+| `404` | compra inexistente ou de um agente do qual o usuário não é membro |
+| `503` `boleto_unavailable` | "Boleto indisponível no momento. Tente de novo em instantes." (pagamento desligado, cobrança sem PDF, falha ou timeout no provedor, URL fora da lista permitida, arquivo que não é PDF ou maior que 5 MB) |
+
+- A API relê a cobrança no Asaas (`GET payments/{id}`), pega o `bankSlipUrl` e baixa o PDF
+  (`IAsaasAppService.DownloadBankSlipAsync`). Só baixa URL `https` cujo host termina em `asaas.com`
+  (proteção contra SSRF), até 5 MB, com conteúdo começando com `%PDF` e o timeout de
+  `Asaas:TimeoutSeconds`. O PDF não é guardado.
+- O log registra só o `purchaseId`, o id da cobrança e o motivo; nunca a URL do provedor.
+- O `BoletoDisplayInfo` (em `PaymentCheckoutInfo.boleto`) **perdeu `bankSlipUrl`** e ganhou
+  **`pdfAvailable`** (`true` quando o provedor informou um PDF para a cobrança):
+
+  ```json
+  { "identificationField": "23793.38128 60082.677219 63000.063305 9 10230000024750",
+    "pdfAvailable": true, "dueDate": "2026-12-13" }
+  ```
+
+- No painel (`BoletoPanel`), "Baixar boleto (PDF)" é um botão: mostra "Baixando…", busca o PDF com o
+  JWT (`PaymentService.downloadBoleto`), salva por `URL.createObjectURL` e um `<a download>` e revoga
+  a URL. Em erro, um toast com a mensagem da API; a linha digitável continua na tela. Vale no
+  checkout, no "Ver boleto" do histórico (inclusive boletos gerados antes da feature 038) e na página
+  de plano.
 
 ### Campos do cartão salvo (feature 034)
 
@@ -902,6 +1035,8 @@ Respostas de erro (envelope `Result`, código em `erros`):
 | 409 | `subscription_pending` | já existe assinatura pendente | `{ pendingPurchaseId, lostFeatures }` |
 | 409 | `plan_change_confirmation_required` | recursos em uso seriam desligados, sem `confirm` | `{ pendingPurchaseId, lostFeatures }` (no `PUT plan`, o formato da feature 028) |
 | 503 | `payment_unavailable` | pagamento desligado ou erro do Asaas ("Pagamento indisponível no momento.") | — |
+| 400 | — | `GET purchases/{id}/boleto` de uma compra sem boleto: "Esta compra não tem boleto." (feature 038) | — |
+| 503 | `boleto_unavailable` | PDF do boleto não obtido: "Boleto indisponível no momento. Tente de novo em instantes." (feature 038) | — |
 
 Um erro inesperado responde `500` "Não foi possível concluir o pagamento agora. Tente de novo em
 instantes.". Contrato completo em
@@ -960,15 +1095,30 @@ cartão salvo, em [`specs/034-saved-card-checkout/contracts/api.md`](../specs/03
 
 | Ambiente | `Asaas:Environment` | Secrets (GitHub) | Viram |
 |---|---|---|---|
-| Produção | `Production` | `AVABOT_ASAAS_API_KEY`, `AVABOT_ASAAS_WEBHOOK_TOKEN` (environment `production`) | `Asaas__ApiKey`, `Asaas__WebhookToken` |
-| Homologação | `Sandbox` | `AVABOT_HOMOLOG_ASAAS_API_KEY`, `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN` (environment `homolog`) | `Asaas__ApiKey`, `Asaas__WebhookToken` |
+| Produção | `Production` | `AVABOT_PAYMENT_API_KEY`, `AVABOT_PAYMENT_WEBHOOK_TOKEN` (environment `production`) | `Asaas__ApiKey`, `Asaas__WebhookToken` |
+| Homologação | `Sandbox` | `AVABOT_HOMOLOG_PAYMENT_API_KEY`, `AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN` (environment `homolog`) | `Asaas__ApiKey`, `Asaas__WebhookToken` |
 | Development / Docker | `Sandbox` | nenhum (opcional, no terminal ou no `.env`) | — |
 
-- Os secrets são **opcionais**: sem eles, a pipeline passa e o pagamento fica desligado.
+- Desde a feature 038, os secrets têm **nomes neutros**. Os antigos (`AVABOT_ASAAS_API_KEY`,
+  `AVABOT_ASAAS_WEBHOOK_TOKEN`, `AVABOT_HOMOLOG_ASAAS_API_KEY`, `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN`)
+  não são mais lidos. As variáveis do container (`Asaas__*`) não mudam, e
+  `POWERBI_SECRET_ENCRYPTION_KEY` (que cifra o cartão salvo) não foi renomeado.
+- Os secrets são **opcionais**: sem nenhum deles (nem antigo nem novo), a pipeline passa e o
+  pagamento fica desligado.
+- **Só os nomes antigos**: o passo "Validar secrets" das duas pipelines **falha** quando um secret
+  com o nome antigo existe e o novo correspondente não, com uma mensagem que cita o nome novo e nunca
+  o valor (ex.: "Secret AVABOT_ASAAS_API_KEY foi renomeado para AVABOT_PAYMENT_API_KEY. Crie o novo
+  com o mesmo valor e apague o antigo."). Isso evita publicar com o pagamento desligado por
+  esquecimento.
 - A pipeline de produção recusa uma chave que não comece com `$aact_prod_`; a de homologação recusa
   uma chave `$aact_prod_` e valores iguais aos de produção.
 - O webhook é cadastrado no painel do Asaas de cada ambiente (Integrações → Webhooks), com a URL
-  `https://{host}/api/webhooks/asaas`, o token igual ao secret, API v3 e os eventos de cobrança.
+  `https://{host}/api/webhooks/payments`, o token igual ao secret, API v3 e os eventos de cobrança.
+- **Troca da feature 038**, em cada ambiente, no momento da publicação: criar os secrets novos com os
+  mesmos valores dos antigos, apagar os antigos, publicar e trocar a URL do webhook no painel do Asaas
+  para `https://homolog.avabot.net/api/webhooks/payments` (Sandbox) ou
+  `https://avabot.net/api/webhooks/payments` (produção), com o mesmo token. Passo a passo em
+  [`specs/038-payment-provider-neutrality/quickstart.md`](../specs/038-payment-provider-neutrality/quickstart.md).
 - Criar os secrets e cadastrar o webhook exige a confirmação do responsável pela conta. Detalhes do
   deploy em [`deploy/k8s/README.md`](../deploy/k8s/README.md).
 
@@ -980,8 +1130,8 @@ Resumo do [`quickstart.md`](../specs/032-asaas-payments/quickstart.md), em homol
 (`https://homolog.avabot.net`).
 
 **Pré-requisitos**: conta no Sandbox (`https://sandbox.asaas.com`) com chave `$aact_hmlg_...`; os
-secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado com a URL
-`https://homolog.avabot.net/api/webhooks/asaas`; e o deploy em homologação.
+secrets `AVABOT_HOMOLOG_PAYMENT_*` no environment `homolog`; o webhook cadastrado com a URL
+`https://homolog.avabot.net/api/webhooks/payments`; e o deploy em homologação.
 
 | # | Cenário | Resultado esperado |
 |---|---|---|
@@ -990,13 +1140,13 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | 3 | Aviso repetido | reenviar o aviso pelo Sandbox não muda o saldo |
 | 4 | Cartão aprovado | crédito na hora, sem página do Asaas, "Cartão •••• final" no histórico |
 | 5 | Cartão recusado | mensagem de recusa, nada creditado, compra "Recusada" |
-| 6 | Boleto | linha digitável e PDF; confirmar no Sandbox libera o crédito |
+| 6 | Boleto | linha digitável e "Baixar boleto (PDF)", que baixa `boleto-{id}.pdf` pelo AvaBot (feature 038); confirmar no Sandbox libera o crédito |
 | 7 | Assinatura com cartão | Business mensal num agente Basic: plano muda na hora, assinatura "Ativa" |
 | 8 | Assinatura com PIX | Pro com PIX: o plano só muda depois da confirmação |
 | 9 | Downgrade | Business → Pro: sem etapa de pagamento, "Muda para Pro em ...", plano continua Business; a renovação paga antes do vencimento fica "Pagamento confirmado. O Pro passa a valer em ..." e só é aplicada no vencimento (feature 035) |
 | 10 | Cancelamento | "Cancelada — vale até ...", sem cobranças pendentes no Sandbox |
 | 11 | Atraso | depois do vencimento, agente congelado em todos os canais, aviso "Pagar agora" e email `payment-overdue`; pagar reativa com um período novo a partir da confirmação (cenários da feature 033 em [`quickstart.md`](../specs/033-plan-prices-token-expiry/quickstart.md)) |
-| 12 | Webhook sem token | `POST /api/webhooks/asaas` sem o header responde `401` |
+| 12 | Webhook sem token | `POST /api/webhooks/payments` sem o header responde `401`; `POST /api/webhooks/asaas` responde `404` (feature 038) |
 | 13 | Dados sensíveis | o número e o CVV do cartão de teste não aparecem nos logs nem no banco; só bandeira e final (e, com o cartão salvo, o token cifrado) |
 | 14 | Membro | vê assinatura e histórico, sem botões de pagar ou cancelar |
 | 15 | Pagamento desligado | sem os secrets, "Pagamento indisponível no momento."; downgrade e cancelamento funcionam |
@@ -1007,10 +1157,18 @@ secrets `AVABOT_HOMOLOG_ASAAS_*` no environment `homolog`; o webhook cadastrado 
 | 20 | Tokenização indisponível (034) | compra concluída e "Não foi possível salvar o cartão. A compra foi concluída normalmente." |
 | 21 | Upgrade com crédito (035) | Pro no 10º dia do período (10 de 30 usados) → Business: selo "Upgrade", crédito de R$ 132,66 (20 de 30 dias), total R$ 266,34; depois da confirmação, a assinatura no Asaas volta a R$ 399,00 e o histórico mostra "crédito de R$ 132,66" |
 | 22 | Mínimo de cobrança (035) | crédito maior que o preço menos R$ 5,00: total de R$ 5,00 com a nota do mínimo |
+| 23 | Boleto pela API (038) | `GET /api/purchases/{id}/boleto` de uma compra com boleto: `200` com o PDF; na aba Rede do DevTools, só requisições ao `homolog.avabot.net`; "Ver boleto" de uma compra pendente anterior à publicação também baixa pelo AvaBot |
+| 24 | Boleto indisponível (038) | a mesma rota numa compra PIX: `400` "Esta compra não tem boleto."; com o pagamento desligado: `503` `boleto_unavailable` "Boleto indisponível no momento. Tente de novo em instantes." |
+| 25 | Boleto de membro e de estranho (038) | um membro do agente baixa o PDF; um usuário de outra conta recebe `404` |
+| 26 | Neutralidade das telas e respostas (038) | checkout, caixa "Salvar este cartão" e histórico com "instituição de pagamento parceira"; nenhuma resposta com `pay_`, `cus_`, `sub_`, `evt_`, o nome ou o domínio do provedor |
+| 27 | Neutralidade do código (038) | `cd frontend && npm run lint` passa e falha ao inserir o nome do provedor num comentário; depois do build, `npm run check:neutral` não encontra nada em `dist/` |
+| 28 | Secrets antigos (038) | pipeline só com `AVABOT_HOMOLOG_ASAAS_*`: falha em "Validar secrets" citando os nomes novos |
+| 29 | Aviso perdido na troca (038) | PIX pago com o webhook ainda no endereço antigo: a compra fica "Paga" em até 30 minutos pela conciliação |
 
 Cenários do cartão salvo detalhados em
-[`specs/034-saved-card-checkout/quickstart.md`](../specs/034-saved-card-checkout/quickstart.md), e os
-da feature 035 em [`specs/035-plan-change-proration/quickstart.md`](../specs/035-plan-change-proration/quickstart.md). No
+[`specs/034-saved-card-checkout/quickstart.md`](../specs/034-saved-card-checkout/quickstart.md), os
+da feature 035 em [`specs/035-plan-change-proration/quickstart.md`](../specs/035-plan-change-proration/quickstart.md)
+e os da feature 038 em [`specs/038-payment-provider-neutrality/quickstart.md`](../specs/038-payment-provider-neutrality/quickstart.md). No
 cenário 16, procure também o token devolvido pelo Sandbox nos logs da API: ele não deve aparecer.
 
 Busca de vazamento depois dos testes com cartão (cenário 13), trocando pelo número do cartão de teste
@@ -1031,7 +1189,7 @@ LIMIT 20;
 Avisos recebidos e o resultado de cada um:
 
 ```sql
-SELECT received_at, event, asaas_payment_id, outcome
+SELECT received_at, event, gateway_payment_id, outcome
 FROM avabot_payment_events
 ORDER BY received_at DESC
 LIMIT 50;
@@ -1089,5 +1247,13 @@ LIMIT 50;
   [`data-model.md`](../specs/035-plan-change-proration/data-model.md),
   [`contracts/api.md`](../specs/035-plan-change-proration/contracts/api.md),
   [`quickstart.md`](../specs/035-plan-change-proration/quickstart.md)); migração `PlanChangeProration`
+- Provedor invisível, boleto pela API, webhook e secrets neutros:
+  [`specs/038-payment-provider-neutrality/spec.md`](../specs/038-payment-provider-neutrality/spec.md)
+  ([`research.md`](../specs/038-payment-provider-neutrality/research.md),
+  [`data-model.md`](../specs/038-payment-provider-neutrality/data-model.md),
+  [`contracts/api.md`](../specs/038-payment-provider-neutrality/contracts/api.md),
+  [`contracts/ui.md`](../specs/038-payment-provider-neutrality/contracts/ui.md),
+  [`quickstart.md`](../specs/038-payment-provider-neutrality/quickstart.md)); migração
+  `NeutralPaymentGatewayNames`
 - Planos e histórico de compras: [PLANS.md](PLANS.md)
 - Emails: [EMAILS.md](EMAILS.md)

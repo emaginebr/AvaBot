@@ -11,7 +11,7 @@ public interface IAgentSubscriptionRepository<T> where T : class
     /// <summary>A assinatura Pending mais recente do agente.</summary>
     Task<T?> GetPendingByAgentAsync(long agentId);
 
-    Task<T?> GetByAsaasIdAsync(string asaasSubscriptionId);
+    Task<T?> GetByGatewayIdAsync(string gatewaySubscriptionId);
 
     Task<T> AddAsync(T subscription);
 
@@ -26,7 +26,7 @@ public interface IAgentSubscriptionRepository<T> where T : class
     /// <summary>Todas as assinaturas do agente, mais recentes primeiro (poucas por agente).</summary>
     Task<List<T>> ListByAgentAsync(long agentId);
 
-    /// <summary>Assinaturas Active ou Overdue com assinatura no Asaas (conciliacao das renovacoes).</summary>
+    /// <summary>Assinaturas Active ou Overdue com assinatura no provedor de pagamentos (conciliacao das renovacoes).</summary>
     Task<List<T>> ListCurrentAsync();
 
     /// <summary>

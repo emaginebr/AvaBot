@@ -48,7 +48,7 @@ public class UserSavedCardRepository : IUserSavedCardRepository<UserSavedCard>
             }
         }
 
-        existing.AsaasCustomerId = card.AsaasCustomerId;
+        existing.GatewayCustomerId = card.GatewayCustomerId;
         existing.TokenEncrypted = card.TokenEncrypted;
         existing.Brand = card.Brand;
         existing.Last4 = card.Last4;

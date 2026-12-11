@@ -17,21 +17,21 @@ namespace AvaBot.Tests.API.Controllers;
 /// Feature 032 (T019, research R7): o webhook anonimo exige o header asaas-access-token (401 sem processar); com o
 /// token, sempre 200. O corpo nunca e logado.
 /// </summary>
-public class AsaasWebhookControllerTest
+public class PaymentWebhookControllerTest
 {
     private const string WebhookToken = "token-do-webhook-123";
 
     private readonly PaymentTestContext _ctx = new();
 
-    private AsaasWebhookController Create(string? header, string body, string configuredToken = WebhookToken)
+    private PaymentWebhookController Create(string? header, string body, string configuredToken = WebhookToken)
     {
         var settings = Options.Create(new AsaasSettings { ApiKey = "$aact_hmlg_x", WebhookToken = configuredToken });
-        var controller = new AsaasWebhookController(_ctx.Webhook, settings, _ctx.Logger<AsaasWebhookController>());
+        var controller = new PaymentWebhookController(_ctx.Webhook, settings, _ctx.Logger<PaymentWebhookController>());
         var http = new DefaultHttpContext();
         http.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
         http.Request.ContentType = "application/json";
         if (header != null)
-            http.Request.Headers[AsaasWebhookController.TokenHeader] = header;
+            http.Request.Headers[PaymentWebhookController.TokenHeader] = header;
         controller.ControllerContext = new ControllerContext { HttpContext = http };
         return controller;
     }
@@ -122,13 +122,13 @@ public class AsaasWebhookControllerTest
     }
 
     [Fact]
-    public void Controller_ShouldBeAnonymous_WithTheAsaasRoute()
+    public void Controller_ShouldBeAnonymous_WithThePaymentsRoute()
     {
-        var type = typeof(AsaasWebhookController);
+        var type = typeof(PaymentWebhookController);
 
         Assert.NotNull(type.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true).SingleOrDefault());
         var route = Assert.IsType<RouteAttribute>(type.GetCustomAttributes(typeof(RouteAttribute), true).Single());
-        Assert.Equal("webhooks/asaas", route.Template);
-        Assert.Equal("asaas-access-token", AsaasWebhookController.TokenHeader);
+        Assert.Equal("webhooks/payments", route.Template);
+        Assert.Equal("asaas-access-token", PaymentWebhookController.TokenHeader);
     }
 }

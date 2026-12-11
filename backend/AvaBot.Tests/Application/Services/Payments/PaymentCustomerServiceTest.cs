@@ -41,13 +41,13 @@ public class PaymentCustomerServiceTest
     public async Task UpdateProfile_ShouldStoreDigits_ForgetTheCustomer_AndLogMasked()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCnpj;
-        _ctx.Owner.AsaasCustomerId = "cus_old";
+        _ctx.Owner.GatewayCustomerId = "cus_old";
 
         var profile = await Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, "529.982.247-25");
 
         Assert.Equal("***.982.247-**", profile.CpfCnpj);
         Assert.Equal(PaymentTestContext.ValidCpf, _ctx.Owner.CpfCnpj);
-        Assert.Null(_ctx.Owner.AsaasCustomerId);
+        Assert.Null(_ctx.Owner.GatewayCustomerId);
         _ctx.Users.Verify(u => u.UpdateBillingAsync(PaymentTestContext.OwnerId, PaymentTestContext.ValidCpf, null), Times.Once);
         Assert.DoesNotContain(PaymentTestContext.ValidCpf, _ctx.Logs.All);
         Assert.Contains("***.982.247-**", _ctx.Logs.All);
@@ -57,11 +57,11 @@ public class PaymentCustomerServiceTest
     public async Task UpdateProfile_ShouldKeepTheCustomer_WhenTheDocumentIsTheSame()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
 
         await Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, "529.982.247-25");
 
-        Assert.Equal("cus_1", _ctx.Owner.AsaasCustomerId);
+        Assert.Equal("cus_1", _ctx.Owner.GatewayCustomerId);
         _ctx.Users.Verify(u => u.UpdateBillingAsync(It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
     }
 
@@ -81,7 +81,7 @@ public class PaymentCustomerServiceTest
     public async Task EnsureCustomer_ShouldReuseTheStoredCustomer_WithoutCallingTheAsaas()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
 
         var id = await Sut.EnsureCustomerAsync(_ctx.Owner, null);
 
@@ -100,7 +100,7 @@ public class PaymentCustomerServiceTest
 
         Assert.Equal("cus_found", id);
         Assert.Equal(PaymentTestContext.ValidCpf, _ctx.Owner.CpfCnpj);
-        Assert.Equal("cus_found", _ctx.Owner.AsaasCustomerId);
+        Assert.Equal("cus_found", _ctx.Owner.GatewayCustomerId);
         _ctx.Users.Verify(u => u.UpdateBillingAsync(PaymentTestContext.OwnerId, PaymentTestContext.ValidCpf, "cus_found"), Times.Once);
         _ctx.AsaasMock.Verify(a => a.CreateCustomerAsync(It.IsAny<AsaasCustomerRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -129,7 +129,7 @@ public class PaymentCustomerServiceTest
     public async Task EnsureCustomer_ShouldLookUpAgain_WhenTheDocumentChanged()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCnpj;
-        _ctx.Owner.AsaasCustomerId = "cus_cnpj";
+        _ctx.Owner.GatewayCustomerId = "cus_cnpj";
         _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(PaymentTestContext.ValidCpf, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_cpf" });
 
@@ -162,11 +162,11 @@ public class PaymentCustomerServiceTest
     public async Task ForgetCustomer_ShouldClearTheCustomer_AndKeepTheDocument()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
 
         await Sut.ForgetCustomerAsync(_ctx.Owner);
 
-        Assert.Null(_ctx.Owner.AsaasCustomerId);
+        Assert.Null(_ctx.Owner.GatewayCustomerId);
         _ctx.Users.Verify(u => u.UpdateBillingAsync(PaymentTestContext.OwnerId, PaymentTestContext.ValidCpf, null), Times.Once);
     }
 
@@ -187,7 +187,7 @@ public class PaymentCustomerServiceTest
     public async Task UpdateProfile_ShouldDeleteTheSavedCard_WhenTheDocumentChanges()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCnpj;
-        _ctx.Owner.AsaasCustomerId = "cus_old";
+        _ctx.Owner.GatewayCustomerId = "cus_old";
         HasSavedCard();
 
         await Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, PaymentTestContext.ValidCpf);
@@ -208,7 +208,7 @@ public class PaymentCustomerServiceTest
     public async Task UpdateProfile_ShouldKeepTheSavedCard_WhenTheDocumentIsTheSame()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
 
         await Sut.UpdateProfileAsync(PaymentTestContext.OwnerId, "529.982.247-25");
 
@@ -229,7 +229,7 @@ public class PaymentCustomerServiceTest
     public async Task EnsureCustomer_ShouldDeleteTheSavedCard_WhenAnotherDocumentIsUsed()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCnpj;
-        _ctx.Owner.AsaasCustomerId = "cus_cnpj";
+        _ctx.Owner.GatewayCustomerId = "cus_cnpj";
         HasSavedCard();
         _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(PaymentTestContext.ValidCpf, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_cpf" });
@@ -244,7 +244,7 @@ public class PaymentCustomerServiceTest
     {
         // Mesmo CPF e nenhum cliente guardado (ForgetCustomerAsync ja apagou o cartao): a busca associa outro cliente.
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
-        _ctx.Owner.AsaasCustomerId = " ";
+        _ctx.Owner.GatewayCustomerId = " ";
         _ctx.AsaasMock.Setup(a => a.FindCustomerByCpfCnpjAsync(PaymentTestContext.ValidCpf, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AsaasCustomerInfo { Id = "cus_new" });
 
@@ -252,14 +252,14 @@ public class PaymentCustomerServiceTest
 
         // Sem cliente anterior conhecido, nada a comparar: o cartao fica (a divergencia e pega na hora de cobrar).
         _ctx.SavedCardRepo.Verify(r => r.DeleteByUserAsync(It.IsAny<long>()), Times.Never);
-        Assert.Equal("cus_new", _ctx.Owner.AsaasCustomerId);
+        Assert.Equal("cus_new", _ctx.Owner.GatewayCustomerId);
     }
 
     [Fact]
     public async Task EnsureCustomer_ShouldKeepTheSavedCard_WhenTheStoredCustomerIsReused()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
 
         await Sut.EnsureCustomerAsync(_ctx.Owner, PaymentTestContext.ValidCpf);
 
@@ -270,7 +270,7 @@ public class PaymentCustomerServiceTest
     public async Task ForgetCustomer_ShouldDeleteTheSavedCard()
     {
         _ctx.Owner.CpfCnpj = PaymentTestContext.ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_gone";
+        _ctx.Owner.GatewayCustomerId = "cus_gone";
         HasSavedCard();
 
         await Sut.ForgetCustomerAsync(_ctx.Owner);

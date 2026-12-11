@@ -40,7 +40,7 @@ public class SubscriptionServiceTest
             Amount = amount,
             PaymentStatus = status,
             PaymentMethod = subscription.PaymentMethod,
-            AsaasPaymentId = paymentId,
+            GatewayPaymentId = paymentId,
             AgentSubscriptionId = subscription.AgentSubscriptionId,
             UserId = OwnerId,
             CreatedAt = Now.AddMinutes(-3),
@@ -88,7 +88,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task GetInfo_ShouldShowThePendingSubscription_WithTheFirstCharge()
     {
-        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: null);
+        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: null);
         var first = SeedPurchase(pending, paymentId: null, amount: 2500m, toPlan: PlanKeys.Max);
 
         var info = await Sut.GetInfoAsync(AgentId, OwnerId);
@@ -139,10 +139,10 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task OnPlanPurchasePaid_ShouldActivate_AndReplaceThePreviousSubscription()
     {
-        var previous = _ctx.SeedSubscription(PlanKeys.Pro, asaasId: "sub_old");
+        var previous = _ctx.SeedSubscription(PlanKeys.Pro, gatewayId: "sub_old");
         previous.ScheduledPlanKey = PlanKeys.Basic;
         var previousRenewal = SeedPurchase(previous, PurchaseType.Renewal, paymentId: "pay_old", amount: 490m);
-        var next = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        var next = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_new");
         var purchase = SeedPurchase(next, amount: 2500m, toPlan: PlanKeys.Max);
         var payment = Payment("pay_200", AsaasPaymentStatus.CONFIRMED, 2500m, AsaasBillingType.CREDIT_CARD, "sub_new", "2026-12-08");
         payment.CreditCard = new AsaasCreditCardResult { CreditCardNumber = "8829", CreditCardBrand = "MASTERCARD" };
@@ -165,9 +165,9 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task OnPlanPurchasePaid_ShouldStopACanceledSubscriptionFromSendingTheAgentToFree()
     {
-        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, asaasId: "sub_c");
+        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, gatewayId: "sub_c");
         canceled.EndsAt = Now.AddDays(10);
-        var next = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        var next = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_new");
         var purchase = SeedPurchase(next, amount: 2500m, toPlan: PlanKeys.Max);
 
         await Sut.OnPlanPurchasePaidAsync(purchase, _ctx.Agent, Payment("pay_200", value: 2500m, dueDate: "2026-12-08"), Now);
@@ -295,7 +295,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task Resolve_ShouldAssociateTheFirstChargeOfAPendingSubscription()
     {
-        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_new");
         var first = SeedPurchase(pending, paymentId: null, amount: 2500m, toPlan: PlanKeys.Max);
         first.DueDate = null;
         var remote = Payment("pay_first", AsaasPaymentStatus.PENDING, 2500m, subscription: "sub_new", dueDate: "2026-12-08");
@@ -304,7 +304,7 @@ public class SubscriptionServiceTest
         var resolved = await Sut.ResolveSubscriptionPurchaseAsync(AsaasWebhookEvents.PAYMENT_CREATED, remote, default);
 
         Assert.Same(first, resolved);
-        Assert.Equal("pay_first", first.AsaasPaymentId);
+        Assert.Equal("pay_first", first.GatewayPaymentId);
         Assert.Equal(new DateOnly(2026, 12, 8), first.DueDate);
     }
 
@@ -358,7 +358,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task Resolve_ShouldAssociateBySubscriptionReference_WhenTheAsaasIdWasNotSaved()
     {
-        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Pending, asaasId: null);
+        var subscription = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Pending, gatewayId: null);
         var first = SeedPurchase(subscription, paymentId: null);
         var remote = Payment("pay_first", AsaasPaymentStatus.PENDING, 990m, subscription: "sub_lost");
         remote.ExternalReference = $"agent-subscription:{subscription.AgentSubscriptionId}";
@@ -367,7 +367,7 @@ public class SubscriptionServiceTest
         var resolved = await Sut.ResolveSubscriptionPurchaseAsync(AsaasWebhookEvents.PAYMENT_CREATED, remote, default);
 
         Assert.Same(first, resolved);
-        Assert.Equal("sub_lost", subscription.AsaasSubscriptionId);
+        Assert.Equal("sub_lost", subscription.GatewaySubscriptionId);
     }
 
     [Theory]
@@ -401,7 +401,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task OnPurchaseClosed_ShouldFailThePendingSubscription_AndDeleteItInTheAsaas()
     {
-        var pending = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Pending, asaasId: "sub_p");
+        var pending = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Pending, gatewayId: "sub_p");
         var first = SeedPurchase(pending);
 
         await Sut.OnPurchaseClosedAsync(first, PurchasePaymentStatus.Refused, Now);
@@ -428,7 +428,7 @@ public class SubscriptionServiceTest
         var overdue = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Overdue);
         Assert.True(await Sut.OnRenewalOverdueAsync(SeedPurchase(overdue, PurchaseType.Renewal), Payment(value: 990m), Now));
 
-        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, asaasId: "sub_c");
+        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, gatewayId: "sub_c");
         Assert.False(await Sut.OnRenewalOverdueAsync(SeedPurchase(canceled, PurchaseType.Renewal), Payment(value: 990m), Now));
 
         _ctx.Emails.VerifyNoOtherCalls();
@@ -521,7 +521,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task CancelForOwner_ShouldFailAPendingSubscription_WhenThereIsNoCurrentOne()
     {
-        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, asaasId: "sub_p");
+        var pending = _ctx.SeedSubscription(PlanKeys.Max, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_p");
         var first = SeedPurchase(pending, amount: 2500m);
 
         var info = await Sut.CancelForOwnerAsync(AgentId, OwnerId);
@@ -669,10 +669,10 @@ public class SubscriptionServiceTest
     private void WithSavedCard()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
         {
-            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
+            UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = "enc:" + SavedToken, Brand = "VISA", Last4 = "4242",
             CreatedAt = Now.AddDays(-2)
         });
     }
@@ -702,7 +702,7 @@ public class SubscriptionServiceTest
     public async Task UpdateCard_WithSaveCard_ShouldSendTheNewToken_AndSaveTheCard()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         _ctx.SeedSubscription();
         _ctx.WithRemoteSubscription();
         _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
@@ -721,13 +721,13 @@ public class SubscriptionServiceTest
         Assert.True(card.CardSaved);
         Assert.Equal(SavedCardService.CardSavedMessage, card.CardSavedMessage);
         Assert.Equal("enc:" + NewToken, saved!.TokenEncrypted);
-        Assert.Equal("cus_1", saved.AsaasCustomerId);
+        Assert.Equal("cus_1", saved.GatewayCustomerId);
     }
 
     [Fact]
     public async Task UpdateCard_WithSaveCard_ShouldUseTheOpenCard_AndAnswerNotSaved_WhenTheTokenizationFails()
     {
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         _ctx.SeedSubscription();
         _ctx.WithRemoteSubscription();
         _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
@@ -765,7 +765,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task UpdateCard_WithSaveCard_Refused_ShouldNotSaveTheCard()
     {
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         _ctx.SeedSubscription();
         _ctx.WithRemoteSubscription();
         _ctx.AsaasMock.Setup(a => a.TokenizeCreditCardAsync(It.IsAny<AsaasTokenizeRequest>(), It.IsAny<CancellationToken>()))
@@ -783,7 +783,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task UpdateCard_WithSavedCard_ShouldThrowUnavailable_WithoutCallingTheAsaas_WhenThereIsNone()
     {
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
         _ctx.SeedSubscription();
         _ctx.WithRemoteSubscription();
 
@@ -830,7 +830,7 @@ public class SubscriptionServiceTest
     [InlineData(null)]     // sem cliente atual
     public async Task UpdateCard_WithSaveCard_ShouldTokenizeWithTheSubscriptionCustomer_AndNotSave_WhenItIsNotTheCurrentOne(string? current)
     {
-        _ctx.Owner.AsaasCustomerId = current;
+        _ctx.Owner.GatewayCustomerId = current;
         var subscription = _ctx.SeedSubscription();
         _ctx.WithRemoteSubscription(customer: "cus_old");
         string? tokenizedFor = null;
@@ -947,9 +947,9 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task ProcessCanceledEnding_ShouldOnlyClose_WhenAnotherSubscriptionIsActive()
     {
-        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, asaasId: "sub_c");
+        var canceled = _ctx.SeedSubscription(status: AgentSubscriptionStatus.Canceled, gatewayId: "sub_c");
         canceled.EndsAt = Now.AddMinutes(-1);
-        _ctx.SeedSubscription(PlanKeys.Max, asaasId: "sub_new");
+        _ctx.SeedSubscription(PlanKeys.Max, gatewayId: "sub_new");
 
         Assert.False(await Sut.ProcessCanceledEndingAsync(canceled));
 
@@ -1018,8 +1018,8 @@ public class SubscriptionServiceTest
 
     private static DateTime Midnight(int year, int month, int day) => new(year, month, day, 3, 0, 0, DateTimeKind.Utc);
 
-    private void VerifyRepositioned(string asaasId, string nextDueDate, Times times) =>
-        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(asaasId,
+    private void VerifyRepositioned(string gatewayId, string nextDueDate, Times times) =>
+        _ctx.AsaasMock.Verify(a => a.UpdateSubscriptionAsync(gatewayId,
             It.Is<AsaasSubscriptionUpdateRequest>(r => r.NextDueDate == nextDueDate && r.UpdatePendingPayments == true
                 && r.Value == null && r.Cycle == null && r.BillingType == null),
             It.IsAny<CancellationToken>()), times);
@@ -1150,14 +1150,14 @@ public class SubscriptionServiceTest
     public async Task TryRepositionNextDueDate_ShouldSkip_WithoutDateId_OrKey()
     {
         var withoutDate = _ctx.SeedSubscription();
-        var withoutId = _ctx.SeedSubscription(asaasId: null);
+        var withoutId = _ctx.SeedSubscription(gatewayId: null);
         withoutId.NextDueDate = new DateOnly(2027, 1, 7);
 
         Assert.False(await Sut.TryRepositionNextDueDateAsync(withoutDate));
         Assert.False(await Sut.TryRepositionNextDueDateAsync(withoutId));
 
         _ctx.AsaasMock.SetupGet(a => a.IsConfigured).Returns(false);
-        var configuredOff = _ctx.SeedSubscription(asaasId: "sub_x");
+        var configuredOff = _ctx.SeedSubscription(gatewayId: "sub_x");
         configuredOff.NextDueDate = new DateOnly(2027, 1, 7);
         Assert.False(await Sut.TryRepositionNextDueDateAsync(configuredOff));
 
@@ -1564,7 +1564,7 @@ public class SubscriptionServiceTest
         await _ctx.Apply.ApplyAsync(renewal, RenewalPayment());
         // Paga ontem, antes da cotacao do upgrade: entrou inteira no credito.
         renewal.PaidAt = Now.AddDays(-1);
-        var next = _ctx.SeedSubscription(PlanKeys.BusinessBI, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        var next = _ctx.SeedSubscription(PlanKeys.BusinessBI, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_new");
         var upgrade = SeedPurchase(next, amount: 840m, toPlan: PlanKeys.BusinessBI, paymentId: "pay_up");
         upgrade.ProrationCredit = 1150m;
         upgrade.ListAmount = 1990m;
@@ -1584,7 +1584,7 @@ public class SubscriptionServiceTest
     public async Task OnPlanPurchasePaid_ShouldWarn_WhenTheAwaitingRenewalWasPaidAfterTheQuote()
     {
         var (_, _, renewal) = DowngradeScheduled();
-        var next = _ctx.SeedSubscription(PlanKeys.BusinessBI, status: AgentSubscriptionStatus.Pending, asaasId: "sub_new");
+        var next = _ctx.SeedSubscription(PlanKeys.BusinessBI, status: AgentSubscriptionStatus.Pending, gatewayId: "sub_new");
         var upgrade = SeedPurchase(next, amount: 1990m, toPlan: PlanKeys.BusinessBI, paymentId: "pay_up");
         upgrade.CreatedAt = Now.AddHours(-2);
         // A renovacao foi paga depois de a compra do upgrade ser criada: nao entrou no credito.
@@ -1601,7 +1601,7 @@ public class SubscriptionServiceTest
     [Fact]
     public async Task AfterSubscriptionPurchasePaid_Upgrade_WithCredit_ShouldSendTheFullValue_WithTheNextDueDate()
     {
-        var subscription = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_new");
+        var subscription = _ctx.SeedSubscription(PlanKeys.Business, gatewayId: "sub_new");
         subscription.NextDueDate = new DateOnly(2027, 1, 7);
         var upgrade = SeedPurchase(subscription, amount: 663.34m);
         upgrade.ListAmount = 990m;
@@ -1644,7 +1644,7 @@ public class SubscriptionServiceTest
 
     private AgentSubscription UpgradedWithCredit()
     {
-        var subscription = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_new");
+        var subscription = _ctx.SeedSubscription(PlanKeys.Business, gatewayId: "sub_new");
         var upgrade = SeedPurchase(subscription, status: PurchasePaymentStatus.Paid, paymentId: "pay_first", amount: 663.34m);
         upgrade.ListAmount = 990m;
         upgrade.ProrationCredit = 326.66m;
@@ -1684,7 +1684,7 @@ public class SubscriptionServiceTest
     {
         var renewed = UpgradedWithCredit();
         SeedPurchase(renewed, PurchaseType.Renewal, PurchasePaymentStatus.Paid, "pay_ren");
-        var withoutCredit = _ctx.SeedSubscription(PlanKeys.Business, asaasId: "sub_plain");
+        var withoutCredit = _ctx.SeedSubscription(PlanKeys.Business, gatewayId: "sub_plain");
         SeedPurchase(withoutCredit, status: PurchasePaymentStatus.Paid, paymentId: "pay_plain");
         RemoteSubscriptionValueIs(663.34m);
 

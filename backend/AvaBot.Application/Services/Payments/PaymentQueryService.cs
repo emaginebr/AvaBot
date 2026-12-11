@@ -60,13 +60,13 @@ public class PaymentQueryService
             await _purchases.UpdateAsync(purchase);
             try
             {
-                remote = await _asaas.GetPaymentAsync(purchase.AsaasPaymentId!, cancellationToken);
+                remote = await _asaas.GetPaymentAsync(purchase.GatewayPaymentId!, cancellationToken);
                 await _apply.SyncAsync(purchase, remote);
             }
             catch (AsaasException ex)
             {
                 _logger.LogWarning("Consulta da cobranca {PaymentId} (compra {PurchaseId}) falhou: {Status}",
-                    purchase.AsaasPaymentId, purchase.AgentPurchaseId, (int?)ex.StatusCode);
+                    purchase.GatewayPaymentId, purchase.AgentPurchaseId, (int?)ex.StatusCode);
             }
         }
 
@@ -87,25 +87,25 @@ public class PaymentQueryService
         if (purchase.Type == PurchaseType.Renewal)
             throw new InvalidOperationException(RenewalCancelMessage);
 
-        if (!string.IsNullOrWhiteSpace(purchase.AsaasPaymentId))
+        if (!string.IsNullOrWhiteSpace(purchase.GatewayPaymentId))
         {
             if (!_asaas.IsConfigured)
                 throw new PaymentUnavailableException();
             try
             {
-                var remote = await _asaas.GetPaymentAsync(purchase.AsaasPaymentId, cancellationToken);
+                var remote = await _asaas.GetPaymentAsync(purchase.GatewayPaymentId, cancellationToken);
                 if (remote != null && AsaasPaymentStatus.IsPaid(remote.Status))
                 {
                     await _apply.SyncAsync(purchase, remote);
                     return await _checkout.BuildAsync(purchase, remote, AlreadyPaidMessage, cancellationToken);
                 }
                 if (remote != null && !remote.Deleted)
-                    await _asaas.DeletePaymentAsync(purchase.AsaasPaymentId, cancellationToken);
+                    await _asaas.DeletePaymentAsync(purchase.GatewayPaymentId, cancellationToken);
             }
             catch (AsaasException ex)
             {
                 _logger.LogWarning("Cancelamento da cobranca {PaymentId} (compra {PurchaseId}) falhou: {Status}",
-                    purchase.AsaasPaymentId, purchase.AgentPurchaseId, (int?)ex.StatusCode);
+                    purchase.GatewayPaymentId, purchase.AgentPurchaseId, (int?)ex.StatusCode);
                 throw new PaymentUnavailableException();
             }
         }
@@ -117,7 +117,7 @@ public class PaymentQueryService
 
     private bool ShouldRefresh(AgentPurchase purchase, DateTime now) =>
         purchase.PaymentStatus == PurchasePaymentStatus.Pending
-        && !string.IsNullOrWhiteSpace(purchase.AsaasPaymentId)
+        && !string.IsNullOrWhiteSpace(purchase.GatewayPaymentId)
         && _asaas.IsConfigured
         && now - purchase.CreatedAt >= RefreshAfter
         && (purchase.StatusCheckedAt == null || now - purchase.StatusCheckedAt.Value >= RefreshThrottle);

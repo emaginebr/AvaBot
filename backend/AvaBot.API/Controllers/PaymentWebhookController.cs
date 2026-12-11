@@ -11,14 +11,15 @@ using AvaBot.DTO.Settings;
 namespace AvaBot.API.Controllers;
 
 /// <summary>
-/// Avisos do Asaas (feature 032, T019, skill dotnet-asaas secao 7). Anonimo (o Asaas nao tem o JWT): a credencial e
-/// o header asaas-access-token, comparado em tempo constante; sem ele ou errado, 401 sem ler o corpo. Depois de
-/// autenticado, sempre 200 (respostas nao-2xx pausam a fila do Asaas). O corpo nunca e logado.
+/// Avisos do provedor de pagamentos (feature 032, T019, skill dotnet-asaas secao 7; feature 038: endereco neutro
+/// webhooks/payments, sem a rota antiga). Anonimo (o provedor nao tem o JWT): a credencial e o header definido pelo
+/// provedor (TokenHeader), comparado em tempo constante; sem ele ou errado, 401 sem ler o corpo. Depois de
+/// autenticado, sempre 200 (respostas nao-2xx pausam a fila de avisos). O corpo nunca e logado.
 /// </summary>
 [ApiController]
 [AllowAnonymous]
-[Route("webhooks/asaas")]
-public class AsaasWebhookController : ControllerBase
+[Route("webhooks/payments")]
+public class PaymentWebhookController : ControllerBase
 {
     public const string TokenHeader = "asaas-access-token";
     private const int MaxBodyBytes = 256 * 1024;
@@ -27,10 +28,10 @@ public class AsaasWebhookController : ControllerBase
 
     private readonly PaymentWebhookService _webhookService;
     private readonly AsaasSettings _settings;
-    private readonly ILogger<AsaasWebhookController> _logger;
+    private readonly ILogger<PaymentWebhookController> _logger;
 
-    public AsaasWebhookController(PaymentWebhookService webhookService, IOptions<AsaasSettings> settings,
-        ILogger<AsaasWebhookController> logger)
+    public PaymentWebhookController(PaymentWebhookService webhookService, IOptions<AsaasSettings> settings,
+        ILogger<PaymentWebhookController> logger)
     {
         _webhookService = webhookService;
         _settings = settings.Value;

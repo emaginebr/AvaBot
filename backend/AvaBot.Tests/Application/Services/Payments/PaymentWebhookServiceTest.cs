@@ -154,7 +154,7 @@ public class PaymentWebhookServiceTest
             reference: $"purchase:{purchase.AgentPurchaseId}"));
 
         Assert.Equal(PaymentEventOutcomes.Applied, outcome);
-        Assert.Equal("pay_novo", purchase.AsaasPaymentId);
+        Assert.Equal("pay_novo", purchase.GatewayPaymentId);
         Assert.Equal(PurchasePaymentStatus.Paid, purchase.PaymentStatus);
     }
 
@@ -167,7 +167,7 @@ public class PaymentWebhookServiceTest
             reference: $"purchase:{purchase.AgentPurchaseId}"));
 
         Assert.Equal(PaymentEventOutcomes.UnknownPayment, outcome);
-        Assert.Equal("pay_original", purchase.AsaasPaymentId);
+        Assert.Equal("pay_original", purchase.GatewayPaymentId);
     }
 
     // ---------- Eventos do R7 ----------
@@ -219,7 +219,7 @@ public class PaymentWebhookServiceTest
         {
             AgentId = AgentId, Type = PurchaseType.Renewal, ToPlanKey = PlanKeys.Business, BillingCycle = BillingCycle.Monthly,
             Amount = 990m, PaymentStatus = PurchasePaymentStatus.Pending, PaymentMethod = PaymentMethod.Pix,
-            AsaasPaymentId = "pay_300", AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId,
+            GatewayPaymentId = "pay_300", AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId,
             CreatedAt = Now.AddDays(-3), Agent = _ctx.Agent
         });
         RemoteIs(Payment("pay_300", AsaasPaymentStatus.OVERDUE, 990m, subscription: "sub_1", dueDate: "2026-12-07"), "pay_300");
@@ -273,7 +273,7 @@ public class PaymentWebhookServiceTest
         {
             AgentId = AgentId, Type = PurchaseType.Upgrade, ToPlanKey = PlanKeys.Business, BillingCycle = BillingCycle.Monthly,
             Amount = 990m, PaymentStatus = PurchasePaymentStatus.Paid, PaymentMethod = PaymentMethod.CreditCard,
-            AsaasPaymentId = "pay_200", AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId,
+            GatewayPaymentId = "pay_200", AgentSubscriptionId = subscription.AgentSubscriptionId, UserId = OwnerId,
             CreatedAt = Now.AddDays(-5), AppliedAt = Now.AddDays(-5), Agent = _ctx.Agent
         });
         RemoteIs(Payment("pay_200", AsaasPaymentStatus.REFUNDED, 990m, subscription: "sub_1"), "pay_200");
@@ -314,7 +314,7 @@ public class PaymentWebhookServiceTest
         var renewal = Assert.Single(_ctx.Purchases.Items);
         Assert.Equal(PurchaseType.Renewal, renewal.Type);
         Assert.Equal(PurchasePaymentStatus.Pending, renewal.PaymentStatus);
-        Assert.Equal("pay_400", renewal.AsaasPaymentId);
+        Assert.Equal("pay_400", renewal.GatewayPaymentId);
         Assert.Equal(subscription.AgentSubscriptionId, renewal.AgentSubscriptionId);
         Assert.Equal(990m, renewal.Amount);
         Assert.Equal(new DateOnly(2027, 1, 8), renewal.DueDate);

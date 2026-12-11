@@ -48,7 +48,7 @@ public class PlanChangeQuoteServiceTest
             Amount = amount,
             PaymentStatus = PurchasePaymentStatus.Paid,
             PaymentMethod = PaymentMethod.CreditCard,
-            AsaasPaymentId = $"pay_{_ctx.Purchases.Items.Count + 1}",
+            GatewayPaymentId = $"pay_{_ctx.Purchases.Items.Count + 1}",
             UserId = PaymentTestContext.OwnerId,
             CreatedAt = PeriodStart,
             PaidAt = PeriodStart,

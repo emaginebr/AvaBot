@@ -1,6 +1,6 @@
-﻿# AvaBot Development Guidelines
+# AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-12-09 (unified 2026-12-09)
+Auto-generated from all feature plans. Last updated: 2026-12-10 (unified 2026-12-10)
 
 ## Constitution
 
@@ -57,6 +57,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `PlanChangeProration`: `list_amount`, `proration_credit` e `apply_at` em `avabot_agent_purchases`. (035-plan-change-proration)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9 (requisito de autorização `EmailVerifiedRequirement` na policy padrão), `IMemoryCache`, `RandomNumberGenerator`/SHA-256, emails da feature 025 (modelo `email-verification`). **Nenhuma dependência nova.** (036-landing-pricing-signup-wizard)
 - PostgreSQL. Migração `AddEmailVerification`: `email_verified_at` em `avabot_users` (contas existentes confirmadas) e tabela `avabot_email_verification_codes` (só o hash do código). (036-landing-pricing-signup-wizard)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend); YAML + Bash (GitHub Actions); Node (script `.mjs` do lint) + ASP.NET Core 9, EF Core 9 + Npgsql, `IHttpClientFactory` (cliente `Asaas` existente, da skill `dotnet-asaas`), FluentValidation; frontend com Fetch API, sonner. **Nenhuma dependência nova.** (038-payment-provider-neutrality)
+- PostgreSQL. Migração `NeutralPaymentGatewayNames`: renomeia 6 colunas e 2 índices, sem tabela nem coluna nova e sem cópia de dados. (038-payment-provider-neutrality)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -121,9 +123,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 038-payment-provider-neutrality: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend); YAML + Bash (GitHub Actions); Node (script `.mjs` do lint) + ASP.NET Core 9, EF Core 9 + Npgsql, `IHttpClientFactory` (cliente `Asaas` existente, da skill `dotnet-asaas`), FluentValidation; frontend com Fetch API, sonner. **Nenhuma dependência nova.**
 - 036-landing-pricing-signup-wizard: Added página principal mais curta com tabela de preços, confirmação do e-mail por código de 6 dígitos no cadastro (painel bloqueado até confirmar) e wizard "Crie seu agente" (Dados básicos → Selecionar plano → Pagamento) para contas sem agente. **Nenhuma dependência nova.**
 - 035-plan-change-proration: Added pacotes de tokens 2/5/10 milhões, crédito proporcional aos dias restantes no upgrade (mínimo R$ 5,00), downgrade aplicado só no fim do período pago e tipo de troca claro no wizard. **Nenhuma dependência nova.**
-- 034-saved-card-checkout: Added cartão de crédito salvo com consentimento (token do Asaas cifrado, bandeira e final) para comprar tokens, assinar, fazer upgrade e trocar o cartão da assinatura sem redigitar; gestão em "Minha conta". **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

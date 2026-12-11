@@ -83,8 +83,41 @@ const request = async <T>(action: string, path: string, init: RequestInit = {}):
   return parseResult<T>(response, action)
 }
 
-/** Feature 032: pagamentos pelo Asaas (contracts/api.md). */
+/** Feature 032: pagamentos pelo provedor de pagamentos (contracts/api.md). */
 export const PaymentService = {
+  /**
+   * Feature 038: PDF do boleto servido pela própria API (sem link externo). Lança `Error` com a
+   * mensagem da API: 400 compra sem boleto, 404 fora do alcance, 503 boleto indisponível.
+   */
+  downloadBoleto: async (purchaseId: number): Promise<Blob> => {
+    const action = 'downloadBoleto'
+    let response: Response
+    try {
+      response = await fetch(`${getApiUrl()}/purchases/${purchaseId}/boleto`, { headers: AuthService.getAuthHeaders() })
+    } catch {
+      logFailure(action, 'rede')
+      throw new Error(NETWORK_ERROR)
+    }
+
+    if (AuthService.handleUnauthorized(response)) {
+      logFailure(action, 401)
+      throw new Error('Sessão expirada')
+    }
+
+    if (!response.ok) {
+      logFailure(action, response.status)
+      let data: Result<unknown> | null = null
+      try {
+        data = await response.json()
+      } catch {
+        // resposta sem JSON
+      }
+      throw new Error(data?.mensagem || data?.erros?.[0] || `Erro ${response.status}: ${response.statusText}`)
+    }
+
+    return response.blob()
+  },
+
   getBillingProfile: (): Promise<PaymentResult<BillingProfileInfo>> =>
     request<BillingProfileInfo>('getBillingProfile', '/me/billing-profile'),
 
@@ -102,7 +135,7 @@ export const PaymentService = {
 
   /**
    * 201 com o checkout; 402 cartão recusado; 409 com o checkout pendente do mesmo pacote;
-   * 503 pagamento desligado ou Asaas indisponível.
+   * 503 pagamento desligado ou provedor de pagamentos indisponível.
    */
   buyTokens: (agentId: number, tokens: number, payment: PaymentInfo): Promise<PaymentResult<PaymentCheckoutInfo>> => {
     const body: TokenPackPurchaseInfo = { tokens, payment }

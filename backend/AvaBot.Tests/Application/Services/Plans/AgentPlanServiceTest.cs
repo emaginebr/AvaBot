@@ -60,7 +60,7 @@ public class AgentPlanServiceTest
         {
             AgentSubscriptionId = 90,
             AgentId = AgentId,
-            AsaasSubscriptionId = "sub_1",
+            GatewaySubscriptionId = "sub_1",
             PlanKey = planKey,
             BillingCycle = cycle,
             Value = 2500m,

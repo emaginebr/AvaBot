@@ -194,7 +194,7 @@ const PurchaseHistoryTable = ({ purchases, showAgent = false, caption = 'Histór
 
   const note = (
     <p className="m-0 mt-4 text-[12.5px] text-ink-3">
-      Pagamentos processados pelo Asaas. Os dados do cartão não ficam guardados no AvaBot.
+      Pagamentos processados por instituição de pagamento parceira. Os dados do cartão não ficam guardados no AvaBot.
     </p>
   )
 

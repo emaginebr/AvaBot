@@ -32,7 +32,7 @@ public class SavedCardServiceTest
     public SavedCardServiceTest()
     {
         _ctx.Owner.CpfCnpj = ValidCpf;
-        _ctx.Owner.AsaasCustomerId = "cus_1";
+        _ctx.Owner.GatewayCustomerId = "cus_1";
     }
 
     private void TokenizeReturns(string? token = Token, string? brand = "mastercard", string? number = "8829") =>
@@ -55,7 +55,7 @@ public class SavedCardServiceTest
         {
             SavedCardId = 3,
             UserId = OwnerId,
-            AsaasCustomerId = customerId,
+            GatewayCustomerId = customerId,
             TokenEncrypted = encrypted,
             Brand = "VISA",
             Last4 = "4242",
@@ -197,7 +197,7 @@ public class SavedCardServiceTest
     [InlineData("cus_1", null)]
     public async Task Prepare_WithSaveCard_ShouldNotTokenize_WithoutCustomerOrIp(string? customerId, string? ip)
     {
-        _ctx.Owner.AsaasCustomerId = customerId;
+        _ctx.Owner.GatewayCustomerId = customerId;
         TokenizeReturns();
 
         var charge = await Prepare(saveCard: true, ip: ip);
@@ -250,7 +250,7 @@ public class SavedCardServiceTest
     public async Task Prepare_WithSavedCard_ShouldDeleteTheCard_AndThrowUnavailable_WhenTheAsaasCustomerDiffers(string? currentCustomer)
     {
         SeedSavedCard(customerId: "cus_1");
-        _ctx.Owner.AsaasCustomerId = currentCustomer;
+        _ctx.Owner.GatewayCustomerId = currentCustomer;
 
         await Assert.ThrowsAsync<SavedCardUnavailableException>(() => Prepare(useSavedCard: true));
 
@@ -284,7 +284,7 @@ public class SavedCardServiceTest
 
         Assert.NotNull(saved);
         Assert.Equal(OwnerId, saved!.UserId);
-        Assert.Equal("cus_1", saved.AsaasCustomerId);
+        Assert.Equal("cus_1", saved.GatewayCustomerId);
         Assert.Equal("MASTERCARD", saved.Brand);
         Assert.Equal("8829", saved.Last4);
         Assert.Equal("enc:" + Token, saved.TokenEncrypted);
@@ -492,7 +492,7 @@ public class SavedCardServiceTest
     private void SeedCardSavedAt(DateTime updatedAt, string last4 = "8829", string brand = "MASTERCARD") =>
         _ctx.SavedCardRepo.Setup(r => r.GetByUserAsync(OwnerId)).ReturnsAsync(new UserSavedCard
         {
-            UserId = OwnerId, AsaasCustomerId = "cus_1", TokenEncrypted = "enc:" + Token, Brand = brand, Last4 = last4,
+            UserId = OwnerId, GatewayCustomerId = "cus_1", TokenEncrypted = "enc:" + Token, Brand = brand, Last4 = last4,
             CreatedAt = updatedAt, UpdatedAt = updatedAt
         });
 

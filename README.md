@@ -162,7 +162,7 @@ APP_PORT=5000
 |---|---|---|
 | `Asaas__Environment` | `Sandbox` (`Production` in `appsettings.Production.json`) | Asaas environment |
 | `Asaas__ApiKey` | empty | API key. **Secret.** `$aact_hmlg_...` only with `Sandbox`, `$aact_prod_...` only with `Production`; empty disables payments |
-| `Asaas__WebhookToken` | empty | Expected value of the `asaas-access-token` header on `POST /api/webhooks/asaas`. **Secret.** Required when the key is set |
+| `Asaas__WebhookToken` | empty | Expected value of the `asaas-access-token` header on `POST /api/webhooks/payments`. **Secret.** Required when the key is set |
 | `Asaas__ApiUrl` | empty | Empty uses the environment's default URL; must be HTTPS |
 | `Asaas__UserAgent` / `Asaas__TimeoutSeconds` | `AvaBot` / `30` | |
 | `Payments__TokenCostUsdPerMillion` | `0.30` | Token cost per million (US$ 6 per 20 million) |
@@ -178,9 +178,11 @@ APP_PORT=5000
 `Payments__OverdueGraceDays` was removed (feature 033): an overdue plan freezes the agent instead of
 falling back to Gratuito.
 
-Secrets: `AVABOT_ASAAS_API_KEY` and `AVABOT_ASAAS_WEBHOOK_TOKEN` (environment `production`),
-`AVABOT_HOMOLOG_ASAAS_API_KEY` and `AVABOT_HOMOLOG_ASAAS_WEBHOOK_TOKEN` (environment `homolog`, Asaas
-Sandbox key). Both pairs are optional and map to `Asaas__ApiKey` / `Asaas__WebhookToken`. Pricing,
+Secrets: `AVABOT_PAYMENT_API_KEY` and `AVABOT_PAYMENT_WEBHOOK_TOKEN` (environment `production`),
+`AVABOT_HOMOLOG_PAYMENT_API_KEY` and `AVABOT_HOMOLOG_PAYMENT_WEBHOOK_TOKEN` (environment `homolog`,
+Asaas Sandbox key). Both pairs are optional and map to `Asaas__ApiKey` / `Asaas__WebhookToken`. The
+old `AVABOT_*ASAAS_*` names were retired in feature 038: the pipelines fail if only the old names
+exist. Pricing,
 subscription lifecycle, webhook, reconciliation, sensitive data and Sandbox tests:
 [docs/PAYMENTS.md](docs/PAYMENTS.md).
 
@@ -427,7 +429,8 @@ backend/AvaBot.Tests.API/        # Integration tests (HTTP + WebSocket)
 | GET / DELETE | `/api/me/saved-card` | Read (brand, last 4, date; never the token) or remove the account's saved credit card |
 | GET | `/api/purchases/{purchaseId}/payment` | Payment status, PIX QR Code or boleto line (members) |
 | POST | `/api/purchases/{purchaseId}/cancel` | Cancel a pending payment (owner) |
-| POST | `/api/webhooks/asaas` | Asaas webhook (`asaas-access-token` header; idempotent) |
+| GET | `/api/purchases/{purchaseId}/boleto` | Boleto PDF served by the API (members; `503` `boleto_unavailable` when it cannot be fetched) |
+| POST | `/api/webhooks/payments` | Payment provider webhook (`asaas-access-token` header; idempotent) |
 
 ### WebSocket Protocol
 
@@ -503,7 +506,7 @@ Production runs on the shared DigitalOcean Kubernetes cluster (`do-nyc2-emagine-
 
 **Required secrets (environment `production`):** `KUBECONFIG` (deployer ServiceAccount, never the admin one), `AVABOT_CONNECTION_STRING`, `AVABOT_JWT_SECRET`, `POWERBI_SECRET_ENCRYPTION_KEY`, `GHCR_PULL_TOKEN` (+ variable `GHCR_PULL_USER`).
 
-**Optional payment secrets:** `AVABOT_ASAAS_API_KEY` (must start with `$aact_prod_`) and `AVABOT_ASAAS_WEBHOOK_TOKEN`; without them payments stay disabled. The Asaas webhook is registered in the Asaas panel with `https://avabot.net/api/webhooks/asaas` (see [docs/PAYMENTS.md](docs/PAYMENTS.md#configuração)).
+**Optional payment secrets:** `AVABOT_PAYMENT_API_KEY` (must start with `$aact_prod_`) and `AVABOT_PAYMENT_WEBHOOK_TOKEN`; without them payments stay disabled, and the pipeline fails if only the old `AVABOT_ASAAS_*` names exist. The webhook is registered in the Asaas panel with `https://avabot.net/api/webhooks/payments` (see [docs/PAYMENTS.md](docs/PAYMENTS.md#configuração)).
 
 `POWERBI_SECRET_ENCRYPTION_KEY` is required: it is the AES-256 key that protects each
 agent's stored credentials (OpenAI API key and Power BI client secret). Use a fresh

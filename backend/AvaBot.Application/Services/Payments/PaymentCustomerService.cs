@@ -47,8 +47,8 @@ public class PaymentCustomerService
         if (!string.Equals(digits, user.CpfCnpj, StringComparison.Ordinal))
         {
             user.CpfCnpj = digits;
-            user.AsaasCustomerId = null;
-            await _users.UpdateBillingAsync(user.UserId, user.CpfCnpj, user.AsaasCustomerId);
+            user.GatewayCustomerId = null;
+            await _users.UpdateBillingAsync(user.UserId, user.CpfCnpj, user.GatewayCustomerId);
             _logger.LogInformation("CPF/CNPJ do usuario {UserId} atualizado ({CpfCnpj}).", user.UserId, CpfCnpj.Mask(digits));
             await ForgetSavedCardAsync(user.UserId);
         }
@@ -58,7 +58,7 @@ public class PaymentCustomerService
 
     /// <summary>
     /// Cliente do Asaas do usuario. Usa o CPF/CNPJ informado (e o grava) ou o guardado; sem nenhum valido, lanca
-    /// ArgumentException. Reaproveita o AsaasCustomerId; sem ele, busca por CPF e, se nao achar, cria com
+    /// ArgumentException. Reaproveita o GatewayCustomerId; sem ele, busca por CPF e, se nao achar, cria com
     /// notificationDisabled (quem avisa e o AvaBot). Feature 034: outro documento ou outro cliente apaga o cartao salvo.
     /// </summary>
     public async Task<string> EnsureCustomerAsync(User user, string? cpfCnpj, CancellationToken cancellationToken = default)
@@ -68,8 +68,8 @@ public class PaymentCustomerService
             throw new ArgumentException(CpfCnpj.InvalidMessage);
 
         var sameDocument = string.Equals(digits, user.CpfCnpj, StringComparison.Ordinal);
-        if (sameDocument && !string.IsNullOrWhiteSpace(user.AsaasCustomerId))
-            return user.AsaasCustomerId;
+        if (sameDocument && !string.IsNullOrWhiteSpace(user.GatewayCustomerId))
+            return user.GatewayCustomerId;
 
         var customer = await _asaas.FindCustomerByCpfCnpjAsync(digits!, cancellationToken)
             ?? await _asaas.CreateCustomerAsync(new AsaasCustomerRequest
@@ -81,10 +81,10 @@ public class PaymentCustomerService
                 NotificationDisabled = true
             }, cancellationToken);
 
-        var previousCustomerId = user.AsaasCustomerId;
+        var previousCustomerId = user.GatewayCustomerId;
         user.CpfCnpj = digits;
-        user.AsaasCustomerId = customer.Id;
-        await _users.UpdateBillingAsync(user.UserId, user.CpfCnpj, user.AsaasCustomerId);
+        user.GatewayCustomerId = customer.Id;
+        await _users.UpdateBillingAsync(user.UserId, user.CpfCnpj, user.GatewayCustomerId);
         if (!sameDocument || (!string.IsNullOrWhiteSpace(previousCustomerId)
                               && !string.Equals(previousCustomerId, customer.Id, StringComparison.Ordinal)))
             await ForgetSavedCardAsync(user.UserId);
@@ -100,10 +100,10 @@ public class PaymentCustomerService
     /// </summary>
     public async Task ForgetCustomerAsync(User user)
     {
-        if (string.IsNullOrWhiteSpace(user.AsaasCustomerId))
+        if (string.IsNullOrWhiteSpace(user.GatewayCustomerId))
             return;
-        _logger.LogWarning("Cliente {CustomerId} do usuario {UserId} nao existe no Asaas; sera recriado.", user.AsaasCustomerId, user.UserId);
-        user.AsaasCustomerId = null;
+        _logger.LogWarning("Cliente {CustomerId} do usuario {UserId} nao existe no Asaas; sera recriado.", user.GatewayCustomerId, user.UserId);
+        user.GatewayCustomerId = null;
         await _users.UpdateBillingAsync(user.UserId, user.CpfCnpj, null);
         await ForgetSavedCardAsync(user.UserId);
     }

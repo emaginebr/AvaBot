@@ -220,9 +220,9 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue(1).IsRequired();
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").IsRequired();
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone").IsRequired();
-            // Feature 032: dados do pagador (so digitos) e cliente do Asaas.
+            // Feature 032: dados do pagador (so digitos) e cliente no provedor de pagamentos.
             entity.Property(e => e.CpfCnpj).HasColumnName("cpf_cnpj").HasMaxLength(14);
-            entity.Property(e => e.AsaasCustomerId).HasColumnName("asaas_customer_id").HasMaxLength(40);
+            entity.Property(e => e.GatewayCustomerId).HasColumnName("gateway_customer_id").HasMaxLength(40);
             // Feature 036: nula = e-mail nao confirmado.
             entity.Property(e => e.EmailVerifiedAt).HasColumnName("email_verified_at").HasColumnType("timestamp without time zone");
             entity.Ignore(e => e.IsActive);
@@ -374,9 +374,9 @@ public class AvaBotContext : DbContext
                 .HasConstraintName("fk_agent_purchase_user")
                 .OnDelete(DeleteBehavior.ClientSetNull);
 
-            // Feature 032: pagamento pelo Asaas. Do cartao, so a bandeira e o final.
+            // Feature 032: pagamento pelo provedor de pagamentos. Do cartao, so a bandeira e o final.
             entity.Property(e => e.PaymentMethod).HasColumnName("payment_method");
-            entity.Property(e => e.AsaasPaymentId).HasColumnName("asaas_payment_id").HasMaxLength(40);
+            entity.Property(e => e.GatewayPaymentId).HasColumnName("gateway_payment_id").HasMaxLength(40);
             entity.Property(e => e.AgentSubscriptionId).HasColumnName("agent_subscription_id");
             entity.Property(e => e.DueDate).HasColumnName("due_date").HasColumnType("date");
             entity.Property(e => e.PaidAt).HasColumnName("paid_at").HasColumnType("timestamp without time zone");
@@ -384,10 +384,10 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.CardLast4).HasColumnName("card_last4").HasMaxLength(4);
             entity.Property(e => e.StatusCheckedAt).HasColumnName("status_checked_at").HasColumnType("timestamp without time zone");
             entity.Property(e => e.AppliedAt).HasColumnName("applied_at").HasColumnType("timestamp without time zone");
-            entity.HasIndex(e => e.AsaasPaymentId)
+            entity.HasIndex(e => e.GatewayPaymentId)
                 .IsUnique()
-                .HasDatabaseName("ux_agent_purchases_asaas_payment")
-                .HasFilter("asaas_payment_id IS NOT NULL");
+                .HasDatabaseName("ux_agent_purchases_gateway_payment")
+                .HasFilter("gateway_payment_id IS NOT NULL");
             entity.HasIndex(e => e.AgentSubscriptionId).HasDatabaseName("ix_agent_purchases_subscription");
             // Feature 034: compra paga com o cartao salvo.
             entity.Property(e => e.PaidWithSavedCard).HasColumnName("paid_with_saved_card").IsRequired();
@@ -409,14 +409,14 @@ public class AvaBotContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 
-        // AgentSubscription (feature 032): assinatura recorrente do plano no Asaas.
+        // AgentSubscription (feature 032): assinatura recorrente do plano no provedor de pagamentos.
         modelBuilder.Entity<AgentSubscription>(entity =>
         {
             entity.ToTable("avabot_agent_subscriptions");
             entity.HasKey(e => e.AgentSubscriptionId).HasName("avabot_agent_subscriptions_pkey");
             entity.Property(e => e.AgentSubscriptionId).HasColumnName("agent_subscription_id").UseIdentityAlwaysColumn();
             entity.Property(e => e.AgentId).HasColumnName("agent_id").IsRequired();
-            entity.Property(e => e.AsaasSubscriptionId).HasColumnName("asaas_subscription_id").HasMaxLength(40);
+            entity.Property(e => e.GatewaySubscriptionId).HasColumnName("gateway_subscription_id").HasMaxLength(40);
             entity.Property(e => e.PlanKey).HasColumnName("plan_key").HasMaxLength(40).IsRequired();
             entity.Property(e => e.BillingCycle).HasColumnName("billing_cycle").IsRequired();
             entity.Property(e => e.Value).HasColumnName("value").HasColumnType("numeric(12,2)").IsRequired();
@@ -442,10 +442,10 @@ public class AvaBotContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("ux_agent_subscriptions_agent_active")
                 .HasFilter("status IN (2,3)");
-            entity.HasIndex(e => e.AsaasSubscriptionId)
+            entity.HasIndex(e => e.GatewaySubscriptionId)
                 .IsUnique()
-                .HasDatabaseName("ux_agent_subscriptions_asaas")
-                .HasFilter("asaas_subscription_id IS NOT NULL");
+                .HasDatabaseName("ux_agent_subscriptions_gateway")
+                .HasFilter("gateway_subscription_id IS NOT NULL");
 
             entity.HasOne(e => e.Agent)
                 .WithMany()
@@ -501,18 +501,18 @@ public class AvaBotContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull);
         });
 
-        // PaymentEvent (feature 032): avisos do Asaas ja recebidos (idempotencia). O corpo nao e gravado.
+        // PaymentEvent (feature 032): avisos do provedor de pagamentos ja recebidos (idempotencia). O corpo nao e gravado.
         modelBuilder.Entity<PaymentEvent>(entity =>
         {
             entity.ToTable("avabot_payment_events");
             entity.HasKey(e => e.PaymentEventId).HasName("avabot_payment_events_pkey");
             entity.Property(e => e.PaymentEventId).HasColumnName("payment_event_id").UseIdentityAlwaysColumn();
-            entity.Property(e => e.AsaasEventId).HasColumnName("asaas_event_id").HasMaxLength(60).IsRequired();
+            entity.Property(e => e.GatewayEventId).HasColumnName("gateway_event_id").HasMaxLength(60).IsRequired();
             entity.Property(e => e.Event).HasColumnName("event").HasMaxLength(60).IsRequired();
-            entity.Property(e => e.AsaasPaymentId).HasColumnName("asaas_payment_id").HasMaxLength(40);
+            entity.Property(e => e.GatewayPaymentId).HasColumnName("gateway_payment_id").HasMaxLength(40);
             entity.Property(e => e.Outcome).HasColumnName("outcome").HasMaxLength(40).IsRequired();
             entity.Property(e => e.ReceivedAt).HasColumnName("received_at").HasColumnType("timestamp without time zone").IsRequired();
-            entity.HasIndex(e => e.AsaasEventId).IsUnique().HasDatabaseName("ux_payment_events_event");
+            entity.HasIndex(e => e.GatewayEventId).IsUnique().HasDatabaseName("ux_payment_events_event");
         });
 
         // AgentImage (feature 028): imagem do agente, uma por agente.
@@ -611,14 +611,14 @@ public class AvaBotContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // UserSavedCard (feature 034): cartao salvo da conta, so o token do Asaas cifrado, a bandeira e o final.
+        // UserSavedCard (feature 034): cartao salvo da conta, so o token do provedor de pagamentos cifrado, a bandeira e o final.
         modelBuilder.Entity<UserSavedCard>(entity =>
         {
             entity.ToTable("avabot_user_saved_cards");
             entity.HasKey(e => e.SavedCardId).HasName("avabot_user_saved_cards_pkey");
             entity.Property(e => e.SavedCardId).HasColumnName("saved_card_id").UseIdentityAlwaysColumn();
             entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
-            entity.Property(e => e.AsaasCustomerId).HasColumnName("asaas_customer_id").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.GatewayCustomerId).HasColumnName("gateway_customer_id").HasMaxLength(40).IsRequired();
             entity.Property(e => e.TokenEncrypted).HasColumnName("token_encrypted").HasMaxLength(600).IsRequired();
             entity.Property(e => e.Brand).HasColumnName("brand").HasMaxLength(30).IsRequired();
             entity.Property(e => e.Last4).HasColumnName("last4").HasMaxLength(4).IsRequired();

@@ -12,6 +12,9 @@ ENV VITE_API_URL=$VITE_API_URL \
     VITE_WS_URL=$VITE_WS_URL \
     VITE_APP_ENV=$VITE_APP_ENV
 RUN npm run build
+# Feature 038: o bundle final (dist/ desta imagem, com os build args do ambiente) e o src/ não podem
+# citar o provedor de pagamento; o script sai 1 e o build da imagem falha.
+RUN node scripts/check-provider-neutrality.mjs
 
 FROM nginx:alpine
 # NGINX_CONF=nginx.k8s.conf no Kubernetes (só a SPA + /healthz); nginx.conf no ambiente local.

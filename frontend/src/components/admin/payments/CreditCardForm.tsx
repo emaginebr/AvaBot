@@ -425,7 +425,7 @@ const CreditCardForm = ({
           <p id={`${idPrefix}-salvar-nota`} className="m-0 flex items-start gap-2 text-[12.5px] text-ink-3">
             <AdminIcon name="lock" className="mt-px h-3.5 w-3.5 flex-none text-ink-3" />
             <span>
-              Guardamos só uma referência segura do Asaas, a bandeira e o final. O número e o código de segurança não ficam no
+              Guardamos só uma referência segura do cartão, a bandeira e o final. O número e o código de segurança não ficam no
               AvaBot.
             </span>
           </p>
