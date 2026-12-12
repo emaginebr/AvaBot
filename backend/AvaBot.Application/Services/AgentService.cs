@@ -92,6 +92,8 @@ public class AgentService
         agent.TelegramBotToken = string.IsNullOrWhiteSpace(info.TelegramBotToken) ? null : info.TelegramBotToken.Trim();
         agent.Status = 1;
         agent.OwnerUserId = userId;
+        // Feature 039: aparencia do widget, se veio preenchida (senao fica o padrao); sem regra de plano.
+        AgentWidgetAppearance.Apply(agent, info);
 
         // No Gratuito o agente sempre se chama "Ava"; o nome enviado e ignorado (FR-006, research R5).
         if (!plan.CustomBranding)
@@ -167,6 +169,8 @@ public class AgentService
         var hadToken = !string.IsNullOrEmpty(agent.TelegramBotToken);
         _mapper.Map(info, agent);
         agent.TelegramBotToken = newToken;
+        // Feature 039: aparencia do widget; campo ausente mantem o valor atual. Sem regra de plano.
+        AgentWidgetAppearance.Apply(agent, info);
         if (keepName)
             agent.Name = oldName;
 

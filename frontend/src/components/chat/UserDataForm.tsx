@@ -1,5 +1,9 @@
 import { useState } from 'react'
 
+/** Cor do agente (`--ava-primary`, feature 039), com o azul padrão como reserva. */
+const INPUT_CLASS =
+  'w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[color:var(--ava-primary,#3668fc)]'
+
 interface UserDataFormProps {
   fields: string[]
   onSubmit: (data: { name?: string; email?: string; phone?: string }) => void
@@ -25,18 +29,21 @@ const UserDataForm = ({ fields, onSubmit }: UserDataFormProps) => {
 
       {fields.includes('name') && (
         <input type="text" placeholder="Seu nome" value={name} onChange={e => setName(e.target.value)} required
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          className={INPUT_CLASS} />
       )}
       {fields.includes('email') && (
         <input type="email" placeholder="Seu e-mail" value={email} onChange={e => setEmail(e.target.value)} required
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          className={INPUT_CLASS} />
       )}
       {fields.includes('phone') && (
         <input type="tel" placeholder="Seu telefone" value={phone} onChange={e => setPhone(e.target.value)} required
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          className={INPUT_CLASS} />
       )}
 
-      <button type="submit" className="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+      <button
+        type="submit"
+        className="w-full px-4 py-2 rounded-md bg-[var(--ava-primary,#3668fc)] text-[color:var(--ava-on-primary,#ffffff)] hover:bg-[var(--ava-primary-strong,#1f45f1)]"
+      >
         Iniciar conversa
       </button>
     </form>

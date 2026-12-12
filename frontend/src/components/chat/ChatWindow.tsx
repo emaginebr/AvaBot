@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import MessageBubble from './MessageBubble'
 import TypingIndicator from './TypingIndicator'
 import ActionButtons from './ActionButtons'
+import { onPrimaryOr, primaryOr } from '../../utils/widgetColor'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -14,6 +15,7 @@ interface ChatWindowProps {
   onSendMessage: (content: string) => void
   agentName?: string
   agentAvatar?: string
+  /** Cor explícita (chat do painel); sem ela, a do agente (`--ava-primary`, feature 039). */
   color?: string
   inputDisabled?: boolean
   showActionButtons?: boolean
@@ -24,6 +26,8 @@ interface ChatWindowProps {
 
 const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar, color, inputDisabled, showActionButtons, onActionSelect, activity }: ChatWindowProps) => {
   const [input, setInput] = useState('')
+  const primary = primaryOr(color)
+  const onPrimary = onPrimaryOr(color)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -48,7 +52,7 @@ const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar
             <span
               aria-hidden="true"
               className="h-1.5 w-1.5 flex-none animate-pulse rounded-full motion-reduce:animate-none"
-              style={{ backgroundColor: color ?? '#3668fc' }}
+              style={{ backgroundColor: primary }}
             />
             {activity}
           </p>
@@ -70,13 +74,13 @@ const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar
           placeholder={inputDisabled ? '' : 'Digite sua mensagem...'}
           disabled={streaming || inputDisabled}
           className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 disabled:opacity-50"
-          style={{ '--tw-ring-color': color ?? '#3b82f6' } as React.CSSProperties}
+          style={{ '--tw-ring-color': primary } as React.CSSProperties}
         />
         <button
           type="submit"
           disabled={streaming || inputDisabled || !input.trim()}
-          className="px-4 py-2 text-white rounded-md disabled:opacity-50"
-          style={{ backgroundColor: color ?? '#3668fc' }}
+          className="px-4 py-2 rounded-md disabled:opacity-50"
+          style={{ backgroundColor: primary, color: onPrimary }}
         >
           Enviar
         </button>

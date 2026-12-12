@@ -7,6 +7,7 @@ import useChat from '../../hooks/useChat'
 import ChatWindow from '../../components/chat/ChatWindow'
 import NotFoundPage from '../../components/common/NotFoundPage'
 import UnavailablePage from '../../components/common/UnavailablePage'
+import { AVA_ON_PRIMARY, AVA_PRIMARY, AVA_PRIMARY_SOFT, widgetCssVars } from '../../utils/widgetColor'
 
 const WS_URL = import.meta.env.VITE_WS_URL
 
@@ -42,12 +43,13 @@ const ChatPage = () => {
   const avatar = AgentImageService.resolveUrl(config?.imageUrl)
 
   return (
-    <div className="flex flex-col h-screen bg-white">
-      <div className="flex items-center gap-3 border-b px-4 py-3 bg-gray-50">
-        <img src={avatar} alt="" className="h-10 w-10 shrink-0 rounded-full bg-gray-100 object-cover" />
+    <div className="flex flex-col h-screen bg-white" style={widgetCssVars(config?.color)}>
+      {/* Feature 039: cabeçalho na cor do agente (sem estilo de avatar nem fechar). */}
+      <div className="flex items-center gap-3 px-4 py-3" style={{ backgroundColor: AVA_PRIMARY, color: AVA_ON_PRIMARY }}>
+        <img src={avatar} alt="" className="h-10 w-10 shrink-0 rounded-full bg-white/20 object-cover" />
         <div className="min-w-0">
           <h1 className="text-lg font-semibold">{displayName}</h1>
-          {config?.description && <p className="text-sm text-gray-500">{config.description}</p>}
+          {config?.description && <p className="text-sm opacity-80">{config.description}</p>}
         </div>
       </div>
 
@@ -58,7 +60,10 @@ const ChatPage = () => {
 
         {!ready ? (
           <div className="flex-1 flex items-center justify-center">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+            <div
+              className="h-6 w-6 animate-spin rounded-full border-2"
+              style={{ borderColor: AVA_PRIMARY_SOFT, borderTopColor: AVA_PRIMARY }}
+            />
           </div>
         ) : (
           <ChatWindow

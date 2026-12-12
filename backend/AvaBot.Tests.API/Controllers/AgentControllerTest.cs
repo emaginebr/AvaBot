@@ -167,6 +167,191 @@ public class AgentControllerTest : TestBase
         var list = await Api("agents").GetJsonAsync<ApiResult<List<AgentResponse>>>();
         list.Dados!.Should().Contain(a => a.AgentId == created.AgentId);
     }
+    // ---------- Aparencia do widget (feature 039, T027) ----------
+
+    private async Task<AgentResponse> GetFromListAsync(long agentId)
+    {
+        // Nao existe GET agents/{id} (a rota agents/{slug} e a publica); o painel le pela lista.
+        var list = await Api("agents").GetJsonAsync<ApiResult<List<AgentResponse>>>();
+        return list.Dados!.Single(a => a.AgentId == agentId);
+    }
+
+    [Fact]
+    public async Task Update_ShouldSaveTheWidgetAppearance_AndReturnIt()
+    {
+        var created = await CreateAgentAsync("Widget Appearance Test");
+
+        var response = await Api($"agents/{created.AgentId}").PutJsonAsync(new
+        {
+            name = "Widget Appearance Test",
+            widgetColor = "#0F766E",
+            widgetAvatarStyle = 3,
+            widgetAllowClose = true,
+            widgetGreeting = "  Oi! Quer ajuda com seu pedido?  "
+        });
+
+        response.StatusCode.Should().Be(200);
+        var updated = (await response.GetJsonAsync<ApiResult<AgentResponse>>()).Dados!;
+        updated.WidgetColor.Should().Be("#0f766e");
+        updated.WidgetAvatarStyle.Should().Be(3);
+        updated.WidgetAllowClose.Should().BeTrue();
+        updated.WidgetGreeting.Should().Be("Oi! Quer ajuda com seu pedido?");
+
+        var saved = await GetFromListAsync(created.AgentId);
+        saved.WidgetColor.Should().Be("#0f766e");
+        saved.WidgetAvatarStyle.Should().Be(3);
+        saved.WidgetAllowClose.Should().BeTrue();
+        saved.WidgetGreeting.Should().Be("Oi! Quer ajuda com seu pedido?");
+    }
+
+    [Theory]
+    [InlineData("azul")]
+    [InlineData("#fff")]
+    [InlineData("#12345g")]
+    public async Task Update_ShouldReturnBadRequest_WhenTheWidgetColorIsInvalid(string color)
+    {
+        var created = await CreateAgentAsync("Widget Invalid Color");
+
+        var action = () => Api($"agents/{created.AgentId}")
+            .PutJsonAsync(new { name = "Widget Invalid Color", widgetColor = color });
+
+        var ex = await action.Should().ThrowAsync<FlurlHttpException>();
+        ex.Which.StatusCode.Should().Be(400);
+        var body = await ex.Which.GetResponseJsonAsync<ApiResult<object>>();
+        body.Sucesso.Should().BeFalse();
+        body.Mensagem.Should().Be("Cor inválida. Use o formato #RRGGBB.");
+    }
+
+    [Fact]
+    public async Task Update_ShouldReturnBadRequest_WhenTheAvatarStyleOrGreetingIsInvalid()
+    {
+        var created = await CreateAgentAsync("Widget Invalid Style");
+
+        var style = () => Api($"agents/{created.AgentId}")
+            .PutJsonAsync(new { name = "Widget Invalid Style", widgetAvatarStyle = 4 });
+        var styleEx = await style.Should().ThrowAsync<FlurlHttpException>();
+        styleEx.Which.StatusCode.Should().Be(400);
+        (await styleEx.Which.GetResponseJsonAsync<ApiResult<object>>()).Mensagem.Should().Be("Estilo do avatar inválido.");
+
+        var greeting = () => Api($"agents/{created.AgentId}")
+            .PutJsonAsync(new { name = "Widget Invalid Style", widgetGreeting = new string('a', 121) });
+        var greetingEx = await greeting.Should().ThrowAsync<FlurlHttpException>();
+        greetingEx.Which.StatusCode.Should().Be(400);
+        (await greetingEx.Which.GetResponseJsonAsync<ApiResult<object>>()).Mensagem
+            .Should().Be("A mensagem do balão deve ter até 120 caracteres.");
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldReturnTheDefaultAppearance_AndTheCacheHeader_ForAnonymous()
+    {
+        var created = await CreateAgentAsync("Widget Default Config");
+        using var anonymous = new FlurlClient(Settings.BaseUrl);
+
+        var response = await anonymous.Request($"agents/{created.Slug}/chat-config").GetAsync();
+
+        response.StatusCode.Should().Be(200);
+        response.ResponseMessage.Headers.CacheControl!.Public.Should().BeTrue();
+        response.ResponseMessage.Headers.CacheControl.MaxAge.Should().Be(TimeSpan.FromSeconds(60));
+        var config = (await response.GetJsonAsync<ApiResult<ChatConfigResponse>>()).Dados!;
+        config.Color.Should().Be("#3668fc");
+        config.AvatarStyle.Should().Be("large");
+        config.AllowClose.Should().BeFalse();
+        config.Greeting.Should().Be("Olá! Como posso ajudar?");
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldReturnTheSavedAppearance_WithoutPlanOrOwner_ForAnonymous()
+    {
+        var created = await CreateAgentAsync("Widget Saved Config");
+        await Api($"agents/{created.AgentId}").PutJsonAsync(new
+        {
+            name = "Widget Saved Config",
+            widgetColor = "#0f766e",
+            widgetAvatarStyle = 2,
+            widgetAllowClose = true,
+            widgetGreeting = "Oi! Quer ajuda com seu pedido?"
+        });
+        using var anonymous = new FlurlClient(Settings.BaseUrl);
+
+        var response = await anonymous.Request($"agents/{created.Slug}/chat-config").GetAsync();
+
+        response.StatusCode.Should().Be(200);
+        var raw = await response.GetStringAsync();
+        raw.Should().NotContain("\"planKey\"").And.NotContain("\"ownerName\"")
+            .And.NotContain("\"ownerUserId\"").And.NotContain("\"email\"");
+        if (!string.IsNullOrEmpty(Settings.Email))
+            raw.Should().NotContain(Settings.Email);
+        var config = System.Text.Json.JsonSerializer.Deserialize<ApiResult<ChatConfigResponse>>(raw,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.Dados!;
+        config.Color.Should().Be("#0f766e");
+        config.AvatarStyle.Should().Be("small");
+        config.AllowClose.Should().BeTrue();
+        config.Greeting.Should().Be("Oi! Quer ajuda com seu pedido?");
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldNotSetTheCacheHeader_WhenTheAgentIsSuspended()
+    {
+        var created = await CreateAgentAsync("Widget Suspended Config");
+        await Api($"agents/{created.AgentId}/suspend").PostAsync();
+        using var anonymous = new FlurlClient(Settings.BaseUrl);
+
+        var response = await anonymous.Request($"agents/{created.Slug}/chat-config").GetAsync();
+
+        (await response.GetJsonAsync<ApiResult<object>>()).Sucesso.Should().BeFalse();
+        (response.ResponseMessage.Headers.CacheControl?.MaxAge).Should().NotBe(TimeSpan.FromSeconds(60));
+
+        await Api($"agents/{created.AgentId}/reactivate").PostAsync();
+    }
+
+    [Fact]
+    public async Task Update_ShouldKeepTheSavedAppearance_WhenTheBodyHasNoWidgetFields()
+    {
+        var created = await CreateAgentAsync("Widget Keep Appearance");
+        await Api($"agents/{created.AgentId}").PutJsonAsync(new
+        {
+            name = "Widget Keep Appearance",
+            widgetColor = "#0f766e",
+            widgetAvatarStyle = 3,
+            widgetAllowClose = true,
+            widgetGreeting = "Oi!"
+        });
+
+        // Clientes antigos (como o MCP) mandam o corpo sem os campos da aparencia.
+        var response = await Api($"agents/{created.AgentId}")
+            .PutJsonAsync(new { name = "Widget Keep Appearance", description = "Sem aparencia no corpo" });
+
+        response.StatusCode.Should().Be(200);
+        var saved = await GetFromListAsync(created.AgentId);
+        saved.WidgetColor.Should().Be("#0f766e");
+        saved.WidgetAvatarStyle.Should().Be(3);
+        saved.WidgetAllowClose.Should().BeTrue();
+        saved.WidgetGreeting.Should().Be("Oi!");
+    }
+
+    [Fact]
+    public async Task Update_ShouldResetColorAndGreetingToTheDefault_WhenSentEmpty()
+    {
+        var created = await CreateAgentAsync("Widget Reset Appearance");
+        await Api($"agents/{created.AgentId}").PutJsonAsync(new
+        {
+            name = "Widget Reset Appearance", widgetColor = "#0f766e", widgetGreeting = "Oi!"
+        });
+
+        await Api($"agents/{created.AgentId}").PutJsonAsync(new
+        {
+            name = "Widget Reset Appearance", widgetColor = "", widgetGreeting = ""
+        });
+
+        var saved = await GetFromListAsync(created.AgentId);
+        saved.WidgetColor.Should().BeNull();
+        saved.WidgetGreeting.Should().BeNull();
+        using var anonymous = new FlurlClient(Settings.BaseUrl);
+        var config = (await anonymous.Request($"agents/{created.Slug}/chat-config")
+            .GetJsonAsync<ApiResult<ChatConfigResponse>>()).Dados!;
+        config.Color.Should().Be("#3668fc");
+        config.Greeting.Should().Be("Olá! Como posso ajudar?");
+    }
 }
 
 // --- Response DTOs for deserialization ---
@@ -197,6 +382,12 @@ public class AgentResponse
     public bool CollectName { get; set; }
     public bool CollectEmail { get; set; }
     public bool CollectPhone { get; set; }
+
+    // Feature 039: aparencia do widget.
+    public string? WidgetColor { get; set; }
+    public int WidgetAvatarStyle { get; set; }
+    public bool WidgetAllowClose { get; set; }
+    public string? WidgetGreeting { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -208,4 +399,10 @@ public class ChatConfigResponse
     public bool CollectName { get; set; }
     public bool CollectEmail { get; set; }
     public bool CollectPhone { get; set; }
+
+    // Feature 039: aparencia ja resolvida com os padroes.
+    public string Color { get; set; } = string.Empty;
+    public string AvatarStyle { get; set; } = string.Empty;
+    public bool AllowClose { get; set; }
+    public string Greeting { get; set; } = string.Empty;
 }

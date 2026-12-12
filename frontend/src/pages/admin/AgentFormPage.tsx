@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
+import AgentAppearanceSection from '../../components/admin/AgentAppearanceSection'
 import AgentForm from '../../components/admin/AgentForm'
+import { agentToInsertInfo } from '../../components/admin/agentInsertInfo'
 import { checkoutUrl } from '../../components/admin/payments/checkout/checkoutParams'
 import PageHeader from '../../components/admin/ui/PageHeader'
 import { AgentService } from '../../Services/AgentService'
@@ -22,6 +24,7 @@ const AgentFormPage = () => {
   const storeAgent = useAgentStore((state) => state.agents.find((a) => a.agentId === Number(id)) ?? null)
   const loadAgents = useAgentStore((state) => state.loadAgents)
   const selectAgent = useAgentStore((state) => state.selectAgent)
+  const currentAgent = storeAgent ?? agent
 
   useEffect(() => {
     if (id) {
@@ -30,19 +33,8 @@ const AgentFormPage = () => {
           const found = result.dados.find((a) => a.agentId === Number(id))
           if (found) {
             setAgent(found)
-            setInitialData({
-              name: found.name,
-              description: found.description,
-              collectName: found.collectName,
-              collectEmail: found.collectEmail,
-              collectPhone: found.collectPhone,
-              telegramBotName: found.telegramBotName,
-              // O token não vem da API; vazio mantém o salvo.
-              telegramBotToken: null,
-              // O plano não muda por aqui (página Plano); vai o atual.
-              planKey: found.planKey ?? null,
-              billingCycle: found.billingCycle ?? null,
-            })
+            // Sem os campos de aparência: o "Salvar" do formulário não os altera (feature 039).
+            setInitialData(agentToInsertInfo(found))
             setFormVersion((v) => v + 1)
           } else {
             toast.error('Agente não encontrado')
@@ -115,11 +107,17 @@ const AgentFormPage = () => {
         <AgentForm
           key={formVersion}
           initialData={initialData}
-          agent={storeAgent ?? agent}
+          agent={currentAgent}
           onSubmit={handleSubmit}
           loading={loading}
           isEditing={isEditing}
         />
+        {/* Feature 039: aparência e código de instalação, só com o agente carregado. */}
+        {isEditing && currentAgent && (
+          <div className="mt-5">
+            <AgentAppearanceSection key={currentAgent.agentId} agent={currentAgent} />
+          </div>
+        )}
       </div>
     </div>
   )

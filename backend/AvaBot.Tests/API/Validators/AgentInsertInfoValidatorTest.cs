@@ -147,4 +147,126 @@ public class AgentInsertInfoValidatorTest
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.PropertyName == "Name");
     }
+    // ---------- Aparencia do widget (feature 039, T013) ----------
+
+    private static AgentInsertInfo ValidInfo() =>
+        new() { Name = "Agent", PlanKey = PlanKeys.Max, BillingCycle = "monthly" };
+
+    [Theory]
+    [InlineData("#3668FC")]
+    [InlineData("#0f766e")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Validate_ShouldPass_WhenTheWidgetColorIsHexOrEmpty(string color)
+    {
+        var info = ValidInfo();
+        info.WidgetColor = color;
+
+        var result = _sut.Validate(info);
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData("azul")]
+    [InlineData("#fff")]
+    [InlineData("#12345g")]
+    [InlineData("3668fc")]
+    [InlineData("#3668fc0")]
+    public void Validate_ShouldFailWithInvalidColor_WhenTheWidgetColorIsNotRrGgBb(string color)
+    {
+        var info = ValidInfo();
+        info.WidgetColor = color;
+
+        var result = _sut.Validate(info);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == "WidgetColor"
+            && e.ErrorMessage == "Cor inválida. Use o formato #RRGGBB.");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Validate_ShouldPass_WhenTheAvatarStyleIsOneToThree(int style)
+    {
+        var info = ValidInfo();
+        info.WidgetAvatarStyle = style;
+
+        Assert.True(_sut.Validate(info).IsValid);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(-1)]
+    public void Validate_ShouldFailWithInvalidAvatarStyle_WhenOutOfRange(int style)
+    {
+        var info = ValidInfo();
+        info.WidgetAvatarStyle = style;
+
+        var result = _sut.Validate(info);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == "WidgetAvatarStyle"
+            && e.ErrorMessage == "Estilo do avatar inválido.");
+    }
+
+    [Fact]
+    public void Validate_ShouldPass_WhenTheGreetingHas120Characters()
+    {
+        var info = ValidInfo();
+        info.WidgetGreeting = new string('a', 120);
+
+        Assert.True(_sut.Validate(info).IsValid);
+    }
+
+    [Fact]
+    public void Validate_ShouldPass_WhenTheGreetingHas120CharactersAfterTrim()
+    {
+        var info = ValidInfo();
+        info.WidgetGreeting = "  " + new string('a', 120) + "  ";
+
+        Assert.True(_sut.Validate(info).IsValid);
+    }
+
+    [Fact]
+    public void Validate_ShouldFailWithGreetingTooLong_WhenTheGreetingHas121Characters()
+    {
+        var info = ValidInfo();
+        info.WidgetGreeting = new string('a', 121);
+
+        var result = _sut.Validate(info);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == "WidgetGreeting"
+            && e.ErrorMessage == "A mensagem do balão deve ter até 120 caracteres.");
+    }
+
+    [Fact]
+    public void Validate_ShouldPass_WhenAllWidgetFieldsAreNull()
+    {
+        var info = ValidInfo();
+
+        var result = _sut.Validate(info);
+
+        Assert.Null(info.WidgetColor);
+        Assert.Null(info.WidgetAvatarStyle);
+        Assert.Null(info.WidgetAllowClose);
+        Assert.Null(info.WidgetGreeting);
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_ShouldPass_WhenAllWidgetFieldsAreValid()
+    {
+        var info = ValidInfo();
+        info.WidgetColor = "#0F766E";
+        info.WidgetAvatarStyle = 3;
+        info.WidgetAllowClose = true;
+        info.WidgetGreeting = "Oi! Quer ajuda com seu pedido?";
+
+        Assert.True(_sut.Validate(info).IsValid);
+    }
 }

@@ -4,7 +4,6 @@ import { usePlanStore } from '../../stores/usePlanStore'
 import type { AgentInfo, AgentInsertInfo } from '../../types/agent'
 import type { BillingCycle } from '../../types/plan'
 import { DEFAULT_AGENT_NAME, FREE_PLAN_KEY } from '../../types/plan'
-import AgentImageField from './AgentImageField'
 import CycleToggle from './plans/CycleToggle'
 import PlanPicker from './plans/PlanPicker'
 import { agentHasFeature, annualDiscountOf } from './plans/planFormat'
@@ -184,7 +183,6 @@ const AgentForm = ({ initialData, agent = null, onSubmit, loading, isEditing = f
             />
           </Field>
         </div>
-        {isEditing && agent && <AgentImageField agent={agent} />}
       </Card>
 
       {isEditing && (

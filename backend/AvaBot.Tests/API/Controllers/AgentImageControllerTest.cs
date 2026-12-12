@@ -186,19 +186,13 @@ public class AgentImageControllerTest
 
         var body = Body<Result<List<AgentImagePresetInfo>>>(Assert.IsType<OkObjectResult>(result));
         Assert.True(body.Sucesso);
-        Assert.Collection(body.Dados!,
-            p =>
-            {
-                Assert.Equal("ava", p.Key);
-                Assert.Equal("Ava", p.Name);
-                Assert.Equal($"/agent-image-presets/ava/image?v={Ava.Sha256[..8]}", p.ImageUrl);
-            },
-            p =>
-            {
-                Assert.Equal("bia", p.Key);
-                Assert.Equal("Bia", p.Name);
-                Assert.Equal($"/agent-image-presets/bia/image?v={Bia.Sha256[..8]}", p.ImageUrl);
-            });
+        Assert.Equal(new[] { "ava", "bia", "lia", "zoe", "leo", "kai", "davi", "gui" }, body.Dados!.Select(p => p.Key));
+        Assert.Equal(new[] { "Ava", "Bia", "Lia", "Zoe", "Leo", "Kai", "Davi", "Gui" }, body.Dados!.Select(p => p.Name));
+        foreach (var info in body.Dados!)
+        {
+            var preset = AgentImagePresetCatalog.Default.Find(info.Key)!;
+            Assert.Equal($"/agent-image-presets/{info.Key}/image?v={preset.Sha256[..8]}", info.ImageUrl);
+        }
     }
 
     [Fact]

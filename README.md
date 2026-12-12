@@ -27,6 +27,7 @@ This repository now unifies both the backend (.NET, at the repo root) and the fr
 - 📚 **RAG Pipeline** - Upload `.md` documents, auto-chunked and indexed with PostgreSQL full-text search for retrieval
 - 🔍 **Text Search** - PostgreSQL full-text search (Portuguese stemming, accent-insensitive), with no embedding call at query time
 - 💬 **Real-Time Chat** - WebSocket streaming with token-by-token response delivery
+- 🧩 **Site Widget** - One-line install code (`<script src="https://avabot.net/widget.js" data-agent="SLUG" async></script>`) copied from the agent edit page; color, avatar style, close button and greeting are set in the panel, never in the site HTML (see [docs/WIDGET.md](docs/WIDGET.md))
 - 🔄 **Auto Slug Generation** - Agent slugs generated from name with accent handling and uniqueness
 - 📋 **Session Management** - REST endpoint to start sessions with user data collection
 - 🛠️ **CLI Agent Loader** - Console app to create/sync agents from local files

@@ -1,12 +1,15 @@
+import { onPrimaryOr, primaryOr } from '../../utils/widgetColor'
+
 interface ChatBubbleProps {
   message: string
   onClick: () => void
   isOpen: boolean
+  /** Cor explícita; sem ela, a do agente (`--ava-primary`, feature 039) ou o azul padrão. */
   color?: string
   agentAvatar?: string
 }
 
-const ChatBubble = ({ message, onClick, isOpen, color = '#3668fc', agentAvatar }: ChatBubbleProps) => {
+const ChatBubble = ({ message, onClick, isOpen, color, agentAvatar }: ChatBubbleProps) => {
   if (isOpen) return null
 
   return (
@@ -27,8 +30,8 @@ const ChatBubble = ({ message, onClick, isOpen, color = '#3668fc', agentAvatar }
           />
         ) : (
           <div
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-lg transition-transform group-hover:scale-110"
-            style={{ backgroundColor: color }}
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full shadow-lg transition-transform group-hover:scale-110"
+            style={{ backgroundColor: primaryOr(color), color: onPrimaryOr(color) }}
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
               <path d="M4.913 2.658c2.075-.27 4.19-.408 6.337-.408 2.147 0 4.262.139 6.337.408 1.922.25 3.291 1.861 3.405 3.727a4.403 4.403 0 00-1.032-.211 50.89 50.89 0 00-8.42 0c-2.358.196-4.04 2.19-4.04 4.434v4.286a4.47 4.47 0 002.433 3.984L7.28 21.53A.75.75 0 016 21v-4.03a48.527 48.527 0 01-1.087-.128C2.905 16.58 1.5 14.833 1.5 12.862V6.638c0-1.97 1.405-3.718 3.413-3.979z" />

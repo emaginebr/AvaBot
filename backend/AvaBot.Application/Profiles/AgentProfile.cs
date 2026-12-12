@@ -1,4 +1,5 @@
 using AutoMapper;
+using AvaBot.Application.Services;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
 
@@ -28,13 +29,23 @@ public class AgentProfile : Profile
             .ForMember(d => d.Features, opt => opt.Ignore())
             // Feature 030: chave da imagem pronta escolhida (so no painel; nunca no AgentChatConfigInfo).
             .ForMember(d => d.ImagePreset, opt => opt.MapFrom(s => s.ImagePreset))
+            // Feature 039: aparencia do widget como gravada (cor/mensagem nulas = padrao; estilo como int).
+            .ForMember(d => d.WidgetColor, opt => opt.MapFrom(s => s.WidgetColor))
+            .ForMember(d => d.WidgetAvatarStyle, opt => opt.MapFrom(s => (int)s.WidgetAvatarStyle))
+            .ForMember(d => d.WidgetAllowClose, opt => opt.MapFrom(s => s.WidgetAllowClose))
+            .ForMember(d => d.WidgetGreeting, opt => opt.MapFrom(s => s.WidgetGreeting))
             .ForMember(d => d.HasTelegramBotToken, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.TelegramBotToken)))
             .ForMember(d => d.HasTelegramWebhookSecret, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.TelegramWebhookSecret)))
             .ForMember(d => d.HasWhatsappToken, opt => opt.MapFrom(s => !string.IsNullOrEmpty(s.WhatsappToken)));
 
         CreateMap<Agent, AgentChatConfigInfo>()
             .ForMember(d => d.DisplayName, opt => opt.Ignore())
-            .ForMember(d => d.ImageUrl, opt => opt.Ignore());
+            .ForMember(d => d.ImageUrl, opt => opt.Ignore())
+            // Feature 039: aparencia ja resolvida com os padroes (so dados de exibicao).
+            .ForMember(d => d.Color, opt => opt.MapFrom(s => AgentWidgetAppearance.ResolveColor(s.WidgetColor)))
+            .ForMember(d => d.AvatarStyle, opt => opt.MapFrom(s => AgentWidgetAppearance.ToStyleKey(s.WidgetAvatarStyle)))
+            .ForMember(d => d.AllowClose, opt => opt.MapFrom(s => s.WidgetAllowClose))
+            .ForMember(d => d.Greeting, opt => opt.MapFrom(s => AgentWidgetAppearance.ResolveGreeting(s.WidgetGreeting)));
 
         CreateMap<AgentInsertInfo, Agent>()
             .ForMember(d => d.AgentId, opt => opt.Ignore())
@@ -73,6 +84,11 @@ public class AgentProfile : Profile
             .ForMember(d => d.ImagePreset, opt => opt.Ignore())
             .ForMember(d => d.PlanChanges, opt => opt.Ignore())
             .ForMember(d => d.TokenPacks, opt => opt.Ignore())
-            .ForMember(d => d.TokenLots, opt => opt.Ignore());
+            .ForMember(d => d.TokenLots, opt => opt.Ignore())
+            // Feature 039: a aparencia so muda por AgentWidgetAppearance.Apply (nulo = manter).
+            .ForMember(d => d.WidgetColor, opt => opt.Ignore())
+            .ForMember(d => d.WidgetAvatarStyle, opt => opt.Ignore())
+            .ForMember(d => d.WidgetAllowClose, opt => opt.Ignore())
+            .ForMember(d => d.WidgetGreeting, opt => opt.Ignore());
     }
 }

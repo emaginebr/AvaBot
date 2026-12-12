@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Teste do widget</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; color: #1f2937; }
+    code { background: #f3f4f6; padding: 2px 4px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Teste do widget</h1>
+  <p>Página de teste manual (feature 039). Troque <code>ava</code> pelo slug do agente e deixe só um dos blocos ativo.</p>
+  <ul>
+    <li>Código novo: a aparência vem do painel.</li>
+    <li>Código antigo: <code>greeting</code> e <code>color</code> devem ser ignorados.</li>
+    <li>Os dois juntos: deve aparecer um único avatar.</li>
+  </ul>
+
+  <!-- Código novo (instalação atual) -->
+  <script src="/widget.js" data-agent="ava" async></script>
+
+  <!-- Código antigo (compatibilidade). Para testar, comente o bloco acima e descomente este.
+  <script src="/widget.js"></script>
+  <script>Avabot.init({ slug: 'ava', greeting: 'antigo', color: '#ff0000' })</script>
+  -->
+</body>
+</html>

@@ -12,7 +12,7 @@ e clientes sobre o produto (feature 037). Este índice **não** é enviado à Av
 | [02-planos-e-precos.md](02-planos-e-precos.md) | preços, o que cada plano inclui, plano mínimo de cada recurso |
 | [03-tokens-e-modelos-de-ia.md](03-tokens-e-modelos-de-ia.md) | tokens, pacotes avulsos, modelos da AvaBot ou chave própria |
 | [04-pagamentos-e-assinatura.md](04-pagamentos-e-assinatura.md) | formas de pagamento, assinatura, upgrade, downgrade, conta congelada |
-| [05-canais-de-atendimento.md](05-canais-de-atendimento.md) | página de chat, widget, Telegram, WhatsApp, coleta de dados |
+| [05-canais-de-atendimento.md](05-canais-de-atendimento.md) | página de chat, widget (instalação e aparência), Telegram, WhatsApp, coleta de dados |
 | [06-agente-e-base-de-conhecimento.md](06-agente-e-base-de-conhecimento.md) | criar e configurar o agente, prompt, documentos, testes |
 | [07-integracao-power-bi.md](07-integracao-power-bi.md) | Power BI: requisitos e configuração |
 | [08-mcp-assistentes-de-ia.md](08-mcp-assistentes-de-ia.md) | MCP: o que faz, como conectar, segurança |
