@@ -47,6 +47,11 @@ public class Agent
     /// personagem retirada. Nula = sem imagem pronta. Nunca coexiste com a imagem propria (AgentImage).
     /// </summary>
     public string? ImagePreset { get; set; }
+    // Feature 039: aparencia do widget. Nulo em cor/mensagem = padrao (AgentWidgetAppearance).
+    public string? WidgetColor { get; set; }
+    public AgentWidgetAvatarStyle WidgetAvatarStyle { get; set; } = AgentWidgetAvatarStyle.Large;
+    public bool WidgetAllowClose { get; set; }
+    public string? WidgetGreeting { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

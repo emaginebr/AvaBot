@@ -35,7 +35,13 @@ public sealed class AgentImagePresetCatalog
     public static readonly IReadOnlyList<AgentImagePresetDefinition> Definitions =
     [
         new("ava", "Ava", ResourcePrefix + "ava.png", Active: true, Order: 1),
-        new("bia", "Bia", ResourcePrefix + "bia.png", Active: true, Order: 2)
+        new("bia", "Bia", ResourcePrefix + "bia.png", Active: true, Order: 2),
+        new("lia", "Lia", ResourcePrefix + "lia.png", Active: true, Order: 3),
+        new("zoe", "Zoe", ResourcePrefix + "zoe.png", Active: true, Order: 4),
+        new("leo", "Leo", ResourcePrefix + "leo.png", Active: true, Order: 5),
+        new("kai", "Kai", ResourcePrefix + "kai.png", Active: true, Order: 6),
+        new("davi", "Davi", ResourcePrefix + "davi.png", Active: true, Order: 7),
+        new("gui", "Gui", ResourcePrefix + "gui.png", Active: true, Order: 8)
     ];
 
     private static readonly Lazy<AgentImagePresetCatalog> DefaultInstance =

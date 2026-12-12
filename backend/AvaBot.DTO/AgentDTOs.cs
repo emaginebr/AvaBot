@@ -83,6 +83,20 @@ public class AgentInfo
     [JsonPropertyName("imagePreset")]
     public string? ImagePreset { get; set; }
 
+    // Feature 039: aparencia do widget. Cor e mensagem nulas = padrao.
+    [JsonPropertyName("widgetColor")]
+    public string? WidgetColor { get; set; }
+
+    /// <summary>1 grande, 2 pequeno, 3 redondo.</summary>
+    [JsonPropertyName("widgetAvatarStyle")]
+    public int WidgetAvatarStyle { get; set; } = 1;
+
+    [JsonPropertyName("widgetAllowClose")]
+    public bool WidgetAllowClose { get; set; }
+
+    [JsonPropertyName("widgetGreeting")]
+    public string? WidgetGreeting { get; set; }
+
     [JsonPropertyName("features")]
     public PlanFeaturesInfo Features { get; set; } = new();
 
@@ -135,6 +149,20 @@ public class AgentInsertInfo
     /// <summary>monthly | annual.</summary>
     [JsonPropertyName("billingCycle")]
     public string? BillingCycle { get; set; }
+
+    // Feature 039: aparencia do widget. Ausente (nulo) mantem o valor atual; cor/mensagem vazias voltam ao padrao.
+    [JsonPropertyName("widgetColor")]
+    public string? WidgetColor { get; set; }
+
+    /// <summary>1 grande, 2 pequeno, 3 redondo.</summary>
+    [JsonPropertyName("widgetAvatarStyle")]
+    public int? WidgetAvatarStyle { get; set; }
+
+    [JsonPropertyName("widgetAllowClose")]
+    public bool? WidgetAllowClose { get; set; }
+
+    [JsonPropertyName("widgetGreeting")]
+    public string? WidgetGreeting { get; set; }
 }
 
 public class TelegramWebhookInfo
@@ -178,6 +206,20 @@ public class AgentChatConfigInfo
 
     [JsonPropertyName("imageUrl")]
     public string? ImageUrl { get; set; }
+
+    // Feature 039: aparencia do widget, ja com os padroes aplicados (so dados de exibicao).
+    [JsonPropertyName("color")]
+    public string Color { get; set; } = string.Empty;
+
+    /// <summary>large | small | round.</summary>
+    [JsonPropertyName("avatarStyle")]
+    public string AvatarStyle { get; set; } = string.Empty;
+
+    [JsonPropertyName("allowClose")]
+    public bool AllowClose { get; set; }
+
+    [JsonPropertyName("greeting")]
+    public string Greeting { get; set; } = string.Empty;
 }
 
 public class AgentTestQuestionInfo

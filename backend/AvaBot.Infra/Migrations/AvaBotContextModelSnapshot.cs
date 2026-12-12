@@ -200,6 +200,28 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("whatsapp_waiting_message");
 
+                    b.Property<bool>("WidgetAllowClose")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("widget_allow_close");
+
+                    b.Property<short>("WidgetAvatarStyle")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("widget_avatar_style");
+
+                    b.Property<string>("WidgetColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("widget_color");
+
+                    b.Property<string>("WidgetGreeting")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("widget_greeting");
+
                     b.HasKey("AgentId")
                         .HasName("avabot_agents_pkey");
 

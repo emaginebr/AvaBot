@@ -1,47 +1,32 @@
+import type { CSSProperties } from 'react'
+import { onPrimaryOr, primaryOr } from '../../utils/widgetColor'
+
 interface ActionButtonsProps {
   onSelect: (optionText: string) => void
+  /** Cor explícita (chat do painel); sem ela, a do agente (`--ava-primary`, feature 039). */
   color?: string
 }
 
-const ActionButtons = ({ onSelect, color = '#3668fc' }: ActionButtonsProps) => {
+const OPTIONS = ['Desejo retomar nossa última conversa', 'Iniciar uma nova conversa']
+
+const ActionButtons = ({ onSelect, color }: ActionButtonsProps) => {
+  const style = {
+    '--ab-color': primaryOr(color),
+    '--ab-on-color': onPrimaryOr(color),
+  } as CSSProperties
+
   return (
-    <div className="flex flex-col gap-2 px-4 py-3">
-      <button
-        onClick={() => onSelect('Desejo retomar nossa última conversa')}
-        className="w-full rounded-lg border-2 px-4 py-2.5 text-sm font-medium transition-colors hover:text-white"
-        style={{
-          borderColor: color,
-          color: color,
-        }}
-        onMouseEnter={e => {
-          e.currentTarget.style.backgroundColor = color
-          e.currentTarget.style.color = '#fff'
-        }}
-        onMouseLeave={e => {
-          e.currentTarget.style.backgroundColor = 'transparent'
-          e.currentTarget.style.color = color
-        }}
-      >
-        Desejo retomar nossa última conversa
-      </button>
-      <button
-        onClick={() => onSelect('Iniciar uma nova conversa')}
-        className="w-full rounded-lg border-2 px-4 py-2.5 text-sm font-medium transition-colors hover:text-white"
-        style={{
-          borderColor: color,
-          color: color,
-        }}
-        onMouseEnter={e => {
-          e.currentTarget.style.backgroundColor = color
-          e.currentTarget.style.color = '#fff'
-        }}
-        onMouseLeave={e => {
-          e.currentTarget.style.backgroundColor = 'transparent'
-          e.currentTarget.style.color = color
-        }}
-      >
-        Iniciar uma nova conversa
-      </button>
+    <div className="flex flex-col gap-2 px-4 py-3" style={style}>
+      {OPTIONS.map((option) => (
+        <button
+          key={option}
+          type="button"
+          onClick={() => onSelect(option)}
+          className="w-full rounded-lg border-2 border-[color:var(--ab-color)] px-4 py-2.5 text-sm font-medium text-[color:var(--ab-color)] transition-colors hover:bg-[var(--ab-color)] hover:text-[color:var(--ab-on-color)] focus-visible:bg-[var(--ab-color)] focus-visible:text-[color:var(--ab-on-color)] focus-visible:outline-none"
+        >
+          {option}
+        </button>
+      ))}
     </div>
   )
 }

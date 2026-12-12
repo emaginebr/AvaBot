@@ -41,7 +41,19 @@ export interface AgentInfo {
    * nasce no Gratuito). Ausente quando não há pagamento a fazer.
    */
   requiresPayment?: RequiresPaymentInfo | null;
+  /** Feature 039: aparência do widget (`null` na cor e na mensagem = padrões). */
+  widgetColor?: string | null;
+  /** 1 = Grande, 2 = Pequeno, 3 = Redondo. */
+  widgetAvatarStyle?: AgentWidgetAvatarStyle;
+  widgetAllowClose?: boolean;
+  widgetGreeting?: string | null;
 }
+
+/** Feature 039: estilo do avatar do widget (1 = Grande, 2 = Pequeno, 3 = Redondo). */
+export type AgentWidgetAvatarStyle = 1 | 2 | 3;
+
+/** Feature 039: estilo do avatar como vem do `chat-config`. */
+export type WidgetAvatarVariant = 'large' | 'small' | 'round';
 
 /** Feature 030: imagem pronta do catálogo da AvaBot (`imageUrl` relativo à API, com `?v=`). */
 export interface AgentImagePreset {
@@ -70,6 +82,11 @@ export interface AgentInsertInfo {
   /** Feature 028: obrigatórios na criação; na edição vão os valores atuais (a troca fica na página Plano). */
   planKey: string | null;
   billingCycle: BillingCycle | null;
+  /** Feature 039: ausentes mantêm o valor atual; cor e mensagem vazias voltam ao padrão. */
+  widgetColor?: string | null;
+  widgetAvatarStyle?: AgentWidgetAvatarStyle;
+  widgetAllowClose?: boolean;
+  widgetGreeting?: string | null;
 }
 
 export interface TelegramWebhookInfo {
@@ -101,6 +118,11 @@ export interface AgentChatConfigInfo {
   collectName: boolean;
   collectEmail: boolean;
   collectPhone: boolean;
+  /** Feature 039: aparência efetiva, já com os padrões aplicados pela API. */
+  color: string;
+  avatarStyle: WidgetAvatarVariant;
+  allowClose: boolean;
+  greeting: string;
 }
 
 export interface AgentTestMessage {

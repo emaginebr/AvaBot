@@ -281,6 +281,12 @@ public class AvaBotContext : DbContext
             entity.Property(e => e.PlanRenewsAt).HasColumnName("plan_renews_at").HasColumnType("timestamp without time zone").IsRequired();
             // Feature 030: chave da imagem pronta (nula = sem imagem pronta).
             entity.Property(e => e.ImagePreset).HasColumnName("image_preset").HasMaxLength(40);
+            // Feature 039: aparencia do widget (nulo em cor/mensagem = padrao).
+            entity.Property(e => e.WidgetColor).HasColumnName("widget_color").HasMaxLength(7);
+            entity.Property(e => e.WidgetAvatarStyle).HasColumnName("widget_avatar_style").HasColumnType("smallint")
+                .HasConversion<short>().HasDefaultValue(AgentWidgetAvatarStyle.Large).IsRequired();
+            entity.Property(e => e.WidgetAllowClose).HasColumnName("widget_allow_close").HasDefaultValue(false).IsRequired();
+            entity.Property(e => e.WidgetGreeting).HasColumnName("widget_greeting").HasMaxLength(120);
 
             entity.HasOne(e => e.Owner)
                 .WithMany(u => u.Agents)

@@ -21,6 +21,35 @@ real, enquanto são escritas.
 O widget é um botão de chat que fica no canto do seu site e abre a conversa com o agente, com o nome
 e a imagem dele. É a forma mais comum de colocar o agente para atender os visitantes do site.
 
+### Como instalar o agente no seu site
+
+1. No painel, abra o agente para edição e vá até a seção **Aparência e instalação**.
+2. Na caixa **Instalar no seu site**, clique em **Copiar**.
+3. Cole o código no seu site, antes do fim da página, em todas as páginas onde o agente deve
+   aparecer. Se o site é feito por outra pessoa ou empresa, basta enviar o código para ela.
+
+O código é o mesmo para sempre: ele só diz qual é o seu agente. Não é preciso alterar nada nele.
+
+### A aparência é definida no painel
+
+Tudo o que o visitante vê é escolhido no painel, na mesma seção:
+- **Cor do chat**: a cor do topo da conversa, das mensagens do visitante e do botão de enviar. O
+  texto sobre ela fica claro ou escuro sozinho, para ser sempre fácil de ler. O padrão é o azul do
+  AvaBot.
+- **Estilo do avatar**: **Grande** (o padrão), **Pequeno** ou **Redondo** (um círculo pequeno com a
+  imagem do agente).
+- **Permitir que o visitante feche o agente**: mostra um **×** no avatar. Quem fecha não vê o agente
+  de novo até a próxima visita ao site.
+- **Mensagem do balão**: o texto que aparece ao lado do avatar, com até 120 caracteres. O padrão é
+  "Olá! Como posso ajudar?".
+- **Imagem**: escolha uma das imagens prontas da galeria ou envie a sua.
+
+Uma prévia mostra o resultado antes de salvar. Depois de salvar, o seu site passa a mostrar a nova
+aparência **em poucos minutos, sem mexer no site**.
+
+Se o seu site ainda usa o código antigo de instalação, ele continua funcionando e já segue a
+aparência escolhida no painel. Para novas páginas, use o código da caixa **Instalar no seu site**.
+
 ## Coleta de dados do visitante
 
 Em todos os planos, o agente pode pedir **nome**, **e-mail** e **telefone** do visitante antes ou

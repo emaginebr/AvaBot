@@ -43,9 +43,9 @@ public class AgentImagePresetCatalogTest
     }
 
     [Fact]
-    public void Default_ShouldListAvaThenBia()
+    public void Default_ShouldListThePresetsInGalleryOrder()
     {
-        Assert.Equal(new[] { "ava", "bia" }, AgentImagePresetCatalog.Default.ListActive().Select(p => p.Key));
+        Assert.Equal(new[] { "ava", "bia", "lia", "zoe", "leo", "kai", "davi", "gui" }, AgentImagePresetCatalog.Default.ListActive().Select(p => p.Key));
     }
 
     [Fact]

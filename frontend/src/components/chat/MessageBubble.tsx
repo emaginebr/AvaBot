@@ -1,8 +1,10 @@
 import Markdown from 'react-markdown'
+import { onPrimaryOr, primaryOr } from '../../utils/widgetColor'
 
 interface MessageBubbleProps {
   role: 'user' | 'assistant'
   content: string
+  /** Cor explícita (chat do painel); sem ela, a do agente (`--ava-primary`, feature 039). */
   color?: string
   agentAvatar?: string
 }
@@ -36,10 +38,10 @@ const MessageBubble = ({ role, content, color, agentAvatar }: MessageBubbleProps
       <div
         className={`max-w-[75%] px-4 py-2 rounded-lg ${
           isUser
-            ? 'text-white rounded-br-none'
+            ? 'rounded-br-none'
             : 'bg-gray-100 text-gray-800 rounded-bl-none'
         }`}
-        style={isUser ? { backgroundColor: color ?? '#3668fc' } : undefined}
+        style={isUser ? { backgroundColor: primaryOr(color), color: onPrimaryOr(color) } : undefined}
       >
         {isUser ? (
           <p className="whitespace-pre-wrap">{content}</p>

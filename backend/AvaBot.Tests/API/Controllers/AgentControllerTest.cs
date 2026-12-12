@@ -346,4 +346,220 @@ public class AgentControllerTest
         Assert.False(response.Sucesso);
         Assert.Equal("Agente temporariamente indisponivel", response.Mensagem);
     }
+    // ---------- Aparencia do widget (feature 039, T014) ----------
+
+    [Fact]
+    public async Task GetChatConfig_ShouldReturnTheDefaultAppearance_WhenTheAgentHasNoConfiguration()
+    {
+        var agent = new Agent { AgentId = 1, Slug = "plain", Name = "Plain", Status = 1 };
+        _repositoryMock.Setup(r => r.GetBySlugAsync("plain")).ReturnsAsync(agent);
+
+        var ok = Assert.IsType<OkObjectResult>(await _sut.GetChatConfig("plain"));
+        var config = Assert.IsType<Result<AgentChatConfigInfo>>(ok.Value).Dados!;
+
+        Assert.Equal("#3668fc", config.Color);
+        Assert.Equal("large", config.AvatarStyle);
+        Assert.False(config.AllowClose);
+        Assert.Equal("Olá! Como posso ajudar?", config.Greeting);
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldReturnTheSavedAppearance_WhenTheAgentIsConfigured()
+    {
+        var agent = new Agent
+        {
+            AgentId = 1, Slug = "styled", Name = "Styled", Status = 1,
+            WidgetColor = "#0f766e", WidgetAvatarStyle = AvaBot.Domain.Enums.AgentWidgetAvatarStyle.Round,
+            WidgetAllowClose = true, WidgetGreeting = "Oi! Quer ajuda com seu pedido?"
+        };
+        _repositoryMock.Setup(r => r.GetBySlugAsync("styled")).ReturnsAsync(agent);
+
+        var ok = Assert.IsType<OkObjectResult>(await _sut.GetChatConfig("styled"));
+        var config = Assert.IsType<Result<AgentChatConfigInfo>>(ok.Value).Dados!;
+
+        Assert.Equal("#0f766e", config.Color);
+        Assert.Equal("round", config.AvatarStyle);
+        Assert.True(config.AllowClose);
+        Assert.Equal("Oi! Quer ajuda com seu pedido?", config.Greeting);
+    }
+
+    [Theory]
+    [InlineData(AvaBot.Domain.Enums.AgentWidgetAvatarStyle.Large, "large")]
+    [InlineData(AvaBot.Domain.Enums.AgentWidgetAvatarStyle.Small, "small")]
+    [InlineData(AvaBot.Domain.Enums.AgentWidgetAvatarStyle.Round, "round")]
+    public async Task GetChatConfig_ShouldReturnTheAvatarStyleKey(AvaBot.Domain.Enums.AgentWidgetAvatarStyle style, string expected)
+    {
+        var agent = new Agent { AgentId = 1, Slug = "styled", Name = "Styled", Status = 1, WidgetAvatarStyle = style };
+        _repositoryMock.Setup(r => r.GetBySlugAsync("styled")).ReturnsAsync(agent);
+
+        var ok = Assert.IsType<OkObjectResult>(await _sut.GetChatConfig("styled"));
+
+        Assert.Equal(expected, Assert.IsType<Result<AgentChatConfigInfo>>(ok.Value).Dados!.AvatarStyle);
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldNeverExposePlanOwnerOrEmail_BecauseTheRouteIsAnonymous()
+    {
+        var owner = new User { UserId = 9, Name = "DONO-SECRETO", Email = "dono@secreto.com" };
+        var agent = new Agent
+        {
+            AgentId = 1, Slug = "styled", Name = "Styled", Status = 1, OwnerUserId = 9, Owner = owner,
+            PlanKey = "max", WidgetColor = "#0f766e"
+        };
+        _repositoryMock.Setup(r => r.GetBySlugAsync("styled")).ReturnsAsync(agent);
+
+        var ok = Assert.IsType<OkObjectResult>(await _sut.GetChatConfig("styled"));
+        var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+
+        Assert.Contains("\"color\"", json);
+        foreach (var value in new[] { "DONO-SECRETO", "dono@secreto.com" })
+            Assert.DoesNotContain(value, json);
+        foreach (var key in new[] { "planKey", "billingCycle", "ownerName", "ownerUserId", "owner", "email", "members" })
+            Assert.DoesNotContain($"\"{key}\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldSetPublicCacheOfOneMinute_OnSuccess()
+    {
+        var agent = new Agent { AgentId = 1, Slug = "active", Name = "Active", Status = 1 };
+        _repositoryMock.Setup(r => r.GetBySlugAsync("active")).ReturnsAsync(agent);
+
+        Assert.IsType<OkObjectResult>(await _sut.GetChatConfig("active"));
+
+        Assert.Equal("public, max-age=60", _sut.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldNotSetCache_WhenTheAgentIsSuspended()
+    {
+        var agent = new Agent { AgentId = 1, Slug = "inactive", Name = "Inactive", Status = 0 };
+        _repositoryMock.Setup(r => r.GetBySlugAsync("inactive")).ReturnsAsync(agent);
+
+        var ok = Assert.IsType<OkObjectResult>(await _sut.GetChatConfig("inactive"));
+
+        Assert.False(Assert.IsType<Result<object>>(ok.Value).Sucesso);
+        Assert.True(string.IsNullOrEmpty(_sut.Response.Headers.CacheControl.ToString()));
+    }
+
+    [Fact]
+    public async Task GetChatConfig_ShouldNotSetCache_WhenTheAgentDoesNotExist()
+    {
+        _repositoryMock.Setup(r => r.GetBySlugAsync("missing")).ReturnsAsync((Agent?)null);
+
+        Assert.IsType<NotFoundObjectResult>(await _sut.GetChatConfig("missing"));
+
+        Assert.True(string.IsNullOrEmpty(_sut.Response.Headers.CacheControl.ToString()));
+    }
+
+    [Theory]
+    [InlineData("azul", "Cor inválida. Use o formato #RRGGBB.")]
+    [InlineData("#fff", "Cor inválida. Use o formato #RRGGBB.")]
+    public async Task Update_ShouldReturnBadRequest_WhenTheWidgetColorIsInvalid(string color, string message)
+    {
+        var existing = new Agent { AgentId = 1, Name = "Old", Slug = "old" };
+        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(existing);
+
+        var result = await _sut.Update(1, new AgentInsertInfo { Name = "Old", WidgetColor = color });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        var response = Assert.IsType<Result<object>>(bad.Value);
+        Assert.False(response.Sucesso);
+        Assert.Equal(message, response.Mensagem);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Update_ShouldReturnBadRequest_WhenTheAvatarStyleIsInvalid()
+    {
+        var result = await _sut.Update(1, new AgentInsertInfo { Name = "Old", WidgetAvatarStyle = 4 });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("Estilo do avatar inválido.", Assert.IsType<Result<object>>(bad.Value).Mensagem);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Update_ShouldReturnBadRequest_WhenTheGreetingIsTooLong()
+    {
+        var result = await _sut.Update(1, new AgentInsertInfo { Name = "Old", WidgetGreeting = new string('a', 121) });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("A mensagem do balão deve ter até 120 caracteres.", Assert.IsType<Result<object>>(bad.Value).Mensagem);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<Agent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Update_ShouldNotRequirePlanOrCycle_BecauseOnlyTheAppearanceIsValidated()
+    {
+        var existing = new Agent { AgentId = 1, Name = "Old", Slug = "old" };
+        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(existing);
+        _repositoryMock.Setup(r => r.SlugExistsAsync("old", 1L)).ReturnsAsync(false);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var result = await _sut.Update(1, new AgentInsertInfo { Name = "Old", PlanKey = null, BillingCycle = null });
+
+        Assert.IsType<OkObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task Update_ShouldSaveTheAppearance_AndReturnItInTheAgentInfo()
+    {
+        var existing = new Agent { AgentId = 1, Name = "Old", Slug = "old" };
+        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(existing);
+        _repositoryMock.Setup(r => r.SlugExistsAsync("old", 1L)).ReturnsAsync(false);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var result = await _sut.Update(1, new AgentInsertInfo
+        {
+            Name = "Old", WidgetColor = "#0F766E", WidgetAvatarStyle = 3, WidgetAllowClose = true,
+            WidgetGreeting = "  Oi! Quer ajuda com seu pedido?  "
+        });
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var info = Assert.IsType<Result<AgentInfo>>(ok.Value).Dados!;
+        Assert.Equal("#0f766e", info.WidgetColor);
+        Assert.Equal(3, info.WidgetAvatarStyle);
+        Assert.True(info.WidgetAllowClose);
+        Assert.Equal("Oi! Quer ajuda com seu pedido?", info.WidgetGreeting);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.Is<Agent>(a =>
+            a.WidgetColor == "#0f766e" && a.WidgetAvatarStyle == AvaBot.Domain.Enums.AgentWidgetAvatarStyle.Round
+            && a.WidgetAllowClose && a.WidgetGreeting == "Oi! Quer ajuda com seu pedido?")), Times.Once);
+    }
+
+    [Fact]
+    public async Task Update_ShouldKeepTheSavedAppearance_WhenTheBodyHasNoWidgetFields()
+    {
+        var existing = new Agent
+        {
+            AgentId = 1, Name = "Old", Slug = "old",
+            WidgetColor = "#0f766e", WidgetAvatarStyle = AvaBot.Domain.Enums.AgentWidgetAvatarStyle.Small,
+            WidgetAllowClose = true, WidgetGreeting = "Oi!"
+        };
+        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(existing);
+        _repositoryMock.Setup(r => r.SlugExistsAsync("old", 1L)).ReturnsAsync(false);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var result = await _sut.Update(1, new AgentInsertInfo { Name = "Old" });
+
+        var info = Assert.IsType<Result<AgentInfo>>(Assert.IsType<OkObjectResult>(result).Value).Dados!;
+        Assert.Equal("#0f766e", info.WidgetColor);
+        Assert.Equal(2, info.WidgetAvatarStyle);
+        Assert.True(info.WidgetAllowClose);
+        Assert.Equal("Oi!", info.WidgetGreeting);
+    }
+
+    [Fact]
+    public async Task Update_ShouldResetColorAndGreetingToTheDefault_WhenSentEmpty()
+    {
+        var existing = new Agent { AgentId = 1, Name = "Old", Slug = "old", WidgetColor = "#0f766e", WidgetGreeting = "Oi!" };
+        _repositoryMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(existing);
+        _repositoryMock.Setup(r => r.SlugExistsAsync("old", 1L)).ReturnsAsync(false);
+        _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var result = await _sut.Update(1, new AgentInsertInfo { Name = "Old", WidgetColor = "", WidgetGreeting = "" });
+
+        var info = Assert.IsType<Result<AgentInfo>>(Assert.IsType<OkObjectResult>(result).Value).Dados!;
+        Assert.Null(info.WidgetColor);
+        Assert.Null(info.WidgetGreeting);
+    }
 }

@@ -127,6 +127,8 @@ public class AgentController : ControllerBase
             // Endpoint publico: o nome escolhido nao aparece quando o plano nao permite personalizar (FR-006).
             config.Name = config.DisplayName;
             config.ImageUrl = await _imageService.GetImageUrlAsync(agent);
+            // Feature 039: cache curto so no sucesso (a aparencia nova chega em ate 1 minuto).
+            Response.Headers.CacheControl = "public, max-age=60";
             return Ok(Result<AgentChatConfigInfo>.Success(config));
         }
         catch (UnauthorizedAccessException)
@@ -179,6 +181,15 @@ public class AgentController : ControllerBase
     {
         try
         {
+            // Feature 039: na edicao so a aparencia do widget passa pelo validator (plano e ciclo sao da criacao).
+            var validation = await _insertValidator.ValidateAsync(info, options => options.IncludeProperties(
+                x => x.WidgetColor, x => x.WidgetAvatarStyle, x => x.WidgetGreeting));
+            if (!validation.IsValid)
+            {
+                var errors = validation.Errors.Select(e => e.ErrorMessage).Distinct().ToArray();
+                return BadRequest(Result<object>.Failure(errors[0], errors));
+            }
+
             var agent = await _agentService.UpdateAsync(id, info, User.GetUserId());
             if (agent == null)
                 return NotFound(Result<object>.Failure("Agente nao encontrado"));

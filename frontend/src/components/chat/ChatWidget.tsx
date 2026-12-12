@@ -3,9 +3,13 @@ import { AgentImageService } from '../../Services/AgentImageService'
 import { AgentService } from '../../Services/AgentService'
 import type { AgentChatConfigInfo } from '../../types/agent'
 import useChatWidget from '../../hooks/useChatWidget'
-import ChatBubble from './ChatBubble'
+import { AVA_PRIMARY, AVA_PRIMARY_SOFT, DEFAULT_WIDGET_COLOR, normalizeHex, widgetCssVars } from '../../utils/widgetColor'
+import AvatarBubble from './AvatarBubble'
 import ChatPanel from './ChatPanel'
 import ChatWindow from './ChatWindow'
+
+/** Mensagem do balão quando nem o agente nem a página definem uma. */
+const DEFAULT_GREETING = 'Olá! Como posso ajudar?'
 
 interface BubbleProps {
   message: string
@@ -20,19 +24,39 @@ interface BubbleProps {
 
 interface ChatWidgetProps {
   slug: string
-  greeting: string
+  /** Valor inicial enquanto o `chat-config` carrega; depois vale a mensagem do agente (feature 039). */
+  greeting?: string
+  /** Valor inicial enquanto o `chat-config` carrega; depois vale a cor do agente (feature 039). */
   color?: string
   agentAvatar?: string
+  /** Páginas internas (Landing, Abipesca) desenham o próprio avatar. */
   renderBubble?: (props: BubbleProps) => React.ReactNode
 }
 
-const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubble }: ChatWidgetProps) => {
+/** Feature 039: o visitante fechou o assistente nesta sessão do navegador. */
+const closedKey = (slug: string) => `avabot:closed:${slug}`
+
+const readClosed = (slug: string): boolean => {
+  try {
+    return window.sessionStorage.getItem(closedKey(slug)) === '1'
+  } catch {
+    // sessionStorage bloqueado (iframe de terceiros, modo restrito): nunca começa fechado.
+    return false
+  }
+}
+
+const ChatWidget = ({ slug, greeting, color, agentAvatar, renderBubble }: ChatWidgetProps) => {
   const [isOpen, setIsOpen] = useState(false)
   const [panelVisible, setPanelVisible] = useState(false)
   const [config, setConfig] = useState<AgentChatConfigInfo | null>(null)
   const [status, setStatus] = useState<'loading' | 'ok' | 'error' | 'unavailable'>('loading')
+  const [closed, setClosed] = useState(() => readClosed(slug))
 
-  const { messages, streaming, error, isCollecting, showActionButtons, inputDisabled, sendMessage, handleActionSelect } = useChatWidget(slug, greeting, config, isOpen)
+  // Aparência efetiva (feature 039): a do agente vale mais que a da página.
+  const effectiveColor = normalizeHex(config?.color) ?? normalizeHex(color) ?? DEFAULT_WIDGET_COLOR
+  const effectiveGreeting = config?.greeting?.trim() || greeting || DEFAULT_GREETING
+
+  const { messages, streaming, error, isCollecting, showActionButtons, inputDisabled, sendMessage, handleActionSelect } = useChatWidget(slug, effectiveGreeting, config, isOpen)
 
   useEffect(() => {
     AgentService.getChatConfig(slug).then(result => {
@@ -57,18 +81,47 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
   const handleOpen = () => {
     setIsOpen(true)
     // Delay para o avatar sair antes do painel aparecer
-    setTimeout(() => setPanelVisible(true), renderBubble ? 800 : 0)
+    setTimeout(() => setPanelVisible(true), 800)
   }
   const handleClose = () => {
     setPanelVisible(false)
     setIsOpen(false)
   }
+  // "×" do avatar: some avatar, balão e janela até a próxima visita.
+  const handleDismiss = () => {
+    try {
+      window.sessionStorage.setItem(closedKey(slug), '1')
+    } catch {
+      // Sem sessionStorage, fecha só até recarregar a página.
+    }
+    setPanelVisible(false)
+    setIsOpen(false)
+    setClosed(true)
+  }
+
+  if (closed) return null
+
+  const renderDefaultBubble = () => {
+    // Espera o chat-config para não trocar de estilo na frente do visitante.
+    if (status === 'loading') return null
+    return (
+      <AvatarBubble
+        message={effectiveGreeting}
+        onClick={handleOpen}
+        isOpen={isOpen}
+        avatarSrc={avatar}
+        agentName={displayName}
+        variant={config?.avatarStyle ?? 'large'}
+        onClose={config?.allowClose ? handleDismiss : undefined}
+      />
+    )
+  }
 
   return (
-    <>
+    <div className="contents" style={widgetCssVars(effectiveColor)}>
       {renderBubble
-        ? renderBubble({ message: greeting, onClick: handleOpen, isOpen, color, agentName: displayName, imageSrc: avatar })
-        : <ChatBubble message={greeting} onClick={handleOpen} isOpen={isOpen} color={color} agentAvatar={avatar} />
+        ? renderBubble({ message: effectiveGreeting, onClick: handleOpen, isOpen, color: effectiveColor, agentName: displayName, imageSrc: avatar })
+        : renderDefaultBubble()
       }
 
       {isOpen && (
@@ -76,7 +129,6 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
           visible={panelVisible}
           title={displayName ?? 'Assistente'}
           avatar={avatar}
-          color={color}
           subtitle={isCollecting ? 'Coletando dados...' : undefined}
           onClose={handleClose}
         >
@@ -84,7 +136,7 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
             <div className="flex h-full items-center justify-center">
               <div
                 className="h-6 w-6 animate-spin rounded-full border-2 border-t-2"
-                style={{ borderColor: `${color}33`, borderTopColor: color }}
+                style={{ borderColor: AVA_PRIMARY_SOFT, borderTopColor: AVA_PRIMARY }}
               />
             </div>
           )}
@@ -114,7 +166,6 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
                 onSendMessage={sendMessage}
                 agentName={displayName}
                 agentAvatar={avatar}
-                color={color}
                 inputDisabled={inputDisabled}
                 showActionButtons={showActionButtons}
                 onActionSelect={handleActionSelect}
@@ -123,7 +174,7 @@ const ChatWidget = ({ slug, greeting, color = '#3668fc', agentAvatar, renderBubb
           )}
         </ChatPanel>
       )}
-    </>
+    </div>
   )
 }
 

@@ -16,10 +16,28 @@ para o plano pago assim que o primeiro pagamento é confirmado.
 
 - O **nome** e a **imagem** podem ser personalizados a partir do plano Basic. No Gratuito, o agente
   aparece como "Ava", com a imagem padrão.
-- A imagem pode ser uma **personagem pronta** (como a Ava ou a Bia) ou uma **imagem própria** em PNG,
-  JPG ou WebP, de até 2 MB.
+- A imagem pode ser uma **personagem pronta** ou uma **imagem própria** em PNG, JPG ou WebP, de até
+  2 MB. A galeria tem **8 imagens prontas**: Ava, Bia, Lia, Zoe, Leo, Kai, Davi e Gui.
 - A **descrição** explica o que o agente faz.
 - O agente tem um **endereço público** (slug) gerado a partir do nome, que não muda ao trocar de plano.
+
+## Aparência e instalação no site
+
+Na página de edição do agente, a seção **Aparência e instalação** reúne tudo o que é preciso para
+colocar o agente no seu site:
+1. **Instalar no seu site**: clique em **Copiar** e cole o código no seu site. O código não tem
+   nenhuma configuração; ele só identifica o agente.
+2. **Cor do chat**: escolha a cor da conversa (o padrão é o azul do AvaBot). O texto fica legível
+   sobre qualquer cor.
+3. **Estilo do avatar**: **Grande** (padrão), **Pequeno** ou **Redondo**.
+4. **Permitir que o visitante feche o agente**: mostra um **×** no avatar; quem fecha só volta a ver o
+   agente numa nova visita. Vem desligado.
+5. **Mensagem do balão**: até 120 caracteres; o padrão é "Olá! Como posso ajudar?".
+6. **Imagem**: uma das 8 imagens prontas ou uma imagem própria.
+
+Uma prévia mostra como o agente vai ficar. Ao **Salvar**, os sites onde o agente já está instalado
+mudam de aparência sozinhos, em poucos minutos, sem mexer no site. Cor, estilo, botão de fechar e
+mensagem estão disponíveis em todos os planos; nome e imagem personalizados seguem a regra do plano.
 
 ## Prompt de sistema (personalidade)
 

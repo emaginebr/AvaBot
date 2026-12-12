@@ -1,6 +1,6 @@
 # AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-12-10 (unified 2026-12-10)
+Auto-generated from all feature plans. Last updated: 2026-12-12 (unified 2026-12-12)
 
 ## Constitution
 
@@ -59,6 +59,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `AddEmailVerification`: `email_verified_at` em `avabot_users` (contas existentes confirmadas) e tabela `avabot_email_verification_codes` (só o hash do código). (036-landing-pricing-signup-wizard)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend); YAML + Bash (GitHub Actions); Node (script `.mjs` do lint) + ASP.NET Core 9, EF Core 9 + Npgsql, `IHttpClientFactory` (cliente `Asaas` existente, da skill `dotnet-asaas`), FluentValidation; frontend com Fetch API, sonner. **Nenhuma dependência nova.** (038-payment-provider-neutrality)
 - PostgreSQL. Migração `NeutralPaymentGatewayNames`: renomeia 6 colunas e 2 índices, sem tabela nem coluna nova e sem cópia de dados. (038-payment-provider-neutrality)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper; frontend com React Router 7, Zustand 5, Tailwind 4, sonner 2, Clipboard API. **Nenhuma dependência nova.** (039-widget-appearance-embed)
+- PostgreSQL. Migração `AddAgentWidgetAppearance`: 4 colunas em `avabot_agents` com padrões, sem cópia de dados. (039-widget-appearance-embed)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -123,9 +125,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 039-widget-appearance-embed: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper; frontend com React Router 7, Zustand 5, Tailwind 4, sonner 2, Clipboard API. **Nenhuma dependência nova.**
 - 038-payment-provider-neutrality: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend); YAML + Bash (GitHub Actions); Node (script `.mjs` do lint) + ASP.NET Core 9, EF Core 9 + Npgsql, `IHttpClientFactory` (cliente `Asaas` existente, da skill `dotnet-asaas`), FluentValidation; frontend com Fetch API, sonner. **Nenhuma dependência nova.**
 - 036-landing-pricing-signup-wizard: Added página principal mais curta com tabela de preços, confirmação do e-mail por código de 6 dígitos no cadastro (painel bloqueado até confirmar) e wizard "Crie seu agente" (Dados básicos → Selecionar plano → Pagamento) para contas sem agente. **Nenhuma dependência nova.**
-- 035-plan-change-proration: Added pacotes de tokens 2/5/10 milhões, crédito proporcional aos dias restantes no upgrade (mínimo R$ 5,00), downgrade aplicado só no fim do período pago e tipo de troca claro no wizard. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->
