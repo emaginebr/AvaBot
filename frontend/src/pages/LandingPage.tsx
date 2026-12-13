@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import ChatWidget from '../components/chat/ChatWidget'
-import AvatarBubble from '../components/chat/AvatarBubble'
 import AgentCustomization from '../components/landing/AgentCustomization'
 import ChannelsShowcase from '../components/landing/ChannelsShowcase'
 import FeaturesSection from '../components/landing/FeaturesSection'
@@ -251,15 +250,6 @@ const LandingPage = () => {
         slug="ava"
         greeting="Oi, eu sou a Ava. Em que posso ajudar?"
         agentAvatar={`${base}ava-foto.png`}
-        renderBubble={(props) => (
-          <AvatarBubble
-            message={props.message}
-            onClick={props.onClick}
-            isOpen={props.isOpen}
-            color={props.color}
-            avatarSrc={`${base}ava-image.png`}
-          />
-        )}
       />
     </div>
   )

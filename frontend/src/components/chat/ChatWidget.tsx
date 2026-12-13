@@ -9,17 +9,6 @@ import ChatPanel from './ChatPanel'
 import ChatWindow from './ChatWindow'
 
 
-interface BubbleProps {
-  message: string
-  onClick: () => void
-  isOpen: boolean
-  color?: string
-  /** Nome efetivo do agente (feature 028). */
-  agentName?: string
-  /** Imagem efetiva do agente, já resolvida (feature 028). */
-  imageSrc?: string
-}
-
 interface ChatWidgetProps {
   slug: string
   /** Valor inicial enquanto o `chat-config` carrega; depois vale a mensagem do agente (feature 039). */
@@ -27,8 +16,6 @@ interface ChatWidgetProps {
   /** Valor inicial enquanto o `chat-config` carrega; depois vale a cor do agente (feature 039). */
   color?: string
   agentAvatar?: string
-  /** Páginas internas (Landing, Abipesca) desenham o próprio avatar. */
-  renderBubble?: (props: BubbleProps) => React.ReactNode
 }
 
 /** Feature 039: o visitante fechou o assistente nesta sessão do navegador. */
@@ -43,7 +30,7 @@ const readClosed = (slug: string): boolean => {
   }
 }
 
-const ChatWidget = ({ slug, greeting, color, agentAvatar, renderBubble }: ChatWidgetProps) => {
+const ChatWidget = ({ slug, greeting, color, agentAvatar }: ChatWidgetProps) => {
   const [isOpen, setIsOpen] = useState(false)
   const [panelVisible, setPanelVisible] = useState(false)
   const [config, setConfig] = useState<AgentChatConfigInfo | null>(null)
@@ -117,10 +104,7 @@ const ChatWidget = ({ slug, greeting, color, agentAvatar, renderBubble }: ChatWi
 
   return (
     <div className="contents" style={widgetCssVars(effectiveColor)}>
-      {renderBubble
-        ? renderBubble({ message: effectiveGreeting, onClick: handleOpen, isOpen, color: effectiveColor, agentName: displayName, imageSrc: avatar })
-        : renderDefaultBubble()
-      }
+      {renderDefaultBubble()}
 
       {isOpen && (
         <ChatPanel
