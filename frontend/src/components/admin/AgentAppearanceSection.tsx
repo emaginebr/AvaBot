@@ -279,7 +279,7 @@ const AgentAppearanceSection = ({ agent }: AgentAppearanceSectionProps) => {
                 Permitir que o visitante feche o agente
               </span>
               <span id="agente-fechar-ajuda" className="mt-0.5 block text-[12.5px] text-ink-3">
-                Mostra um × no avatar. Fechado, o agente só volta numa nova visita.
+                Mostra um × no avatar. Fechado, o agente volta quando a página é recarregada.
               </span>
             </div>
             <Switch
