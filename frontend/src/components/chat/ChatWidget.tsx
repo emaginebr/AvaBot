@@ -3,13 +3,11 @@ import { AgentImageService } from '../../Services/AgentImageService'
 import { AgentService } from '../../Services/AgentService'
 import type { AgentChatConfigInfo } from '../../types/agent'
 import useChatWidget from '../../hooks/useChatWidget'
-import { AVA_PRIMARY, AVA_PRIMARY_SOFT, DEFAULT_WIDGET_COLOR, normalizeHex, widgetCssVars } from '../../utils/widgetColor'
+import { AVA_PRIMARY, AVA_PRIMARY_SOFT, DEFAULT_WIDGET_COLOR, DEFAULT_WIDGET_GREETING, normalizeHex, widgetCssVars } from '../../utils/widgetColor'
 import AvatarBubble from './AvatarBubble'
 import ChatPanel from './ChatPanel'
 import ChatWindow from './ChatWindow'
 
-/** Mensagem do balão quando nem o agente nem a página definem uma. */
-const DEFAULT_GREETING = 'Olá! Como posso ajudar?'
 
 interface BubbleProps {
   message: string
@@ -54,7 +52,7 @@ const ChatWidget = ({ slug, greeting, color, agentAvatar, renderBubble }: ChatWi
 
   // Aparência efetiva (feature 039): a do agente vale mais que a da página.
   const effectiveColor = normalizeHex(config?.color) ?? normalizeHex(color) ?? DEFAULT_WIDGET_COLOR
-  const effectiveGreeting = config?.greeting?.trim() || greeting || DEFAULT_GREETING
+  const effectiveGreeting = config?.greeting?.trim() || greeting || DEFAULT_WIDGET_GREETING
 
   const { messages, streaming, error, isCollecting, showActionButtons, inputDisabled, sendMessage, handleActionSelect } = useChatWidget(slug, effectiveGreeting, config, isOpen)
 

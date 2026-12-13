@@ -23,7 +23,7 @@ e a imagem dele. É a forma mais comum de colocar o agente para atender os visit
 
 ### Como instalar o agente no seu site
 
-1. No painel, abra o agente para edição e vá até a seção **Aparência e instalação**.
+1. No painel, com o agente selecionado, abra **Agentes > Aparência**.
 2. Na caixa **Instalar no seu site**, clique em **Copiar**.
 3. Cole o código no seu site, antes do fim da página, em todas as páginas onde o agente deve
    aparecer. Se o site é feito por outra pessoa ou empresa, basta enviar o código para ela.

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import AgentAppearanceSection from '../../components/admin/AgentAppearanceSection'
 import AgentForm from '../../components/admin/AgentForm'
 import { agentToInsertInfo } from '../../components/admin/agentInsertInfo'
 import { checkoutUrl } from '../../components/admin/payments/checkout/checkoutParams'
@@ -20,7 +19,7 @@ const AgentFormPage = () => {
   // Muda a cada carga do agente; remonta o formulário para ele partir dos dados recebidos.
   const [formVersion, setFormVersion] = useState(0)
   const isEditing = Boolean(id)
-  // A imagem trocada no formulário atualiza a lista do store; o agente da página acompanha.
+  // O agente do store (atualizado por outras telas) vale mais que o carregado aqui.
   const storeAgent = useAgentStore((state) => state.agents.find((a) => a.agentId === Number(id)) ?? null)
   const loadAgents = useAgentStore((state) => state.loadAgents)
   const selectAgent = useAgentStore((state) => state.selectAgent)
@@ -112,12 +111,6 @@ const AgentFormPage = () => {
           loading={loading}
           isEditing={isEditing}
         />
-        {/* Feature 039: aparência e código de instalação, só com o agente carregado. */}
-        {isEditing && currentAgent && (
-          <div className="mt-5">
-            <AgentAppearanceSection key={currentAgent.agentId} agent={currentAgent} />
-          </div>
-        )}
       </div>
     </div>
   )

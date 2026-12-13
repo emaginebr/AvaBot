@@ -22,8 +22,9 @@ salvas no agente.
 
 ### Código de instalação
 
-A página de edição do agente tem a seção **"Aparência e instalação"**, com a caixa **"Instalar no seu
-site"** e o botão **"Copiar"**. O código é uma única tag:
+A página **Agentes > Aparência** do painel (`/admin/appearance`), logo abaixo de Configurações, tem
+a caixa **"Instalar no seu site"** e o botão **"Copiar"**. A aparência salva ali vale também para o
+chat de teste do painel. O código é uma única tag:
 
 ```html
 <script src="https://avabot.net/widget.js" data-agent="SLUG" async></script>

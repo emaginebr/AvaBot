@@ -225,6 +225,9 @@ public class PowerBIToolProviderTest
         Assert.Equal(PowerBIToolset.ListSchemaToolName, toolset.Definitions[0].Name);
         Assert.Equal(PowerBIToolset.QueryToolName, toolset.Definitions[1].Name);
         Assert.Contains("DADOS DO POWER BI", toolset.SystemPromptAddendum);
+        // O usuario final nao pode receber jargao tecnico (BI, dataset, SH6, CIF/FOB...).
+        Assert.Contains("COMO FALAR COM O USUÁRIO", toolset.SystemPromptAddendum);
+        Assert.Contains("NUNCA mencione na resposta termos técnicos", toolset.SystemPromptAddendum);
 
         foreach (var definition in toolset.Definitions)
         {

@@ -1,7 +1,14 @@
 import type { CSSProperties } from 'react'
+import type { AgentWidgetAvatarStyle, WidgetAvatarVariant } from '../types/agent'
 
 /** Feature 039: cor padrão do chat (o azul de sempre). */
 export const DEFAULT_WIDGET_COLOR = '#3668fc'
+
+/** Feature 039: mensagem do balão quando o agente não define uma. */
+export const DEFAULT_WIDGET_GREETING = 'Olá! Como posso ajudar?'
+
+/** Feature 039: estilo do avatar gravado no agente (1, 2, 3) → variante do `AvatarBubble`. */
+export const WIDGET_AVATAR_VARIANT: Record<AgentWidgetAvatarStyle, WidgetAvatarVariant> = { 1: 'large', 2: 'small', 3: 'round' }
 
 /** Texto escuro usado sobre cores claras. */
 const DARK_TEXT = '#111827'

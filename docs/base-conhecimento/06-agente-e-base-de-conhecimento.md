@@ -23,8 +23,8 @@ para o plano pago assim que o primeiro pagamento é confirmado.
 
 ## Aparência e instalação no site
 
-Na página de edição do agente, a seção **Aparência e instalação** reúne tudo o que é preciso para
-colocar o agente no seu site:
+A página **Agentes > Aparência** do painel reúne tudo o que é preciso para colocar o agente no seu
+site. A mesma aparência vale para o chat de teste que aparece no painel:
 1. **Instalar no seu site**: clique em **Copiar** e cole o código no seu site. O código não tem
    nenhuma configuração; ele só identifica o agente.
 2. **Cor do chat**: escolha a cor da conversa (o padrão é o azul do AvaBot). O texto fica legível
