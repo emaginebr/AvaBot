@@ -119,8 +119,8 @@ sequenceDiagram
 ## Fechar o agente
 
 Com **Permitir que o visitante feche o agente** ligado, o × fecha avatar, balão e janela de conversa
-e grava `sessionStorage['avabot:closed:{slug}'] = '1'`. O widget não aparece de novo até o fim da
-sessão do navegador (nova aba/janela ou nova visita mostra o agente outra vez).
+só na página atual. Nada é gravado no navegador: recarregar a página ou navegar para outra mostra
+o agente outra vez.
 
 ---
 

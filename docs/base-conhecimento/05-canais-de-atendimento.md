@@ -38,8 +38,8 @@ Tudo o que o visitante vê é escolhido no painel, na mesma seção:
   AvaBot.
 - **Estilo do avatar**: **Grande** (o padrão), **Pequeno** ou **Redondo** (um círculo pequeno com a
   imagem do agente).
-- **Permitir que o visitante feche o agente**: mostra um **×** no avatar. Quem fecha não vê o agente
-  de novo até a próxima visita ao site.
+- **Permitir que o visitante feche o agente**: mostra um **×** no avatar. Quem fecha deixa de ver o agente
+  só naquela página: ao recarregar ou abrir outra página do site, ele aparece de novo.
 - **Mensagem do balão**: o texto que aparece ao lado do avatar, com até 120 caracteres. O padrão é
   "Olá! Como posso ajudar?".
 - **Imagem**: escolha uma das imagens prontas da galeria ou envie a sua.

@@ -18,24 +18,12 @@ interface ChatWidgetProps {
   agentAvatar?: string
 }
 
-/** Feature 039: o visitante fechou o assistente nesta sessão do navegador. */
-const closedKey = (slug: string) => `avabot:closed:${slug}`
-
-const readClosed = (slug: string): boolean => {
-  try {
-    return window.sessionStorage.getItem(closedKey(slug)) === '1'
-  } catch {
-    // sessionStorage bloqueado (iframe de terceiros, modo restrito): nunca começa fechado.
-    return false
-  }
-}
-
 const ChatWidget = ({ slug, greeting, color, agentAvatar }: ChatWidgetProps) => {
   const [isOpen, setIsOpen] = useState(false)
   const [panelVisible, setPanelVisible] = useState(false)
   const [config, setConfig] = useState<AgentChatConfigInfo | null>(null)
   const [status, setStatus] = useState<'loading' | 'ok' | 'error' | 'unavailable'>('loading')
-  const [closed, setClosed] = useState(() => readClosed(slug))
+  const [closed, setClosed] = useState(false)
 
   // Aparência efetiva (feature 039): a do agente vale mais que a da página.
   const effectiveColor = normalizeHex(config?.color) ?? normalizeHex(color) ?? DEFAULT_WIDGET_COLOR
@@ -72,13 +60,8 @@ const ChatWidget = ({ slug, greeting, color, agentAvatar }: ChatWidgetProps) => 
     setPanelVisible(false)
     setIsOpen(false)
   }
-  // "×" do avatar: some avatar, balão e janela até a próxima visita.
+  // "×" do avatar: some avatar, balão e janela até a página ser recarregada.
   const handleDismiss = () => {
-    try {
-      window.sessionStorage.setItem(closedKey(slug), '1')
-    } catch {
-      // Sem sessionStorage, fecha só até recarregar a página.
-    }
     setPanelVisible(false)
     setIsOpen(false)
     setClosed(true)
