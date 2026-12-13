@@ -4,11 +4,13 @@ import { toast } from 'sonner'
 import { AgentImageService } from '../../Services/AgentImageService'
 import { AgentService } from '../../Services/AgentService'
 import { useAgentStore } from '../../stores/useAgentStore'
-import type { AgentInfo, AgentWidgetAvatarStyle, WidgetAvatarVariant } from '../../types/agent'
+import type { AgentInfo, AgentWidgetAvatarStyle } from '../../types/agent'
 import {
   AVA_ON_PRIMARY,
   AVA_PRIMARY,
   DEFAULT_WIDGET_COLOR,
+  DEFAULT_WIDGET_GREETING,
+  WIDGET_AVATAR_VARIANT,
   isValidHex,
   normalizeHex,
   widgetCssVars,
@@ -27,7 +29,6 @@ import { Input } from './ui/Input'
 import Switch from './ui/Switch'
 
 const GREETING_MAX = 120
-const DEFAULT_GREETING = 'Olá! Como posso ajudar?'
 const COLOR_ERROR = 'Cor inválida. Use o formato #RRGGBB.'
 const GREETING_ERROR = 'A mensagem do balão deve ter até 120 caracteres.'
 
@@ -41,7 +42,6 @@ const COLOR_SUGGESTIONS: { hex: string; name: string }[] = [
   { hex: '#1f2937', name: 'Grafite' },
 ]
 
-const STYLE_TO_VARIANT: Record<AgentWidgetAvatarStyle, WidgetAvatarVariant> = { 1: 'large', 2: 'small', 3: 'round' }
 
 const STYLE_OPTIONS: { value: AgentWidgetAvatarStyle; title: string; description: string }[] = [
   { value: 1, title: 'Grande', description: 'Ilustração inteira, como hoje.' },
@@ -102,7 +102,7 @@ const AgentAppearanceSection = ({ agent }: AgentAppearanceSectionProps) => {
   const greetingLength = greeting.trim().length
   const greetingError = greetingLength > GREETING_MAX ? GREETING_ERROR : null
   const previewColor = normalizeHex(colorTrimmed) ?? DEFAULT_WIDGET_COLOR
-  const previewGreeting = greeting.trim() || DEFAULT_GREETING
+  const previewGreeting = greeting.trim() || DEFAULT_WIDGET_GREETING
   const displayName = agent.displayName || agent.name
   const avatarSrc = AgentImageService.resolveUrl(agent.imageUrl)
 
@@ -301,7 +301,7 @@ const AgentAppearanceSection = ({ agent }: AgentAppearanceSectionProps) => {
             <Input
               type="text"
               value={greeting}
-              placeholder={DEFAULT_GREETING}
+              placeholder={DEFAULT_WIDGET_GREETING}
               maxLength={GREETING_MAX + 20}
               onChange={(event) => setGreeting(event.target.value)}
             />
@@ -358,7 +358,7 @@ const AgentAppearanceSection = ({ agent }: AgentAppearanceSectionProps) => {
                 isOpen={false}
                 avatarSrc={avatarSrc}
                 agentName={displayName}
-                variant={STYLE_TO_VARIANT[avatarStyle]}
+                variant={WIDGET_AVATAR_VARIANT[avatarStyle]}
                 onClose={allowClose ? () => undefined : undefined}
               />
             </div>

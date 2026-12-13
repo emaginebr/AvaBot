@@ -102,6 +102,12 @@ const AgentSettingsPage = () => {
               to={editPath}
             />
             <ActionItem
+              icon="image"
+              title="Aparência"
+              description="Imagem, cor, avatar, mensagem e código de instalação."
+              to="/admin/appearance"
+            />
+            <ActionItem
               icon="user"
               title="Membros"
               description="Quem tem acesso a este agente e convites por link."

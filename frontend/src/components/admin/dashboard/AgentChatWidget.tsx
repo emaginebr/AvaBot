@@ -9,13 +9,19 @@ import type { TokenQuotaInfo } from '../../../types/aiConfig'
 import AvatarBubble from '../../chat/AvatarBubble'
 import ChatPanel from '../../chat/ChatPanel'
 import ChatWindow from '../../chat/ChatWindow'
+import {
+  AVA_PRIMARY,
+  AVA_PRIMARY_SOFT,
+  DEFAULT_WIDGET_GREETING,
+  WIDGET_AVATAR_VARIANT,
+  widgetCssVars,
+} from '../../../utils/widgetColor'
 import AdminIcon from '../AdminIcon'
 import QuotaAlert from '../tokens/QuotaAlert'
 import { runningLabelFor } from '../mcp/functionLabels'
 import Alert from '../ui/Alert'
 
 const WS_URL = import.meta.env.VITE_WS_URL
-const COLOR = '#3668fc'
 /** Tempo para o avatar sair antes de a janela subir (mesmo do widget da landing). */
 const OPEN_DELAY_MS = 800
 /** Status do agente ativo (os demais são suspenso). */
@@ -95,7 +101,6 @@ const PanelConversation = ({
       visible={visible}
       title={title}
       avatar={avatar}
-      color={COLOR}
       subtitle="Conversa de teste · canal Painel"
       onClose={onClose}
       actions={
@@ -129,7 +134,7 @@ const PanelConversation = ({
               <span className="sr-only">Iniciando a conversa…</span>
               <div
                 className="h-6 w-6 animate-spin rounded-full border-2 border-t-2"
-                style={{ borderColor: `${COLOR}33`, borderTopColor: COLOR }}
+                style={{ borderColor: AVA_PRIMARY_SOFT, borderTopColor: AVA_PRIMARY }}
               />
             </div>
           ) : (
@@ -140,7 +145,6 @@ const PanelConversation = ({
                 onSendMessage={sendMessage}
                 agentName={title}
                 agentAvatar={avatar}
-                color={COLOR}
                 inputDisabled={!ready || Boolean(startError)}
                 activity={activeFunction ? runningLabelFor(activeFunction) : null}
               />
@@ -167,8 +171,9 @@ interface AgentChatWidgetProps {
 }
 
 /**
- * Chat flutuante do agente ativo no dashboard (feature 027, US5), com a mesma bolha e janela do
- * widget da landing. Montado com `key={agent.agentId}`: trocar de agente fecha a janela e zera a
+ * Chat flutuante do agente ativo no dashboard (feature 027, US5), com a mesma bolha, janela e
+ * aparência (cor, estilo do avatar, mensagem e "fechar", feature 039) do widget instalado no site.
+ * Fechado pelo "×", some até a página do painel ser recarregada. Montado com `key={agent.agentId}`: trocar de agente fecha a janela e zera a
  * conversa; a bolha do novo agente entra em seguida.
  */
 const AgentChatWidget = ({ agent, quota, onTurnDone }: AgentChatWidgetProps) => {
@@ -176,6 +181,7 @@ const AgentChatWidget = ({ agent, quota, onTurnDone }: AgentChatWidgetProps) => 
   const [panelVisible, setPanelVisible] = useState(false)
   const [started, setStarted] = useState(false)
   const [conversation, setConversation] = useState(0)
+  const [dismissed, setDismissed] = useState(false)
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(
@@ -201,15 +207,23 @@ const AgentChatWidget = ({ agent, quota, onTurnDone }: AgentChatWidgetProps) => 
     setIsOpen(false)
   }
 
+  const handleDismiss = () => {
+    handleClose()
+    setDismissed(true)
+  }
+
+  if (dismissed) return null
+
   return (
-    <>
+    <div className="contents" style={widgetCssVars(agent.widgetColor)}>
       <AvatarBubble
-        message={`Oi, eu sou ${title}. Teste a conversa aqui.`}
+        message={agent.widgetGreeting?.trim() || DEFAULT_WIDGET_GREETING}
         onClick={handleOpen}
         isOpen={isOpen}
-        color={COLOR}
         avatarSrc={avatar}
         agentName={title}
+        variant={WIDGET_AVATAR_VARIANT[agent.widgetAvatarStyle ?? 1]}
+        onClose={agent.widgetAllowClose ? handleDismiss : undefined}
         compact
       />
       <PanelConversation
@@ -225,7 +239,7 @@ const AgentChatWidget = ({ agent, quota, onTurnDone }: AgentChatWidgetProps) => 
         onNewConversation={() => setConversation((c) => c + 1)}
         onTurnDone={onTurnDone}
       />
-    </>
+    </div>
   )
 }
 
