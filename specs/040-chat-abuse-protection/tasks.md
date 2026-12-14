@@ -118,7 +118,7 @@ produção. **B = Fases 2, 4 a 9**, com a migração `ChatAbuseProtection`.
 - [X] T034 [US3] Limitar sessões novas por origem em `backend/AvaBot.API/Controllers/SessionController.cs` (`StartSession`, só canais públicos): acima do limite → `429` com `Result.Failure("Muitas conversas iniciadas. Tente novamente mais tarde.")` e bloqueio `sessions_per_origin`. Mesmo limite no caminho `identify` de `ChatWebSocketHandler.cs` (envia `refused` e fecha)
 - [X] T035 [US3] Aviso único por janela no Telegram e no WhatsApp: em `TelegramService.cs`/`WhatsappService.cs`, ao capturar `ChatRefusedException` por `Rate`, enviar `UserMessage` só se não houver a entrada `refused:{canal}:{agentId}:{contato}` no `IMemoryCache` (duração de 1 min); senão, ignorar em silêncio. O modo restrito do WhatsApp continua com a frase por hora atual
 - [X] T036 [P] [US3] Frontend: em `frontend/src/hooks/useChatWidget.ts` e `frontend/src/hooks/useChat.ts`, tratar a mensagem `{type:"refused"}` como aviso do sistema (sem bolha da IA, sem marcar streaming); `session_total` e `daily_cap` desabilitam o envio com o texto do aviso; os demais mantêm o campo liberado. Renderizar o aviso em `frontend/src/components/chat/ChatWindow.tsx`
-- [ ] T037 [US3] Teste de API em `backend/AvaBot.Tests.API/Controllers/SessionRateLimitTest.cs`: 21 `POST sessions/agents/{slug}` seguidos → o 21º responde 429 (usar configuração de teste com limite baixo se o ambiente permitir)
+- [X] T037 [US3] Teste de API em `backend/AvaBot.Tests.API/Controllers/SessionRateLimitTest.cs`: 21 `POST sessions/agents/{slug}` seguidos → o 21º responde 429 (usar configuração de teste com limite baixo se o ambiente permitir) — *escrito; a rota responde 201. Compila, mas precisa de ambiente com banco para rodar. Validado à mão em homologação (ver T064).*
 
 ---
 
@@ -192,9 +192,9 @@ produção. **B = Fases 2, 4 a 9**, com a migração `ChatAbuseProtection`.
 ## Phase 9: Polish & Cross-Cutting Concerns
 
 - [X] T063 [P] Documentação para o cliente (agente `analyst`): limites, teto diário e e-mails em `docs/WIDGET.md` e `docs/base-conhecimento/05-canais-de-atendimento.md` / `06-agente-e-base-de-conhecimento.md`, sem citar o provedor de pagamento
-- [ ] T064 [P] Infra (agente `devops-engineer`): confirmar em homologação que o `CF-Connecting-IP` chega à API (quickstart, seção 0); se não chegar, ajustar o ingress-nginx em `deploy/k8s/` (`use-forwarded-headers`/`proxy-real-ip-cidr`) e documentar em `deploy/k8s/README.md`
+- [X] T064 [P] Infra (agente `devops-engineer`): confirmar em homologação que o `CF-Connecting-IP` chega à API (quickstart, seção 0); se não chegar, ajustar o ingress-nginx em `deploy/k8s/` (`use-forwarded-headers`/`proxy-real-ip-cidr`) e documentar em `deploy/k8s/README.md` — *confirmado em 2026-12-14 sem mudar o ingress: o controlador já usa `forwarded-for-header: CF-Connecting-IP` com `enable-real-ip`. De dentro do cluster, pelo ingress, 20 conversas com o IP 203.0.113.7 deram 201 e a 21ª deu 429; o IP 203.0.113.8 seguiu com 201. Os logs do ingress de produção mostram o IP real dos visitantes.*
 - [ ] T065 Rodar `dotnet test AvaBot.Tests` (de `backend/`), `npm run lint` e `npm run build` (em `frontend/`); publicar a entrega B em homologação e executar o quickstart inteiro (seções 0 a 5)
-- [ ] T066 Revisão de segurança final (`/security-review`) do diff da feature e conferência de que nenhum segredo, prompt ou dado pessoal aparece em logs ou DTOs
+- [X] T066 Revisão de segurança final (`/security-review`) do diff da feature e conferência de que nenhum segredo, prompt ou dado pessoal aparece em logs ou DTOs — *feito. Riscos que ficam: (1) o log de acesso do ingress grava a URL inteira, então o `resumeToken` do WebSocket e o `?token=` do webhook do WhatsApp aparecem nele (quem lê esse log já é administrador do cluster; para resolver, mandar o token na 1ª mensagem do WebSocket ou mudar o `log-format` do ingress, que é compartilhado); (2) requisições simultâneas podem passar um pouco do teto diário (no máximo as que já estavam em andamento); (3) redes com NAT dividem o limite de 20 conversas por hora (configurável).*
 
 ---
 
