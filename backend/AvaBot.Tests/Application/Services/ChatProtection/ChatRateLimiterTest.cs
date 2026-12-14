@@ -13,11 +13,11 @@ public class ChatRateLimiterTest
     {
         using var rate = _f.RateLimiter();
         for (var i = 0; i < 20; i++)
-            Assert.True(rate.TryStartSession(7, "200.1.2.3"));
+            Assert.True(rate.TryStartSession(7, "200.1.2.3", 20));
 
-        Assert.False(rate.TryStartSession(7, "200.1.2.3"));
-        Assert.True(rate.TryStartSession(8, "200.1.2.3"));  // outro agente
-        Assert.True(rate.TryStartSession(7, "200.9.9.9"));  // outra origem
+        Assert.False(rate.TryStartSession(7, "200.1.2.3", 20));
+        Assert.True(rate.TryStartSession(8, "200.1.2.3", 20));  // outro agente
+        Assert.True(rate.TryStartSession(7, "200.9.9.9", 20));  // outra origem
     }
 
     [Fact]
@@ -25,20 +25,20 @@ public class ChatRateLimiterTest
     {
         using var rate = _f.RateLimiter();
         for (var i = 0; i < 50; i++)
-            Assert.True(rate.TryStartSession(7, null));
+            Assert.True(rate.TryStartSession(7, null, 20));
     }
 
     [Fact]
     public void TryOpenConnection_ShouldAllow5AtATime_AndFreeTheSlotOnDispose()
     {
         using var rate = _f.RateLimiter();
-        var leases = Enumerable.Range(0, 5).Select(_ => rate.TryOpenConnection("200.1.2.3")).ToList();
+        var leases = Enumerable.Range(0, 5).Select(_ => rate.TryOpenConnection(7, "200.1.2.3", 5)).ToList();
         Assert.All(leases, Assert.NotNull);
-        Assert.Null(rate.TryOpenConnection("200.1.2.3"));
+        Assert.Null(rate.TryOpenConnection(7, "200.1.2.3", 5));
 
         leases[0]!.Dispose();
 
-        Assert.NotNull(rate.TryOpenConnection("200.1.2.3"));
+        Assert.NotNull(rate.TryOpenConnection(7, "200.1.2.3", 5));
     }
 
     [Fact]
@@ -46,19 +46,18 @@ public class ChatRateLimiterTest
     {
         using var rate = _f.RateLimiter();
         for (var i = 0; i < 10; i++)
-            Assert.True(rate.TryContactMessage(AiUsageChannel.Telegram, 7, "555"));
+            Assert.True(rate.TryContactMessage(AiUsageChannel.Telegram, 7, "555", 10));
 
-        Assert.False(rate.TryContactMessage(AiUsageChannel.Telegram, 7, "555"));
-        Assert.True(rate.TryContactMessage(AiUsageChannel.Whatsapp, 7, "555"));
-        Assert.True(rate.TryContactMessage(AiUsageChannel.Telegram, 7, "777"));
+        Assert.False(rate.TryContactMessage(AiUsageChannel.Telegram, 7, "555", 10));
+        Assert.True(rate.TryContactMessage(AiUsageChannel.Whatsapp, 7, "555", 10));
+        Assert.True(rate.TryContactMessage(AiUsageChannel.Telegram, 7, "777", 10));
     }
 
     [Fact]
     public void ZeroLimit_ShouldMeanNoLimit()
     {
-        _f.Limits.QuestionsPerMinutePerSession = 0;
         using var rate = _f.RateLimiter();
         for (var i = 0; i < 100; i++)
-            Assert.True(rate.TryQuestion(40));
+            Assert.True(rate.TryQuestion(7, 40, 0));
     }
 }

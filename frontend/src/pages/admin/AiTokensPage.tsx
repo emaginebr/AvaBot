@@ -1,5 +1,5 @@
 import TokenPacksCard from '../../components/admin/plans/TokenPacksCard'
-import ChatProtectionCard from '../../components/admin/tokens/ChatProtectionCard'
+import { Link } from 'react-router-dom'
 import TokenBalanceSummary from '../../components/admin/tokens/TokenBalanceSummary'
 import TokenLotsTable from '../../components/admin/tokens/TokenLotsTable'
 import { Card, CardHeader } from '../../components/admin/ui/Card'
@@ -54,7 +54,13 @@ const AiTokensPage = () => {
           <TokenBalanceSummary agentId={agentId} />
           <TokenPacksCard agentId={agentId} origin="tokens" showRecent={false} />
         </div>
-        <ChatProtectionCard agentId={agentId} />
+        <p className="m-0 text-[13.5px] text-ink-2">
+          O teto diário e os limites do atendimento ficam em{' '}
+          <Link to="/admin/security" className="font-medium text-ava-700 underline underline-offset-2 hover:text-ava-900">
+            Segurança
+          </Link>
+          .
+        </p>
         <TokenLotsCard agentId={agentId} />
       </div>
     </div>

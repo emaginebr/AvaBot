@@ -31,7 +31,11 @@ public sealed class ChatTestFactory
 
     public IOptions<ChatLimitsSettings> Options => Microsoft.Extensions.Options.Options.Create(Limits);
 
-    public ChatRateLimiter RateLimiter() => new(Options, Cache);
+    public ChatRateLimiter RateLimiter() => new(Cache);
+
+    public AgentChatLimits AgentLimits() => new(Options);
+
+    public Mock<IAgentSecurityChangeRepository<AgentSecurityChange>> Changes { get; } = new();
 
     public DailyCapService DailyCap() =>
         new(DailyUsage.Object, AvaBot.Tests.API.Controllers.ControllerTestHelpers.PlanPolicy(), Options, () => UtcNow);
@@ -41,5 +45,5 @@ public sealed class ChatTestFactory
     public ChatAlertService Alerts() => new(DailyUsage.Object, Users.Object, Emails.Object, NullLogger<ChatAlertService>.Instance);
 
     public ChatGuard Guard(ChatRateLimiter? rate = null) =>
-        new(rate ?? RateLimiter(), Messages.Object, DailyCap(), Quota.Object, BlockService(), Alerts(), Cache, Options);
+        new(rate ?? RateLimiter(), Messages.Object, DailyCap(), Quota.Object, BlockService(), Alerts(), Cache, Options, AgentLimits());
 }

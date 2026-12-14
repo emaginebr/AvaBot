@@ -1,3 +1,4 @@
+using AvaBot.Application.Services.Chat;
 using AutoMapper;
 using AvaBot.Application.Services.AiConfig;
 using AvaBot.Application.Services.Plans;
@@ -54,7 +55,7 @@ public static class AgentInfoFunctions
         {
             Name = "obter_agente",
             Title = "Obter agente",
-            Description = "Detalhes do agente: nome, slug, descricao, prompt de sistema, modo e modelo de IA, situacao, opcoes de coleta, nome do bot do Telegram, teto diario do canal publico (dailyCapPercent, nulo = padrao de 10%) e indicadores de credenciais (configurada ou nao, nunca o valor).",
+            Description = "Detalhes do agente: nome, slug, descricao, prompt de sistema, modo e modelo de IA, situacao, opcoes de coleta, nome do bot do Telegram, teto diario do canal publico (dailyCapPercent, nulo = padrao de 10%), limites do atendimento em uso (chatLimits, so leitura) e indicadores de credenciais (configurada ou nao, nunca o valor).",
             ReadOnly = true,
             Idempotent = true,
             Handler = (ctx, _, _) => Task.FromResult<object>(Effective(ctx, ctx.Get<IMapper>().Map<AgentMcpInfo>(ctx.Agent), ctx.Agent))
@@ -112,6 +113,8 @@ public static class AgentInfoFunctions
     {
         ctx.Get<AgentAiConfigService>().ApplyEffective(info);
         ctx.Get<IAgentPlanPolicy>().Apply(info, agent);
+        if (info is AgentMcpInfo details)
+            details.ChatLimits = ctx.Get<AgentChatLimits>().Describe(agent);
         return info;
     }
 }

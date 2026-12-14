@@ -4,7 +4,7 @@
 > (feature 039).
 
 **Created:** 2026-12-12
-**Last Updated:** 2026-12-12
+**Last Updated:** 2026-12-14
 
 ---
 
@@ -150,12 +150,30 @@ Para novos sites, use sempre o código da caixa "Instalar no seu site".
 
 Limites do canal público (feature 040). Recusas não chamam a IA e não consomem tokens.
 
-| Limite | Valor padrão |
-|---|---|
-| Tamanho da pergunta | 2.000 caracteres (o campo usa `maxLength` e mostra o contador a partir de 1.800) |
-| Perguntas por conversa | 10 por minuto e 100 no total |
-| Conversas novas por origem | 20 por hora, por agente |
-| Conexões simultâneas por origem | 5 (a 6ª recebe `429` antes do upgrade) |
+Desde a feature 041, cada agente pode ter valor próprio para os limites de ritmo. O dono ajusta os
+valores no painel, na página **Segurança** (`/admin/security`). Sem valor próprio, o agente usa o
+padrão da seção `ChatLimits` do `appsettings`. Os limites não podem ser desligados: só aceitam
+inteiros dentro da faixa.
+
+| Limite | Padrão | Faixa por agente |
+|---|---|---|
+| Perguntas por minuto, por conversa | 10 | 1 a 60 |
+| Perguntas por conversa | 100 | 10 a 1.000 |
+| Conversas novas por hora, da mesma origem | 20 | 1 a 500 |
+| Conexões ao mesmo tempo, da mesma origem | 5 (a seguinte recebe `429` antes do upgrade) | 1 a 50 |
+| Mensagens por minuto, por contato (Telegram e WhatsApp) | 10 | 1 a 60 |
+| Tamanho da pergunta | 2.000 caracteres (o campo usa `maxLength` e mostra o contador a partir de 1.800) | global, não muda por agente |
+
+- Todos os limites valem por agente: o uso de um agente não consome o limite de outro. As conexões ao
+  mesmo tempo passaram a ser contadas por agente e origem, e não só por origem.
+- Um valor alterado vale na ação seguinte, e a contagem da janela (1 minuto ou 1 hora) recomeça do
+  zero. O total de perguntas por conversa não recomeça, porque é contado pelas mensagens gravadas.
+- Toda alteração fica registrada na tabela `avabot_agent_security_changes`.
+- API: `GET/PUT agents/{id}/chat-protection` traz `limits` na resposta. O `PUT` recebe o estado
+  completo, com `null` para "padrão", nos campos `dailyCapPercent`, `questionsPerMinute`,
+  `questionsPerSession`, `sessionsPerHourPerOrigin`, `connectionsPerOrigin` e
+  `messagesPerMinutePerContact`. Só o dono altera.
+- MCP: `obter_agente` traz o campo `chatLimits`, só para leitura.
 
 ### Mensagem `refused`
 
@@ -179,7 +197,8 @@ Quando uma pergunta é recusada, o servidor envia uma mensagem e **não fecha a 
 - Só uma conexão por sessão: abrir a mesma conversa em outra aba fecha a anterior com o código
   `1008`. A aba antiga mostra "Esta conversa foi aberta em outra aba." e não reconecta sozinha.
 
-Todos os limites são configuráveis na seção `ChatLimits` do `appsettings`.
+Os padrões ficam na seção `ChatLimits` do `appsettings`. Agentes sem valor próprio seguem o padrão,
+inclusive quando ele muda; agentes com valor próprio não mudam.
 
 ---
 

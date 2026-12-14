@@ -5,6 +5,7 @@ import type {
   AiConnectionTestResult,
   ChatBlocksSummaryInfo,
   ChatProtectionInfo,
+  ChatProtectionUpdateInfo,
   TokenQuotaInfo,
 } from '../types/aiConfig'
 import type { Result } from '../types/result'
@@ -86,12 +87,12 @@ export const AiConfigService = {
     return handleResponse(response, 'getChatProtection')
   },
 
-  /** Feature 040: novo teto (1 a 100) ou `null` para voltar ao padrão. Só o dono. */
-  updateChatProtection: async (agentId: number, dailyCapPercent: number | null): Promise<Result<ChatProtectionInfo>> => {
+  /** Feature 040/041: estado completo do teto e dos limites (`null` = padrão). Só o dono. */
+  updateChatProtection: async (agentId: number, info: ChatProtectionUpdateInfo): Promise<Result<ChatProtectionInfo>> => {
     const response = await fetch(`${getApiUrl()}/agents/${agentId}/chat-protection`, {
       method: 'PUT',
       headers: jsonHeaders(),
-      body: JSON.stringify({ dailyCapPercent }),
+      body: JSON.stringify(info),
     })
     return handleResponse(response, 'updateChatProtection')
   },

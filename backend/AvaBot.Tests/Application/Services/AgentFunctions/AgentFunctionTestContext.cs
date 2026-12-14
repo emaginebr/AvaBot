@@ -68,6 +68,7 @@ public sealed class AgentFunctionTestContext
         Services.AddLogging();
         Services.AddSingleton(Mapper);
         Services.AddSingleton(PlanPolicy);
+        Services.AddSingleton(new AvaBot.Application.Services.Chat.AgentChatLimits(Microsoft.Extensions.Options.Options.Create(new AvaBot.DTO.Settings.ChatLimitsSettings())));
         Services.AddSingleton(AgentService);
         Services.AddSingleton(ControllerTestHelpers.AiConfigService(
             Agents.Object, new AvaBotModelsSettings { Provider = AiProvider.Qwen, Model = "qwen-plus" }));

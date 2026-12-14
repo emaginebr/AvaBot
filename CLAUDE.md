@@ -1,6 +1,6 @@
 # AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-12-13 (unified 2026-12-13)
+Auto-generated from all feature plans. Last updated: 2026-12-14 (unified 2026-12-14)
 
 ## Constitution
 
@@ -9,7 +9,7 @@ e é **inegociável**: leia-a antes de planejar ou implementar qualquer mudança
 stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 
 - Componentes: backend (`backend/`, comandos .NET rodam de dentro dele) + frontend (`frontend/`)
-- Agentes: `analyst` → `docs/`, `specs/`, `README.md`; `ux-designer` → design; `dotnet-developer` → backend; `frontend-react-developer` → `frontend/`; `qa-developer` → `backend/AvaBot.Tests`/`backend/AvaBot.Tests.API`; `devops-engineer` → `deploy/`, `.github/workflows/`, Dockerfiles, `appsettings.*.json`
+- Agentes: `analyst` → `docs/`, `specs/`, `README.md`; `ux-designer` → design; `dotnet-developer` → backend; `react-developer` → `frontend/`; `qa-developer` → `backend/AvaBot.Tests`/`backend/AvaBot.Tests.API`; `devops-engineer` → `deploy/`, `.github/workflows/`, Dockerfiles, `appsettings.*.json`
 - Alterações na constitution só via `/speckit.constitution` (ou `/generate-constitution`).
 - Commits com prefixo `fix:` por padrão (GitVersion); outro prefixo (`feat:`, `major:`...) só quando o
   usuário pedir.
@@ -63,6 +63,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `AddAgentWidgetAppearance`: 4 colunas em `avabot_agents` com padrões, sem cópia de dados. (039-widget-appearance-embed)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `System.Threading.RateLimiting` (runtime do .NET), `IMemoryCache`, emails da feature 025 (fila + modelos embutidos), OpenAI SDK 2.10 / Anthropic 13.x (teto de saída). **Nenhuma dependência nova.** (040-chat-abuse-protection)
 - PostgreSQL. Migração `ChatAbuseProtection`: 2 colunas em `avabot_agents`, 3 em `avabot_chat_sessions`, tabelas `avabot_agent_daily_usage` e `avabot_chat_blocks`. (040-chat-abuse-protection)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `System.Threading.RateLimiting` (já em uso, feature 040); frontend com React Router 7, Tailwind 4, sonner 2. **Nenhuma dependência nova.** (041-agent-security-settings)
+- PostgreSQL. Migração `AgentSecuritySettings`: 5 colunas nulas em `avabot_agents` e a tabela `avabot_agent_security_changes`. (041-agent-security-settings)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -127,9 +129,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 041-agent-security-settings: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `System.Threading.RateLimiting` (já em uso, feature 040); frontend com React Router 7, Tailwind 4, sonner 2. **Nenhuma dependência nova.**
 - 040-chat-abuse-protection: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `System.Threading.RateLimiting` (runtime do .NET), `IMemoryCache`, emails da feature 025 (fila + modelos embutidos), OpenAI SDK 2.10 / Anthropic 13.x (teto de saída). **Nenhuma dependência nova.**
 - 039-widget-appearance-embed: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper; frontend com React Router 7, Zustand 5, Tailwind 4, sonner 2, Clipboard API. **Nenhuma dependência nova.**
-- 038-payment-provider-neutrality: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend); YAML + Bash (GitHub Actions); Node (script `.mjs` do lint) + ASP.NET Core 9, EF Core 9 + Npgsql, `IHttpClientFactory` (cliente `Asaas` existente, da skill `dotnet-asaas`), FluentValidation; frontend com Fetch API, sonner. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

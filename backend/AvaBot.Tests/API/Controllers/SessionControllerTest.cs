@@ -62,7 +62,7 @@ public class SessionControllerTest
         _freezeMock.Setup(f => f.GetAsync(It.IsAny<Agent>())).ReturnsAsync(AvaBot.Application.Services.Plans.AgentFreezeState.NotFrozen);
         var chat = new AvaBot.Tests.Application.Services.ChatProtection.ChatTestFactory();
         _sut = new SessionController(_sessionRepoMock.Object, _messageRepoMock.Object, agentService, chatService, sessionQuery, _mapper,
-            chat.RateLimiter(), chat.BlockService(), _freezeMock.Object).WithUser(OwnerId);
+            chat.RateLimiter(), chat.BlockService(), chat.AgentLimits(), _freezeMock.Object).WithUser(OwnerId);
 
         // Por padrao os agentes 1 e 10 sao do usuario do token; o 99 nao e.
         _agentRepoMock.Setup(r => r.GetByIdAsync(1, OwnerId)).ReturnsAsync(new Agent { AgentId = 1, OwnerUserId = OwnerId });

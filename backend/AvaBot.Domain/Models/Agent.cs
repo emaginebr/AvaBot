@@ -59,6 +59,13 @@ public class Agent
     public short? DailyPublicCapPercent { get; set; }
     /// <summary>Feature 040: segredo do webhook do WhatsApp, gerado ao registrar o webhook. Nunca sai em DTO, log ou MCP.</summary>
     public string? WhatsappWebhookSecret { get; set; }
+
+    // Feature 041: limites do atendimento por agente; nulo = padrao de ChatLimits.
+    public short? QuestionsPerMinute { get; set; }
+    public short? QuestionsPerSession { get; set; }
+    public short? SessionsPerHourPerOrigin { get; set; }
+    public short? ConnectionsPerOrigin { get; set; }
+    public short? MessagesPerMinutePerContact { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

@@ -1,27 +1,28 @@
 <!--
   SYNC IMPACT REPORT
   ==================
-  Version change: 2.4.0 -> 2.5.0 (MINOR: MCP por agente, feature 029)
+  Version change: 2.5.0 -> 2.6.0 (MINOR: responsável do frontend e modelo do /speckit.implement)
   Modified principles:
-    - V. Backend › Autenticação e Segurança, linha "MCP": a chave por usuário
-      (`McpAccessKeyAuthenticationHandler`, `avabot_mcp_access_keys`) dá lugar ao token do agente
-      (`AgentMcpTokenAuthenticationHandler`, `avabot_agent_mcp_tokens`), que opera um único agente,
-      age com as permissões de membro do dono e não executa ações exclusivas do dono; o próprio
-      agente executa as funções do MCP no chat do painel, só para membros autenticados (WebSocket do
-      painel com JWT) e com plano que inclui MCP; ações irreversíveis exigem confirmação na conversa
+    - IV. Responsabilidades dos Agentes: o frontend (`frontend/`) passa do `frontend-react-developer`
+      para o `react-developer` (tabela, estrutura de pastas, regras de colaboração e seção VI); nova
+      regra explícita: backend sempre pelo `dotnet-developer`, frontend sempre pelo `react-developer`,
+      com o orquestrador delegando em vez de editar o código
+    - II. Regras Gerais: o `/speckit.implement` roda com o modelo `sonnet`
   Added sections: nenhuma
   Removed sections: nenhuma
   Templates requiring updates:
     - .specify/templates/plan-template.md ✅ no update needed
     - .specify/templates/spec-template.md ✅ no update needed
     - .specify/templates/tasks-template.md ✅ no update needed
-    - CLAUDE.md ✅ feature 029 registrada
-    - docs/MCP_SETUP.md ⚠ pending (cita `avabot_mcp_access_keys`; atualizar na implementação da
-      feature 029, pelo analyst)
+    - .claude/commands/speckit.implement.md ✅ já tem `model: sonnet`
+    - CLAUDE.md ✅ linha "Agentes" atualizada
+    - docs/design/PLAN_PAGE_SPEC.md ⚠ pending (cita `frontend-react-developer`; documento histórico
+      da feature 028, atualizar pelo analyst se for reaproveitado)
   Follow-up TODOs: nenhum
-  Histórico: 2.4.0 (feature 027) adicionou provedores de IA além da OpenAI; 2.3.3 deixou a pipeline
-  de homologação só sob demanda; 2.3.2 retirou a conta de administrador inicial; 2.3.1 retirou o WPP
-  Connect; 2.3.0 (feature 025) adicionou a MailerSend.
+  Histórico: 2.5.0 (feature 029) trocou a chave MCP por usuário pelo token do agente; 2.4.0 (feature
+  027) adicionou provedores de IA além da OpenAI; 2.3.3 deixou a pipeline de homologação só sob
+  demanda; 2.3.2 retirou a conta de administrador inicial; 2.3.1 retirou o WPP Connect; 2.3.0
+  (feature 025) adicionou a MailerSend.
 -->
 
 # AvaBot Constitution
@@ -60,6 +61,8 @@ Para implementação de novas entidades e funcionalidades, as seguintes skills *
 - **Documentação** em `docs/`, mantida pelo agente `analyst`, em pt-BR, com nomes em
   `UPPER_SNAKE_CASE` (padrão atual do repositório, ex.: `MCP_SETUP.md`, `POWERBI_INTEGRATION.md`).
 - Cada agente só altera as pastas sob sua responsabilidade (seção **Responsabilidades dos Agentes**).
+- O comando `/speckit.implement` roda com o modelo `sonnet` (frontmatter `model: sonnet` em
+  `.claude/commands/speckit.implement.md`).
 
 ### III. Estrutura do Repositório
 
@@ -71,7 +74,7 @@ ficar fora da sua pasta, e a raiz contém só arquivos de repositório, document
 ├── backend/              # API .NET: AvaBot.sln, AvaBot.API, AvaBot.Application, AvaBot.Domain,
 │                         #   AvaBot.DTO, AvaBot.Infra, AvaBot.Infra.Interfaces, AvaBot.Console,
 │                         #   AvaBot.Tests, AvaBot.Tests.API, Dockerfile (dotnet-developer)
-├── frontend/             # aplicação web React (frontend-react-developer)
+├── frontend/             # aplicação web React (react-developer)
 ├── docs/                 # documentação (analyst)
 ├── specs/                # especificações do Spec Kit (analyst)
 ├── deploy/k8s/           # manifestos Kubernetes (devops-engineer)
@@ -94,7 +97,7 @@ escopo DEVE declarar que ela está fora do escopo, indicar o agente responsável
 | `analyst` | Documentação, README, diagramas Mermaid; especificações e análise de requisitos | `docs/`, `specs/`, `README.md` |
 | `ux-designer` | Direção visual, design tokens, mockups HTML/CSS, specs de componentes, ícones/banners — **nunca** código `.tsx` | `docs/design/` (propostas HTML atuais em `docs/*_PROPOSTA.html`) |
 | `dotnet-developer` | API .NET: Clean Architecture, EF Core, migrations, validação, autenticação JWT, configuração (`IOptions`) | `backend/` |
-| `frontend-react-developer` | Frontend React + TypeScript: types, services, stores, hooks, páginas, widget, implementação dos designs do `ux-designer` | `frontend/` |
+| `react-developer` | Frontend React + TypeScript: types, services, stores, hooks, páginas, widget, implementação dos designs do `ux-designer` | `frontend/` |
 | `qa-developer` | Testes unitários (`AvaBot.Tests`) e testes de API (`AvaBot.Tests.API`) — só testes | projetos de teste em `backend/` |
 | `devops-engineer` | Infraestrutura: Dockerfiles, ambientes .NET (`dotnet-env`: `appsettings.{Ambiente}.json`, `docker-compose`, `.env`), deploy em produção no cluster Kubernetes (`k8s-deploy`, `avabot-deploy`), operação do cluster, DNS/Cloudflare | `deploy/`, `.github/workflows/`, `Dockerfile`s, `docker-compose*.yml`, `appsettings.*.json`, `.env.example`, `.env.prod.example`, `.env.homolog.example` |
 
@@ -106,7 +109,9 @@ escopo DEVE declarar que ela está fora do escopo, indicar o agente responsável
   implementa a parte do outro.
 - Ajustes de aplicação exigidos pelo deploy (endpoint `/health`, forwarded headers, variáveis de
   ambiente) são feitos pelo desenvolvedor do componente, a pedido do `devops-engineer`.
-- O `ux-designer` entrega especificações; quem converte em código é o `frontend-react-developer`.
+- O `ux-designer` entrega especificações; quem converte em código é o `react-developer`.
+- Toda implementação de backend é feita pelo `dotnet-developer` e toda implementação de frontend pelo
+  `react-developer`; o orquestrador delega a eles em vez de editar o código diretamente.
 
 ### V. Backend (`backend/`)
 
@@ -261,7 +266,7 @@ catch (Exception ex) { return StatusCode(500, ex.Message); }
 
 ### VI. Frontend (`frontend/`)
 
-Responsável: `frontend-react-developer` (design: `ux-designer`).
+Responsável: `react-developer` (design: `ux-designer`).
 
 #### Stack Tecnológica
 
@@ -386,4 +391,4 @@ Responsável: `devops-engineer` (skills `k8s-deploy` e `avabot-deploy`).
   princípios; desvios precisam de justificativa explícita no plano (seção Complexity Tracking).
 - Emendas que tornam código existente não conforme DEVEM registrar um TODO com o plano de migração.
 
-**Version**: 2.5.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-07
+**Version**: 2.6.0 | **Ratified**: 2026-04-02 | **Last Amended**: 2026-12-14

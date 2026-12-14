@@ -28,6 +28,7 @@ public class SessionController : ControllerBase
     // Feature 040: conversas novas por origem e contagem das recusas.
     private readonly ChatRateLimiter _rate;
     private readonly ChatBlockService _blocks;
+    private readonly AgentChatLimits _agentLimits;
     // Feature 033: conta congelada (plano pago vencido) para como o agente suspenso. Nulo so nos testes antigos.
     private readonly IAgentFreezeService? _freeze;
 
@@ -40,6 +41,7 @@ public class SessionController : ControllerBase
         IMapper mapper,
         ChatRateLimiter rate,
         ChatBlockService blocks,
+        AgentChatLimits agentLimits,
         IAgentFreezeService? freeze = null)
     {
         _sessionRepo = sessionRepo;
@@ -50,6 +52,7 @@ public class SessionController : ControllerBase
         _mapper = mapper;
         _rate = rate;
         _blocks = blocks;
+        _agentLimits = agentLimits;
         _freeze = freeze;
     }
 
@@ -111,7 +114,7 @@ public class SessionController : ControllerBase
 
             // Feature 040 (US3): conversas novas por hora da mesma origem, por agente.
             var origin = ClientOriginReader.From(HttpContext);
-            if (!_rate.TryStartSession(agent.AgentId, origin.LimitKey))
+            if (!_rate.TryStartSession(agent.AgentId, origin.LimitKey, _agentLimits.ValueFor(agent, AgentChatLimits.SessionsPerHourPerOrigin)))
             {
                 await _blocks.RecordAsync(agent.AgentId, channel, ChatRefusalReason.SessionsPerOrigin);
                 return StatusCode(StatusCodes.Status429TooManyRequests,

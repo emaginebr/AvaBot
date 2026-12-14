@@ -102,6 +102,35 @@ export interface ChatProtectionInfo {
   todayPublicTokens: number
   capReachedToday: boolean
   canEdit: boolean
+  /** Feature 041: os 5 limites do atendimento do agente. */
+  limits: ChatLimitInfo[]
+}
+
+export type ChatLimitKey =
+  | 'questions_per_minute'
+  | 'questions_per_session'
+  | 'sessions_per_hour_per_origin'
+  | 'connections_per_origin'
+  | 'messages_per_minute_per_contact'
+
+/** Feature 041: um limite do atendimento: valor em uso, padrão e faixa permitida. */
+export interface ChatLimitInfo {
+  key: ChatLimitKey
+  value: number
+  isDefault: boolean
+  defaultValue: number
+  min: number
+  max: number
+}
+
+/** Feature 041: estado completo da segurança do agente; `null` = padrão. */
+export interface ChatProtectionUpdateInfo {
+  dailyCapPercent: number | null
+  questionsPerMinute: number | null
+  questionsPerSession: number | null
+  sessionsPerHourPerOrigin: number | null
+  connectionsPerOrigin: number | null
+  messagesPerMinutePerContact: number | null
 }
 
 export interface ChatBlocksPeriodInfo {

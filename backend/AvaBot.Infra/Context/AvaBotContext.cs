@@ -37,6 +37,7 @@ public class AvaBotContext : DbContext
     public DbSet<AgentTokenBalance> AgentTokenBalances { get; set; }
     public DbSet<AgentDailyUsage> AgentDailyUsages { get; set; }
     public DbSet<ChatBlock> ChatBlocks { get; set; }
+    public DbSet<AgentSecurityChange> AgentSecurityChanges { get; set; }
     public DbSet<AgentPlanChange> AgentPlanChanges { get; set; }
     public DbSet<AgentTokenPack> AgentTokenPacks { get; set; }
     public DbSet<AgentImage> AgentImages { get; set; }
@@ -292,6 +293,11 @@ public class AvaBotContext : DbContext
             // Feature 040: teto diario do canal publico e segredo do webhook do WhatsApp.
             entity.Property(e => e.DailyPublicCapPercent).HasColumnName("daily_public_cap_percent");
             entity.Property(e => e.WhatsappWebhookSecret).HasColumnName("whatsapp_webhook_secret").HasMaxLength(64);
+            entity.Property(e => e.QuestionsPerMinute).HasColumnName("questions_per_minute");
+            entity.Property(e => e.QuestionsPerSession).HasColumnName("questions_per_session");
+            entity.Property(e => e.SessionsPerHourPerOrigin).HasColumnName("sessions_per_hour_per_origin");
+            entity.Property(e => e.ConnectionsPerOrigin).HasColumnName("connections_per_origin");
+            entity.Property(e => e.MessagesPerMinutePerContact).HasColumnName("messages_per_minute_per_contact");
 
             entity.HasOne(e => e.Owner)
                 .WithMany(u => u.Agents)
@@ -831,6 +837,27 @@ public class AvaBotContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.AgentId)
                 .HasConstraintName("avabot_fk_agents_chat_blocks")
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // AgentSecurityChange (feature 041)
+        modelBuilder.Entity<AgentSecurityChange>(entity =>
+        {
+            entity.ToTable("avabot_agent_security_changes");
+            entity.HasKey(e => e.SecurityChangeId).HasName("avabot_agent_security_changes_pkey");
+            entity.Property(e => e.SecurityChangeId).HasColumnName("security_change_id");
+            entity.Property(e => e.AgentId).HasColumnName("agent_id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.Setting).HasColumnName("setting").HasMaxLength(40).IsRequired();
+            entity.Property(e => e.OldValue).HasColumnName("old_value");
+            entity.Property(e => e.NewValue).HasColumnName("new_value");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone");
+            entity.HasIndex(e => new { e.AgentId, e.CreatedAt }).HasDatabaseName("ix_avabot_agent_security_changes_agent_created");
+
+            entity.HasOne(e => e.Agent)
+                .WithMany()
+                .HasForeignKey(e => e.AgentId)
+                .HasConstraintName("avabot_fk_agents_security_changes")
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

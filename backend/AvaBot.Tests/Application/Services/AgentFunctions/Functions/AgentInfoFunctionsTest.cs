@@ -89,6 +89,20 @@ public class AgentInfoFunctionsTest
     }
 
     [Fact]
+    public async Task ObterAgente_ShouldShowTheChatLimits_ReadOnly()
+    {
+        var agent = _ctx.Arrange(PlanKeys.Max);
+        agent.SessionsPerHourPerOrigin = 50;
+
+        var json = AgentFunctionTestContext.Json(await _ctx.RunAsync("obter_agente"));
+
+        // Feature 041: limites em uso, com o padrao e a faixa.
+        Assert.Contains("\"chatLimits\"", json);
+        Assert.Contains("\"key\":\"sessions_per_hour_per_origin\",\"value\":50,\"isDefault\":false", json);
+        Assert.Contains("\"key\":\"questions_per_minute\",\"value\":10,\"isDefault\":true", json);
+    }
+
+    [Fact]
     public async Task ObterAgente_ShouldShowThePlan_AndTheEffectiveAvaBotModel()
     {
         _ctx.Arrange(PlanKeys.Business);
