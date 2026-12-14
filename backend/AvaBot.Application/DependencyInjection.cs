@@ -1,3 +1,4 @@
+using AvaBot.Application.Services.Chat;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,6 +49,9 @@ public static class DependencyInjection
         services.AddScoped<IWhatsappAccessRequestRepository<WhatsappAccessRequest>, WhatsappAccessRequestRepository>();
         services.AddScoped<IWhatsappSenderStateRepository<WhatsappSenderState>, WhatsappSenderStateRepository>();
         services.AddScoped<IKnowledgeChunkRepository, KnowledgeChunkRepository>();
+        // Feature 040: consumo publico do dia (teto diario) e bloqueios das conversas.
+        services.AddScoped<IAgentDailyUsageRepository, AgentDailyUsageRepository>();
+        services.AddScoped<IChatBlockRepository, ChatBlockRepository>();
         services.AddScoped<IPasswordResetRepository<PasswordReset>, PasswordResetRepository>();
         // Feature 036: codigos de confirmacao do e-mail (so o hash).
         services.AddScoped<IEmailVerificationCodeRepository<EmailVerificationCode>, EmailVerificationCodeRepository>();
@@ -146,6 +150,14 @@ public static class DependencyInjection
         services.AddScoped<AgentInviteService>();
         services.AddScoped<IngestionService>();
         services.AddScoped<SearchService>();
+        // Feature 040: protecao das conversas (limites em memoria, teto diario, avisos ao dono).
+        services.Configure<ChatLimitsSettings>(configuration.GetSection(ChatLimitsSettings.SectionName));
+        services.AddSingleton<ChatRateLimiter>();
+        services.AddScoped<DailyCapService>();
+        services.AddScoped<ChatBlockService>();
+        services.AddScoped<ChatAlertService>();
+        services.AddScoped<ChatGuard>();
+        services.AddScoped<ChatProtectionService>();
         services.AddScoped<ChatService>();
         services.AddScoped<TelegramService>();
         services.TryAddSingleton(TimeProvider.System);

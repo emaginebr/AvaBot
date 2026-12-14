@@ -1,3 +1,5 @@
+using AvaBot.Infra.Repository;
+using AvaBot.Infra.Interfaces.Repository;
 using System.Runtime.CompilerServices;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
@@ -22,14 +24,17 @@ public class AiService : IAiService
     private readonly ITokenQuotaService _quota;
     private readonly IAiUsageRecorder<AiUsageRecord> _usageRecorder;
     private readonly ILogger<AiService> _logger;
+    private readonly IAgentDailyUsageRepository? _dailyUsage;
 
     public AiService(
         IAiConnectionResolver resolver,
         IEnumerable<IAiProtocolClient> clients,
         ITokenQuotaService quota,
         IAiUsageRecorder<AiUsageRecord> usageRecorder,
-        ILogger<AiService> logger)
+        ILogger<AiService> logger,
+        IAgentDailyUsageRepository? dailyUsage = null)
     {
+        _dailyUsage = dailyUsage;
         _resolver = resolver;
         _clients = clients.ToDictionary(c => c.Format);
         _quota = quota;
@@ -127,10 +132,27 @@ public class AiService : IAiService
                 var tokens = AiUsageMapper.BillableTokens(round);
                 if (metered && tokens > 0)
                     await _quota.DebitAsync(agentId, tokens);
+                // Feature 040 (US4): consumo do canal publico no dia, em qualquer modo (inclusive chave propria).
+                if (tokens > 0 && IsMetered(usage.Type) && AiUsageChannelNames.IsPublic(usage.Channel))
+                    await AddPublicTokensAsync(agentId, tokens);
             }
         };
 
         return (ClientFor(connection), request);
+    }
+
+    private async Task AddPublicTokensAsync(long agentId, long tokens)
+    {
+        if (_dailyUsage == null)
+            return;
+        try
+        {
+            await _dailyUsage.AddPublicTokensAsync(agentId, BrasiliaDay.For(DateTime.UtcNow), tokens);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Consumo publico do dia nao gravado (agentId={AgentId}): {Error}", agentId, ex.GetType().Name);
+        }
     }
 
     private IAiProtocolClient ClientFor(AiConnection connection) =>

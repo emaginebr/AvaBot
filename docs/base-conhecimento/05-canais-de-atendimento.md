@@ -84,6 +84,32 @@ rejeita no painel.
 demais canais (site, widget e Telegram) funcionam normalmente. Para saber a previsão de retorno, fale
 com a equipe da AvaBot.
 
+## Limites da conversa e respostas automáticas
+
+Para proteger o atendimento contra abusos, a conversa tem alguns limites. Quem conversa normalmente
+não percebe nenhum deles. Quando um limite é atingido, o sistema responde sozinho com um aviso curto,
+sem usar a IA e sem gastar tokens do agente.
+
+| O que aconteceu | Resposta automática |
+|---|---|
+| Muitas perguntas seguidas (mais de 10 em 1 minuto) | "Você enviou muitas perguntas seguidas. Aguarde um minuto e tente de novo." |
+| A conversa chegou a 100 perguntas | "Esta conversa atingiu o limite de perguntas. Inicie uma nova conversa mais tarde." |
+| Pergunta com mais de 2.000 caracteres | "Sua pergunta passou de 2.000 caracteres. Resuma e envie de novo." |
+| Muitas conversas novas iniciadas da mesma rede | "Muitas conversas iniciadas. Tente novamente mais tarde." |
+| Muitas conversas abertas ao mesmo tempo | "Muitas conversas abertas ao mesmo tempo. Feche alguma e tente de novo." |
+| O agente atingiu o limite de uso do dia ou ficou sem tokens | "O atendimento está indisponível no momento. Tente novamente mais tarde." |
+| A mesma conversa foi aberta em outra aba do navegador | "Esta conversa foi aberta em outra aba." |
+
+Dicas para quem conversa com o agente:
+- O campo de texto mostra quantos caracteres faltam quando a pergunta passa de 1.800 caracteres.
+- Depois do aviso de "aguarde", basta esperar um minuto e perguntar de novo, na mesma conversa.
+- Se a conversa chegou ao limite de perguntas, inicie uma nova conversa mais tarde.
+- A conversa fica ativa em uma aba só. Para continuar, use a aba mais recente.
+
+No **Telegram** e no **WhatsApp**, vale o limite de **10 mensagens por minuto por contato**. As
+mensagens além do limite não são respondidas pela IA, e o contato recebe no máximo um aviso de
+"aguarde" por minuto.
+
 ## Chat no painel
 
 No painel, há um chat com o próprio agente selecionado. Quem está logado pode testar o agente e

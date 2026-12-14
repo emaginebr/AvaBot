@@ -87,6 +87,7 @@ public class UnusedChatMessageRepository : IChatMessageRepository<ChatMessage>
 {
     public Task<List<ChatMessage>> GetBySessionIdAsync(long sessionId, int page, int pageSize) => throw LocalAgentRepository.ReadOnly();
     public Task<int> CountBySessionIdAsync(long sessionId) => throw LocalAgentRepository.ReadOnly();
+    public Task<int> CountUserMessagesAsync(long sessionId) => throw LocalAgentRepository.ReadOnly();
     public Task<List<ChatMessage>> GetRecentBySessionIdAsync(long sessionId, int count) => throw LocalAgentRepository.ReadOnly();
     public Task<ChatMessage> CreateAsync(ChatMessage message) => throw LocalAgentRepository.ReadOnly();
     public Task<List<ChatMessage>> GetLastBySessionIdAsync(long sessionId, int count = 10) => throw LocalAgentRepository.ReadOnly();

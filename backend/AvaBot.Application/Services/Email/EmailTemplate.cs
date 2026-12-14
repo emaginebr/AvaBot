@@ -21,7 +21,10 @@ public enum EmailTemplate
     PaymentOverdue,
     PlanExpired,
     SubscriptionRequired,
-    EmailVerification
+    EmailVerification,
+    TokenBalanceLow,
+    TokenBalanceExhausted,
+    DailyCapReached
 }
 
 public static class EmailTemplateCatalog
@@ -50,7 +53,11 @@ public static class EmailTemplateCatalog
             [EmailTemplate.PlanExpired] = ("plan-expired", new[] { "userName", "agentName", "fromPlan", "reasonLabel", "planUrl" }),
             [EmailTemplate.SubscriptionRequired] = ("subscription-required", new[] { "userName", "agentName", "planName", "renewsAt", "planUrl" }),
             // Feature 036: codigo de confirmacao do e-mail (research R4). O codigo nunca vai para o log.
-            [EmailTemplate.EmailVerification] = ("email-verification", new[] { "userName", "code", "validityMinutes" })
+            [EmailTemplate.EmailVerification] = ("email-verification", new[] { "userName", "code", "validityMinutes" }),
+            // Feature 040: avisos ao dono, no maximo um de cada por dia.
+            [EmailTemplate.TokenBalanceLow] = ("token-balance-low", new[] { "userName", "agentName", "availableLabel", "tokensUrl", "planUrl" }),
+            [EmailTemplate.TokenBalanceExhausted] = ("token-balance-exhausted", new[] { "userName", "agentName", "tokensUrl", "planUrl" }),
+            [EmailTemplate.DailyCapReached] = ("daily-cap-reached", new[] { "userName", "agentName", "capLabel", "resetAt", "tokensUrl" })
         };
 
     public static string Folder(this EmailTemplate template) => Entries[template].Folder;

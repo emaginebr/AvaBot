@@ -42,8 +42,8 @@ public class OpenAICompatibleClient : IAiProtocolClient
             while (true)
             {
                 var forceFinalAnswer = request.HasTools && executedToolCalls >= request.MaxToolCalls;
-                var options = WithThinking(
-                    request.HasTools ? BuildToolOptions(request.Tools!, forceFinalAnswer) : null, request.Connection);
+                var options = WithOutputLimit(WithThinking(
+                    request.HasTools ? BuildToolOptions(request.Tools!, forceFinalAnswer) : null, request.Connection));
                 var round = StartRound(trace, chatMessages, toolsOffered: request.HasTools, toolChoiceNone: forceFinalAnswer);
 
                 var stopwatch = Stopwatch.StartNew();
@@ -105,9 +105,9 @@ public class OpenAICompatibleClient : IAiProtocolClient
         while (true)
         {
             // Ao atingir o limite, a proxima rodada vai sem tools (ToolChoice = none), forcando a resposta final.
-            var options = WithThinking(
+            var options = WithOutputLimit(WithThinking(
                 request.HasTools ? BuildToolOptions(request.Tools!, executedToolCalls >= request.MaxToolCalls) : null,
-                request.Connection);
+                request.Connection));
             var pending = new List<PendingToolCall>();
             ChatFinishReason? finishReason = null;
 
@@ -312,6 +312,14 @@ public class OpenAICompatibleClient : IAiProtocolClient
     /// Envia enable_thinking (extensao do Qwen, fora do schema da OpenAI) quando a conexao define o
     /// raciocinio. Sem definicao, as opcoes ficam como vieram.
     /// </summary>
+    /// <summary>Feature 040 (FR-015): mesmo teto de resposta por rodada em todos os provedores.</summary>
+    internal static ChatCompletionOptions WithOutputLimit(ChatCompletionOptions? options)
+    {
+        options ??= new ChatCompletionOptions();
+        options.MaxOutputTokenCount = AiLimits.MaxOutputTokens;
+        return options;
+    }
+
     internal static ChatCompletionOptions? WithThinking(ChatCompletionOptions? options, AiConnection connection)
     {
         if (connection.EnableThinking is not { } enabled)

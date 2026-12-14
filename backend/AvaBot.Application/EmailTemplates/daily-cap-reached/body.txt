@@ -1,0 +1,7 @@
+Olá, {{userName}}!
+
+O atendimento público do agente {{agentName}} (site, Telegram e WhatsApp) atingiu o teto diário de {{capLabel}} e foi pausado até {{resetAt}}. O teto protege o seu saldo de um uso fora do normal, como um robô enviando perguntas sem parar.
+
+O chat de teste do painel continua funcionando. Se o movimento de hoje é legítimo, aumente o teto diário no painel.
+
+Ajustar o teto: {{tokensUrl}}

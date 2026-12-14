@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- Feature 040: System.Threading.RateLimiting vem do framework compartilhado do ASP.NET Core (sem pacote novo). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\AvaBot.Domain\AvaBot.Domain.csproj" />
     <ProjectReference Include="..\AvaBot.DTO\AvaBot.DTO.csproj" />
     <ProjectReference Include="..\AvaBot.Infra\AvaBot.Infra.csproj" />

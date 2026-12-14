@@ -229,9 +229,62 @@ public class WhatsappServiceTest
 
         Assert.Equal("INITIALIZING", result.Status);
         _wppMock.Verify(w => w.CloseSessionAsync(It.IsAny<string>()), Times.Never);
-        _wppMock.Verify(w => w.StartSessionAsync(Slug, $"http://localhost:5000/whatsapp/{Slug}/webhook"), Times.Once);
-        _agentRepoMock.Verify(r => r.UpdateAsync(It.Is<Agent>(a => a.WhatsappToken == "novo-token")), Times.Once);
+        // Feature 040 (US2): a URL registrada leva o segredo novo, gravado no agente.
+        _agentRepoMock.Verify(r => r.UpdateAsync(It.Is<Agent>(a =>
+            a.WhatsappToken == "novo-token" && a.WhatsappWebhookSecret != null && a.WhatsappWebhookSecret.Length >= 43)), Times.Once);
+        _wppMock.Verify(w => w.StartSessionAsync(Slug, It.Is<string>(url =>
+            url.StartsWith($"http://localhost:5000/whatsapp/{Slug}/webhook?token=") && url.Length > 60)), Times.Once);
     }
+
+    [Fact]
+    public async Task StartSession_ShouldGenerateANewWebhookSecret_EachTime()
+    {
+        ArrangeOwnedAgent();
+        _wppMock.Setup(w => w.GetSessionStateAsync(Slug)).ReturnsAsync(new WppSessionState("CLOSED", null));
+        _wppMock.Setup(w => w.GenerateTokenAsync(Slug)).ReturnsAsync("novo-token");
+        var urls = new List<string>();
+        _wppMock.Setup(w => w.StartSessionAsync(Slug, It.IsAny<string>())).Callback<string, string>((_, url) => urls.Add(url)).Returns(Task.CompletedTask);
+
+        await _sut.StartSessionAsync(Slug, OwnerId);
+        await _sut.StartSessionAsync(Slug, OwnerId);
+
+        Assert.Equal(2, urls.Count);
+        Assert.NotEqual(urls[0], urls[1]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("errado")]
+    public async Task IsWebhookAuthorized_ShouldRefuse_WithoutTheAgentSecret(string? token)
+    {
+        _agentRepoMock.Setup(r => r.GetBySlugAsync(Slug)).ReturnsAsync(new Agent { AgentId = 1, Slug = Slug, WhatsappWebhookSecret = "segredo-certo" });
+
+        Assert.False(await _sut.IsWebhookAuthorizedAsync(Slug, token));
+    }
+
+    [Fact]
+    public async Task IsWebhookAuthorized_ShouldRefuse_WhenTheAgentHasNoSecret()
+    {
+        _agentRepoMock.Setup(r => r.GetBySlugAsync(Slug)).ReturnsAsync(new Agent { AgentId = 1, Slug = Slug });
+
+        Assert.False(await _sut.IsWebhookAuthorizedAsync(Slug, "qualquer"));
+    }
+
+    [Fact]
+    public async Task IsWebhookAuthorized_ShouldAccept_TheAgentSecret()
+    {
+        _agentRepoMock.Setup(r => r.GetBySlugAsync(Slug)).ReturnsAsync(new Agent { AgentId = 1, Slug = Slug, WhatsappWebhookSecret = "segredo-certo" });
+
+        Assert.True(await _sut.IsWebhookAuthorizedAsync(Slug, "segredo-certo"));
+    }
+
+    [Theory]
+    [InlineData("5511987654321@c.us", "****4321")]
+    [InlineData("123", "****")]
+    [InlineData(null, "")]
+    public void MaskPhone_ShouldKeepOnlyTheLastFourDigits(string? phone, string expected) =>
+        Assert.Equal(expected, WhatsappService.MaskPhone(phone));
 
     [Fact]
     public async Task StartSession_WhenStatusCannotBeRead_ShouldTreatAsClosedAndStart()

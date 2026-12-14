@@ -1,3 +1,4 @@
+using AvaBot.Application.Services.Chat;
 using AvaBot.Infra.Interfaces.AppServices;
 using System.Security.Cryptography;
 using AvaBot.Application.Services.Plans;
@@ -152,12 +153,19 @@ public class TelegramService
                 telegramChat.ChatSessionId,
                 agent.SystemPrompt,
                 message.Text!,
-                AiUsageChannel.Telegram))
+                AiUsageChannel.Telegram,
+                contactKey: message.Chat.Id.ToString()))
             {
                 fullResponse += token;
             }
 
             await SendMessageAsync(botClient, message.Chat.Id, fullResponse);
+        }
+        catch (ChatRefusedException refused)
+        {
+            // Feature 040: recusa antes da IA; o aviso de ritmo sai no maximo uma vez por minuto ao mesmo chat.
+            if (refused.Notify)
+                await SendMessageAsync(botClient, message.Chat.Id, refused.UserMessage);
         }
         catch (Exception ex) when (AiServiceUnavailable.Is(ex))
         {

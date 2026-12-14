@@ -1,4 +1,5 @@
 import TokenPacksCard from '../../components/admin/plans/TokenPacksCard'
+import ChatProtectionCard from '../../components/admin/tokens/ChatProtectionCard'
 import TokenBalanceSummary from '../../components/admin/tokens/TokenBalanceSummary'
 import TokenLotsTable from '../../components/admin/tokens/TokenLotsTable'
 import { Card, CardHeader } from '../../components/admin/ui/Card'
@@ -53,6 +54,7 @@ const AiTokensPage = () => {
           <TokenBalanceSummary agentId={agentId} />
           <TokenPacksCard agentId={agentId} origin="tokens" showRecent={false} />
         </div>
+        <ChatProtectionCard agentId={agentId} />
         <TokenLotsCard agentId={agentId} />
       </div>
     </div>

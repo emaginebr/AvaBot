@@ -1,0 +1,1 @@
+O agente {{agentName}} ficou sem saldo de tokens

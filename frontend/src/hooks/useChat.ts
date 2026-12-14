@@ -21,9 +21,14 @@ interface UseChatReturn {
   error: string | null
   /** Função do agente em execução (`{ type: "function", status: "running" }`), ou null. */
   activeFunction: string | null
+  /** Feature 040: a conversa não aceita mais perguntas (limite da conversa ou teto diário do atendimento). */
+  blocked: boolean
   sendMessage: (content: string) => void
   loadHistoricalMessages: (historical: ChatMessage[]) => void
 }
+
+/** Feature 040: recusas que encerram o envio nesta conversa; as demais (ritmo, tamanho) só avisam. */
+const BLOCKING_REFUSALS = new Set(['session_total', 'daily_cap', 'sessions_per_origin'])
 
 const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatReturn => {
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -31,6 +36,7 @@ const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatRet
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [activeFunction, setActiveFunction] = useState<string | null>(null)
+  const [blocked, setBlocked] = useState(false)
   const streamBufferRef = useRef('')
 
   const handleMessage = useCallback((msg: { type: string; [key: string]: unknown }) => {
@@ -66,6 +72,14 @@ const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatRet
         setActiveFunction(null)
         streamBufferRef.current = ''
         break
+      case 'refused':
+        // Feature 040: pergunta recusada antes da IA (ritmo, tamanho, limite ou teto diário); a conexão continua.
+        setError(typeof msg.message === 'string' && msg.message ? msg.message : 'Não foi possível enviar agora.')
+        if (typeof msg.reason === 'string' && BLOCKING_REFUSALS.has(msg.reason)) setBlocked(true)
+        setStreaming(false)
+        setActiveFunction(null)
+        streamBufferRef.current = ''
+        break
       case 'error':
         // Mensagem do servidor (ex.: "O plano deste agente venceu em 08/01/2027. Pague para reativar.").
         setError(typeof msg.message === 'string' && msg.message ? msg.message : 'Não foi possível responder agora.')
@@ -80,19 +94,20 @@ const useChat = (wsUrl: string | null, options: UseChatOptions = {}): UseChatRet
 
 
   const sendMessage = useCallback((content: string) => {
-    if (!ready || streaming) return
-    console.log('[Chat] Enviado:', { type: 'message', content })
+    if (!ready || streaming || blocked) return
+    setError(null)
+    console.log('[Chat] Enviado:', { type: 'message', length: content.length })
     setMessages(prev => [...prev, { role: 'user', content }])
     streamBufferRef.current = ''
     send({ type: 'message', content })
-  }, [ready, streaming, send])
+  }, [ready, streaming, blocked, send])
 
   const loadHistoricalMessages = useCallback((historical: ChatMessage[]) => {
     setMessages(historical)
   }, [])
 
   // Erro do servidor (evento "error") ou da conexão: derivado, sem efeito.
-  return { messages, streaming, ready, error: error ?? wsError, activeFunction, sendMessage, loadHistoricalMessages }
+  return { messages, streaming, ready, error: error ?? wsError, activeFunction, blocked, sendMessage, loadHistoricalMessages }
 }
 
 export default useChat

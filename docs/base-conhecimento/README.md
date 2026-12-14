@@ -18,6 +18,7 @@ e clientes sobre o produto (feature 037). Este índice **não** é enviado à Av
 | [08-mcp-assistentes-de-ia.md](08-mcp-assistentes-de-ia.md) | MCP: o que faz, como conectar, segurança |
 | [09-conta-membros-e-convites.md](09-conta-membros-e-convites.md) | cadastro, login, senha, membros e convites |
 | [10-perguntas-frequentes.md](10-perguntas-frequentes.md) | perguntas frequentes |
+| [11-protecao-e-teto-diario.md](11-protecao-e-teto-diario.md) | teto diário do atendimento, limites das conversas, avisos por e-mail, perguntas bloqueadas |
 
 ## Como manter
 

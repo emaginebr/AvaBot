@@ -61,7 +61,7 @@ const PanelConversation = ({
   const [startError, setStartError] = useState<string | null>(null)
   // Feature 029: o WebSocket das sessões do painel exige o JWT de quem abriu a sessão.
   const accessToken = useAuthStore((state) => state.token)
-  const { messages, streaming, ready, error, activeFunction, sendMessage } = useChat(wsUrl, { accessToken })
+  const { messages, streaming, ready, error, activeFunction, blocked, sendMessage } = useChat(wsUrl, { accessToken })
 
   useEffect(() => {
     if (!started) return
@@ -145,7 +145,7 @@ const PanelConversation = ({
                 onSendMessage={sendMessage}
                 agentName={title}
                 agentAvatar={avatar}
-                inputDisabled={!ready || Boolean(startError)}
+                inputDisabled={!ready || Boolean(startError) || blocked}
                 activity={activeFunction ? runningLabelFor(activeFunction) : null}
               />
             </div>

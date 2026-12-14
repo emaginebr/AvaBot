@@ -17,8 +17,8 @@ namespace AvaBot.Infra.AppServices;
 /// </summary>
 public class AnthropicCompatibleClient : IAiProtocolClient
 {
-    /// <summary>Teto de saida por rodada (respostas de chat, nao documentos longos).</summary>
-    public const int MaxOutputTokens = 4096;
+    /// <summary>Teto de saida por rodada (respostas de chat, nao documentos longos); o mesmo dos demais provedores.</summary>
+    public const int MaxOutputTokens = AiLimits.MaxOutputTokens;
 
     /// <summary>Texto devolvido quando o modelo recusa responder (stop_reason "refusal").</summary>
     public const string RefusalMessage = "Não posso ajudar com esse pedido.";

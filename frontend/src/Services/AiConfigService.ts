@@ -3,6 +3,8 @@ import type {
   AgentAiConfigUpdateInfo,
   AiCatalogInfo,
   AiConnectionTestResult,
+  ChatBlocksSummaryInfo,
+  ChatProtectionInfo,
   TokenQuotaInfo,
 } from '../types/aiConfig'
 import type { Result } from '../types/result'
@@ -76,5 +78,27 @@ export const AiConfigService = {
       headers: AuthService.getAuthHeaders(),
     })
     return handleResponse(response, 'getTokenLots')
+  },
+
+  /** Feature 040: teto diário do canal público e o consumo de hoje. */
+  getChatProtection: async (agentId: number): Promise<Result<ChatProtectionInfo>> => {
+    const response = await fetch(`${getApiUrl()}/agents/${agentId}/chat-protection`, { headers: AuthService.getAuthHeaders() })
+    return handleResponse(response, 'getChatProtection')
+  },
+
+  /** Feature 040: novo teto (1 a 100) ou `null` para voltar ao padrão. Só o dono. */
+  updateChatProtection: async (agentId: number, dailyCapPercent: number | null): Promise<Result<ChatProtectionInfo>> => {
+    const response = await fetch(`${getApiUrl()}/agents/${agentId}/chat-protection`, {
+      method: 'PUT',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ dailyCapPercent }),
+    })
+    return handleResponse(response, 'updateChatProtection')
+  },
+
+  /** Feature 040: perguntas recusadas hoje e nos últimos `days` dias. */
+  getChatBlocks: async (agentId: number, days = 30): Promise<Result<ChatBlocksSummaryInfo>> => {
+    const response = await fetch(`${getApiUrl()}/agents/${agentId}/chat-blocks?days=${days}`, { headers: AuthService.getAuthHeaders() })
+    return handleResponse(response, 'getChatBlocks')
   },
 }
