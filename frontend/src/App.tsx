@@ -14,6 +14,7 @@ import AgentListPage from './pages/admin/AgentListPage'
 import AgentFormPage from './pages/admin/AgentFormPage'
 import AgentSettingsPage from './pages/admin/AgentSettingsPage'
 import AgentAppearancePage from './pages/admin/AgentAppearancePage'
+import AgentSecurityPage from './pages/admin/AgentSecurityPage'
 import AiModelsPage from './pages/admin/AiModelsPage'
 import AiTokensPage from './pages/admin/AiTokensPage'
 import SessionListPage from './pages/admin/SessionListPage'
@@ -69,6 +70,7 @@ const App = () => {
           <Route path="/admin/agents/:id/edit" element={<AgentFormPage />} />
           <Route path="/admin/settings" element={<AgentSettingsPage />} />
           <Route path="/admin/appearance" element={<AgentAppearancePage />} />
+          <Route path="/admin/security" element={<AgentSecurityPage />} />
           <Route path="/admin/ai-models" element={<AiModelsPage />} />
           <Route path="/admin/tokens" element={<AiTokensPage />} />
           <Route path="/admin/members" element={<AgentMembersPage />} />

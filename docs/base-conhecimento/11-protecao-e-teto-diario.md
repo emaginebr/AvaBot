@@ -52,8 +52,8 @@ custo alto na conta que você mantém com o fornecedor do modelo.
 
 ## Como alterar o teto
 
-1. No painel, com o agente selecionado, abra **Tokens de IA**.
-2. No bloco **Proteção do canal público**, escolha o teto entre **1% e 100%** da cota mensal do
+1. No painel, com o agente selecionado, abra **Segurança** no menu, logo depois de **Aparência**.
+2. No cartão **Teto diário de tokens**, escolha o teto entre **1% e 100%** da cota mensal do
    plano. O painel mostra quantos tokens isso representa e quanto já foi consumido hoje.
 3. Salve. O novo valor vale na hora.
 
@@ -62,6 +62,9 @@ custo alto na conta que você mantém com o fornecedor do modelo.
 - O botão **Voltar ao padrão** restaura os 10%.
 - Se o teto for reduzido no meio do dia e o consumo de hoje já tiver passado do novo valor, o
   atendimento público para até a virada do dia.
+
+O teto diário saiu da página **Tokens de IA**. Lá ficou apenas um aviso com o link para
+**Segurança**.
 
 ## Quando o teto zera
 
@@ -79,7 +82,7 @@ membros, e trazem o link para ajustar o teto ou comprar tokens.
 
 ## Perguntas bloqueadas
 
-O cartão **Perguntas bloqueadas**, em **Tokens de IA**, mostra quantas perguntas foram recusadas
+O cartão **Perguntas bloqueadas**, na página **Segurança**, mostra quantas perguntas foram recusadas
 **hoje** e nos **últimos 30 dias**, separadas:
 - **por motivo**: ritmo (muitas perguntas seguidas), tamanho (pergunta longa demais), teto diário,
   saldo e sessões ou conexões em excesso;
@@ -88,18 +91,41 @@ O cartão **Perguntas bloqueadas**, em **Tokens de IA**, mostra quantas pergunta
 Perguntas bloqueadas não consomem tokens. Muitos bloqueios num mesmo dia podem indicar um ataque ou a
 necessidade de aumentar o teto.
 
-## Limites de ritmo das conversas
+## Limites do atendimento ajustáveis por agente
 
-Além do teto diário, cada conversa tem limites fixos. As respostas automáticas de cada caso estão em
-"Canais de atendimento".
+Além do teto diário, o atendimento tem limites de ritmo. Cada agente pode ter os seus próprios
+valores; quem não altera nada fica com o padrão do sistema. As respostas automáticas de cada caso
+estão em "Canais de atendimento".
 
-| Limite | Valor |
-|---|---|
-| Tamanho da pergunta | até 2.000 caracteres |
-| Perguntas por conversa no site | 10 por minuto e 100 no total |
-| Conversas novas da mesma rede | 20 por hora, por agente |
-| Conversas abertas ao mesmo tempo da mesma rede | 5 |
-| Mensagens no Telegram e no WhatsApp | 10 por minuto por contato |
+| Limite | Padrão | Pode variar de |
+|---|---|---|
+| Perguntas por minuto, por conversa (no site) | 10 | 1 a 60 |
+| Perguntas por conversa (no site) | 100 | 10 a 1.000 |
+| Conversas novas por hora, da mesma rede | 20 | 1 a 500 |
+| Conexões ao mesmo tempo, da mesma rede | 5 | 1 a 50 |
+| Mensagens por minuto, por contato, no Telegram e no WhatsApp | 10 | 1 a 60 |
+| Tamanho da pergunta | até 2.000 caracteres | não muda |
+
+### Como alterar um limite
+
+1. No painel, com o agente selecionado, abra **Segurança**.
+2. No cartão **Limites do atendimento**, digite o novo valor no limite desejado e clique em
+   **Salvar**.
+3. Para desfazer, clique em **Voltar ao padrão**. O selo **Padrão** indica os limites que estão com
+   o valor do sistema.
+
+- Só o **dono do agente** altera os limites. Os membros veem os valores, mas não editam, e a página
+  mostra "Só o dono do agente altera os limites."
+- Os limites **não podem ser desligados**. Valores fora da faixa são recusados e nada é gravado.
+- Todos os planos podem ajustar os limites, dentro das faixas.
+- O novo valor vale **na ação seguinte**. A contagem do minuto ou da hora em andamento recomeça do
+  zero. O total de perguntas de uma conversa não recomeça.
+- Se o limite aumentar, quem estava bloqueado volta a ser atendido assim que o novo valor permitir.
+- Cada agente tem os seus limites: o movimento de um agente não consome o limite de outro, inclusive
+  o de conexões ao mesmo tempo.
+- Toda alteração fica registrada para consulta do suporte.
+- Pelo assistente de IA (MCP), a consulta do agente mostra os limites em uso, mas não permite
+  alterá-los.
 
 ## Segurança das conversas
 

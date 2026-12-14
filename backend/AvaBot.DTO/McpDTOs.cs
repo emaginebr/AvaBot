@@ -84,10 +84,14 @@ public class AgentMcpInfo : AgentMcpSummaryInfo
 
     /// <summary>
     /// Feature 040: teto diario do canal publico, em % da cota mensal do plano; nulo = padrao (10%). So leitura: o
-    /// dono altera no painel, em Tokens de IA.
+    /// dono altera no painel, em Seguranca.
     /// </summary>
     [JsonPropertyName("dailyCapPercent")]
     public short? DailyPublicCapPercent { get; set; }
+
+    /// <summary>Feature 041: limites do atendimento em uso (proprio ou padrao). So leitura; o dono altera em Seguranca.</summary>
+    [JsonPropertyName("chatLimits")]
+    public List<ChatLimitInfo> ChatLimits { get; set; } = new();
 
     [JsonPropertyName("createdAt")]
     public DateTime CreatedAt { get; set; }

@@ -24,7 +24,7 @@ public class ChatProtectionServiceTest
         _agents.Setup(a => a.UpdateAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
     }
 
-    private ChatProtectionService Sut() => new(_agents.Object, _f.DailyCap(), _f.BlockService());
+    private ChatProtectionService Sut() => new(_agents.Object, _f.DailyCap(), _f.BlockService(), _f.AgentLimits(), _f.Changes.Object);
 
     [Fact]
     public async Task GetAsync_ShouldShowTheDefaultCap_AndWhoCanEdit()

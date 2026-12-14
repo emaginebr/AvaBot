@@ -69,6 +69,10 @@ próximo crédito do plano (no anual), o consumo do mês, as mensagens bloqueada
 recebidos (recebidos, usados, restantes, data de recebimento e de expiração). O painel inicial também
 mostra o saldo disponível e a próxima expiração.
 
+O teto diário de tokens, os limites do atendimento e o resumo das perguntas bloqueadas por proteção
+não ficam em **Tokens de IA**: eles estão na página **Segurança**, e a página de tokens traz um link
+para ela.
+
 ## Quanto rende 1 milhão de tokens
 
 Depende do tamanho das perguntas, das respostas e dos trechos da base de conhecimento usados em cada

@@ -27,6 +27,7 @@ public class ChatGuard
     private readonly ChatAlertService _alerts;
     private readonly IMemoryCache _cache;
     private readonly ChatLimitsSettings _limits;
+    private readonly AgentChatLimits _agentLimits;
 
     public ChatGuard(
         ChatRateLimiter rate,
@@ -36,8 +37,10 @@ public class ChatGuard
         ChatBlockService blocks,
         ChatAlertService alerts,
         IMemoryCache cache,
-        IOptions<ChatLimitsSettings> limits)
+        IOptions<ChatLimitsSettings> limits,
+        AgentChatLimits agentLimits)
     {
+        _agentLimits = agentLimits;
         _rate = rate;
         _messages = messages;
         _dailyCap = dailyCap;
@@ -58,12 +61,15 @@ public class ChatGuard
         {
             var site = channel is AiUsageChannel.Web or AiUsageChannel.Widget;
 
-            if (site && _limits.QuestionsPerSession > 0
-                && await _messages.CountUserMessagesAsync(sessionId) >= _limits.QuestionsPerSession)
+            // Feature 041: limites do proprio agente (ou o padrao).
+            var perSession = _agentLimits.ValueFor(agent, AgentChatLimits.QuestionsPerSession);
+            if (site && perSession > 0
+                && await _messages.CountUserMessagesAsync(sessionId) >= perSession)
                 await RefuseAsync(agent, channel, ChatRefusalReason.SessionTotal);
 
-            if (site ? !_rate.TryQuestion(sessionId)
-                     : !_rate.TryContactMessage(channel, agent.AgentId, contactKey ?? sessionId.ToString()))
+            if (site ? !_rate.TryQuestion(agent.AgentId, sessionId, _agentLimits.ValueFor(agent, AgentChatLimits.QuestionsPerMinute))
+                     : !_rate.TryContactMessage(channel, agent.AgentId, contactKey ?? sessionId.ToString(),
+                         _agentLimits.ValueFor(agent, AgentChatLimits.MessagesPerMinutePerContact)))
             {
                 // No Telegram e no WhatsApp o aviso sai uma vez por minuto; o resto e ignorado em silencio.
                 var notify = site || _rate.TryClaimNotice($"{AiUsageChannelNames.ToKey(channel)}:{agent.AgentId}:{contactKey ?? sessionId.ToString()}");

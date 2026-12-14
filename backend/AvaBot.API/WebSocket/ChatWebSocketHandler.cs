@@ -83,8 +83,9 @@ public static class ChatWebSocketHandler
             var rate = context.RequestServices.GetRequiredService<ChatRateLimiter>();
             var blocks = context.RequestServices.GetRequiredService<ChatBlockService>();
             var limits = context.RequestServices.GetRequiredService<IOptions<ChatLimitsSettings>>().Value;
+            var agentLimits = context.RequestServices.GetRequiredService<AgentChatLimits>();
             var isPublic = AiUsageChannelNames.IsPublic(channel);
-            using var connectionSlot = isPublic ? rate.TryOpenConnection(origin.LimitKey) : null;
+            using var connectionSlot = isPublic ? rate.TryOpenConnection(agent.AgentId, origin.LimitKey, agentLimits.ValueFor(agent, AgentChatLimits.ConnectionsPerOrigin)) : null;
             if (isPublic && connectionSlot == null)
             {
                 await blocks.RecordAsync(agent.AgentId, channel, ChatRefusalReason.Connections);
@@ -99,7 +100,7 @@ public static class ChatWebSocketHandler
             // Feature 040 (US3): sessao nova pela propria conexao (caminho legado) respeita o limite por origem.
             async Task<bool> TryStartSessionAsync()
             {
-                if (!isPublic || rate.TryStartSession(agent.AgentId, origin.LimitKey))
+                if (!isPublic || rate.TryStartSession(agent.AgentId, origin.LimitKey, agentLimits.ValueFor(agent, AgentChatLimits.SessionsPerHourPerOrigin)))
                     return true;
                 await blocks.RecordAsync(agent.AgentId, channel, ChatRefusalReason.SessionsPerOrigin);
                 await SendJsonAsync(ws, new

@@ -16,12 +16,33 @@ public class ChatProtectionInfo
     public long TodayPublicTokens { get; set; }
     public bool CapReachedToday { get; set; }
     public bool CanEdit { get; set; }
+
+    /// <summary>Feature 041: os 5 limites do atendimento do agente.</summary>
+    public List<ChatLimitInfo> Limits { get; set; } = new();
+}
+
+/// <summary>Feature 041: um limite do atendimento: valor em uso, se e o padrao e a faixa permitida.</summary>
+public class ChatLimitInfo
+{
+    public string Key { get; set; } = "";
+    public int Value { get; set; }
+    public bool IsDefault { get; set; }
+    public int DefaultValue { get; set; }
+    public int Min { get; set; }
+    public int Max { get; set; }
 }
 
 /// <summary>Feature 040: novo teto diario (1 a 100), ou nulo para voltar ao padrao.</summary>
 public class ChatProtectionUpdateInfo
 {
     public int? DailyCapPercent { get; set; }
+
+    // Feature 041: estado completo dos limites; nulo = padrao.
+    public int? QuestionsPerMinute { get; set; }
+    public int? QuestionsPerSession { get; set; }
+    public int? SessionsPerHourPerOrigin { get; set; }
+    public int? ConnectionsPerOrigin { get; set; }
+    public int? MessagesPerMinutePerContact { get; set; }
 }
 
 /// <summary>Feature 040: perguntas recusadas num periodo, por motivo e por canal.</summary>

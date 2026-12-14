@@ -90,13 +90,17 @@ Para proteger o atendimento contra abusos, a conversa tem alguns limites. Quem c
 não percebe nenhum deles. Quando um limite é atingido, o sistema responde sozinho com um aviso curto,
 sem usar a IA e sem gastar tokens do agente.
 
+Os números abaixo são os **valores padrão**. O dono de cada agente pode ajustá-los no painel, na
+página **Segurança**, dentro de faixas permitidas (veja "Proteção do atendimento e teto diário de
+tokens"). Por isso, um agente pode ter limites diferentes dos citados aqui.
+
 | O que aconteceu | Resposta automática |
 |---|---|
-| Muitas perguntas seguidas (mais de 10 em 1 minuto) | "Você enviou muitas perguntas seguidas. Aguarde um minuto e tente de novo." |
-| A conversa chegou a 100 perguntas | "Esta conversa atingiu o limite de perguntas. Inicie uma nova conversa mais tarde." |
+| Muitas perguntas seguidas (padrão: mais de 10 em 1 minuto) | "Você enviou muitas perguntas seguidas. Aguarde um minuto e tente de novo." |
+| A conversa chegou ao limite de perguntas (padrão: 100) | "Esta conversa atingiu o limite de perguntas. Inicie uma nova conversa mais tarde." |
 | Pergunta com mais de 2.000 caracteres | "Sua pergunta passou de 2.000 caracteres. Resuma e envie de novo." |
-| Muitas conversas novas iniciadas da mesma rede | "Muitas conversas iniciadas. Tente novamente mais tarde." |
-| Muitas conversas abertas ao mesmo tempo | "Muitas conversas abertas ao mesmo tempo. Feche alguma e tente de novo." |
+| Muitas conversas novas iniciadas da mesma rede (padrão: mais de 20 por hora) | "Muitas conversas iniciadas. Tente novamente mais tarde." |
+| Muitas conversas abertas ao mesmo tempo (padrão: mais de 5 da mesma rede) | "Muitas conversas abertas ao mesmo tempo. Feche alguma e tente de novo." |
 | O agente atingiu o limite de uso do dia ou ficou sem tokens | "O atendimento está indisponível no momento. Tente novamente mais tarde." |
 | A mesma conversa foi aberta em outra aba do navegador | "Esta conversa foi aberta em outra aba." |
 
@@ -106,9 +110,11 @@ Dicas para quem conversa com o agente:
 - Se a conversa chegou ao limite de perguntas, inicie uma nova conversa mais tarde.
 - A conversa fica ativa em uma aba só. Para continuar, use a aba mais recente.
 
-No **Telegram** e no **WhatsApp**, vale o limite de **10 mensagens por minuto por contato**. As
-mensagens além do limite não são respondidas pela IA, e o contato recebe no máximo um aviso de
-"aguarde" por minuto.
+No **Telegram** e no **WhatsApp**, vale por padrão o limite de **10 mensagens por minuto por
+contato**, que o dono pode ajustar em **Segurança** (de 1 a 60). As mensagens além do limite não
+são respondidas pela IA, e o contato recebe no máximo um aviso de "aguarde" por minuto.
+
+O tamanho máximo da pergunta (2.000 caracteres) é o mesmo para todos os agentes e não muda.
 
 ## Chat no painel
 

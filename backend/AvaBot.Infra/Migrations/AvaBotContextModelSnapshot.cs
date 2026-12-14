@@ -88,6 +88,10 @@ namespace AvaBot.Infra.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("collect_phone");
 
+                    b.Property<short?>("ConnectionsPerOrigin")
+                        .HasColumnType("smallint")
+                        .HasColumnName("connections_per_origin");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("created_at");
@@ -104,6 +108,10 @@ namespace AvaBot.Infra.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("image_preset");
+
+                    b.Property<short?>("MessagesPerMinutePerContact")
+                        .HasColumnType("smallint")
+                        .HasColumnName("messages_per_minute_per_contact");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -136,6 +144,18 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("powerbi_enabled");
+
+                    b.Property<short?>("QuestionsPerMinute")
+                        .HasColumnType("smallint")
+                        .HasColumnName("questions_per_minute");
+
+                    b.Property<short?>("QuestionsPerSession")
+                        .HasColumnType("smallint")
+                        .HasColumnName("questions_per_session");
+
+                    b.Property<short?>("SessionsPerHourPerOrigin")
+                        .HasColumnType("smallint")
+                        .HasColumnName("sessions_per_hour_per_origin");
 
                     b.Property<string>("Slug")
                         .IsRequired()
@@ -825,6 +845,50 @@ namespace AvaBot.Infra.Migrations
                         .HasDatabaseName("ix_agent_purchases_agent_created");
 
                     b.ToTable("avabot_agent_purchases", (string)null);
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentSecurityChange", b =>
+                {
+                    b.Property<long>("SecurityChangeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("security_change_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("SecurityChangeId"));
+
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("NewValue")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_value");
+
+                    b.Property<int?>("OldValue")
+                        .HasColumnType("integer")
+                        .HasColumnName("old_value");
+
+                    b.Property<string>("Setting")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("setting");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("SecurityChangeId")
+                        .HasName("avabot_agent_security_changes_pkey");
+
+                    b.HasIndex("AgentId", "CreatedAt")
+                        .HasDatabaseName("ix_avabot_agent_security_changes_agent_created");
+
+                    b.ToTable("avabot_agent_security_changes", (string)null);
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentSubscription", b =>
@@ -2291,6 +2355,18 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Subscription");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentSecurityChange", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("avabot_fk_agents_security_changes");
+
+                    b.Navigation("Agent");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentSubscription", b =>
