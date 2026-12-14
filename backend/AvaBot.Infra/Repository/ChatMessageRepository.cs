@@ -1,3 +1,4 @@
+using AvaBot.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using AvaBot.Domain.Models;
 using AvaBot.Infra.Context;
@@ -27,6 +28,11 @@ public class ChatMessageRepository : IChatMessageRepository<ChatMessage>
     public async Task<int> CountBySessionIdAsync(long sessionId)
     {
         return await _context.ChatMessages.CountAsync(m => m.ChatSessionId == sessionId);
+    }
+
+    public async Task<int> CountUserMessagesAsync(long sessionId)
+    {
+        return await _context.ChatMessages.CountAsync(m => m.ChatSessionId == sessionId && m.SenderType == SenderType.User);
     }
 
     public async Task<List<ChatMessage>> GetRecentBySessionIdAsync(long sessionId, int count)

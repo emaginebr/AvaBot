@@ -106,6 +106,7 @@ builder.Services.AddScoped<IAuthorizationHandler, EmailVerifiedHandler>();
 // Recusa por e-mail nao confirmado vira 403 com codigo "email_not_verified".
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, EmailVerificationAuthorizationResultHandler>();
 builder.Services.AddSingleton<JwtTokenIssuer>();
+builder.Services.AddSingleton<ChatConnectionRegistry>();
 // Feature 029: as funcoes do agente validam a entrada com os mesmos validators do painel.
 builder.Services.AddScoped<IAgentFunctionInputValidator, AgentFunctionInputValidator>();
 

@@ -54,7 +54,7 @@ public static class AgentInfoFunctions
         {
             Name = "obter_agente",
             Title = "Obter agente",
-            Description = "Detalhes do agente: nome, slug, descricao, prompt de sistema, modo e modelo de IA, situacao, opcoes de coleta, nome do bot do Telegram e indicadores de credenciais (configurada ou nao, nunca o valor).",
+            Description = "Detalhes do agente: nome, slug, descricao, prompt de sistema, modo e modelo de IA, situacao, opcoes de coleta, nome do bot do Telegram, teto diario do canal publico (dailyCapPercent, nulo = padrao de 10%) e indicadores de credenciais (configurada ou nao, nunca o valor).",
             ReadOnly = true,
             Idempotent = true,
             Handler = (ctx, _, _) => Task.FromResult<object>(Effective(ctx, ctx.Get<IMapper>().Map<AgentMcpInfo>(ctx.Agent), ctx.Agent))

@@ -1,0 +1,8 @@
+Olá, {{userName}}!
+
+O agente {{agentName}} ficou sem saldo de tokens e não está respondendo às perguntas. Os visitantes recebem um aviso de que o atendimento está indisponível.
+
+Para voltar a atender agora, adicione tokens avulsos ou troque de plano.
+
+Adicionar tokens: {{tokensUrl}}
+Planos: {{planUrl}}

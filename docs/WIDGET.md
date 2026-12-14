@@ -146,6 +146,43 @@ Para novos sites, use sempre o código da caixa "Instalar no seu site".
 
 ---
 
+## Limites e proteção
+
+Limites do canal público (feature 040). Recusas não chamam a IA e não consomem tokens.
+
+| Limite | Valor padrão |
+|---|---|
+| Tamanho da pergunta | 2.000 caracteres (o campo usa `maxLength` e mostra o contador a partir de 1.800) |
+| Perguntas por conversa | 10 por minuto e 100 no total |
+| Conversas novas por origem | 20 por hora, por agente |
+| Conexões simultâneas por origem | 5 (a 6ª recebe `429` antes do upgrade) |
+
+### Mensagem `refused`
+
+Quando uma pergunta é recusada, o servidor envia uma mensagem e **não fecha a conexão**:
+
+```json
+{ "type": "refused", "reason": "rate", "message": "Você enviou muitas perguntas seguidas. Aguarde um minuto e tente de novo." }
+```
+
+- `reason`: `rate`, `session_total`, `size`, `daily_cap`, `balance`, `sessions_per_origin` ou
+  `connections`.
+- O widget mostra `message` como aviso do sistema no fim da conversa, sem bolha da IA.
+- Com `session_total`, `daily_cap` e `sessions_per_origin`, o envio fica bloqueado e o campo mostra o
+  texto do aviso. Nos demais motivos, o campo continua liberado.
+
+### Retomada de sessão
+
+- Para retomar uma conversa, a URL do WebSocket precisa levar o `resumeToken`:
+  `/ws/chat/{slug}?channel=widget&sessionId={id}&resumeToken={guid}`. Sem o token, com token errado,
+  de outro agente ou com a sessão encerrada, a resposta é `404`.
+- Só uma conexão por sessão: abrir a mesma conversa em outra aba fecha a anterior com o código
+  `1008`. A aba antiga mostra "Esta conversa foi aberta em outra aba." e não reconecta sozinha.
+
+Todos os limites são configuráveis na seção `ChatLimits` do `appsettings`.
+
+---
+
 ## Banco de dados
 
 Migração **`AddAgentWidgetAppearance`**: 4 colunas novas em `avabot_agents`, sem tabela nova e sem

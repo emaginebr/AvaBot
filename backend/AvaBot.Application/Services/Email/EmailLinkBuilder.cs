@@ -36,6 +36,9 @@ public class EmailLinkBuilder
     /// <summary>Pagina de plano do agente selecionado no painel (feature 031).</summary>
     public string Plan() => $"{BaseUrl}/admin/plan";
 
+    /// <summary>Saldo de tokens e protecao do canal publico do agente selecionado (feature 040).</summary>
+    public string Tokens() => $"{BaseUrl}/admin/tokens";
+
     /// <summary>Historico de compras da conta (feature 031).</summary>
     public string Purchases() => $"{BaseUrl}/admin/purchases";
 }

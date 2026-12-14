@@ -11,6 +11,9 @@ interface UseWebSocketReturn {
   error: string | null
 }
 
+/** Código de fechamento do servidor quando outra aba assume a mesma conversa (feature 040). */
+const CLOSE_REPLACED = 1008
+
 /** Acrescenta o JWT como `access_token` (url-encoded) à URL do WebSocket. */
 const withAccessToken = (url: string, accessToken: string | null | undefined): string =>
   accessToken ? `${url}${url.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(accessToken)}` : url
@@ -38,7 +41,7 @@ const useWebSocket = (
     wsRef.current = ws
 
     // Só a URL sem o token vai para o console.
-    console.log('[WebSocket] Conectando a', url, accessToken ? '(com access_token)' : '')
+    console.log('[WebSocket] Conectando a', url.replace(/([?&]resumeToken=)[^&]*/, '$1***'), accessToken ? '(com access_token)' : '')
     ws.onopen = () => {
       console.log('[WebSocket] Conectado')
       setConnected(true)
@@ -46,6 +49,8 @@ const useWebSocket = (
     ws.onclose = (event) => {
       console.warn('[WebSocket] Desconectado', { code: event.code, reason: event.reason, wasClean: event.wasClean })
       setConnected(false)
+      // Feature 040: o servidor fecha com 1008 a conexão substituída por outra aba da mesma conversa.
+      if (event.code === CLOSE_REPLACED) setError('Esta conversa foi aberta em outra aba.')
     }
     ws.onerror = () => {
       // O evento traz o WebSocket (e a URL com o token); não registrar o objeto.

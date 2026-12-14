@@ -52,6 +52,13 @@ public class Agent
     public AgentWidgetAvatarStyle WidgetAvatarStyle { get; set; } = AgentWidgetAvatarStyle.Large;
     public bool WidgetAllowClose { get; set; }
     public string? WidgetGreeting { get; set; }
+    /// <summary>
+    /// Feature 040: teto diario do canal publico, em % da cota mensal de tokens do plano (1 a 100). Nulo = padrao
+    /// (ChatLimits:DefaultDailyCapPercent). Nao ha como desligar o teto.
+    /// </summary>
+    public short? DailyPublicCapPercent { get; set; }
+    /// <summary>Feature 040: segredo do webhook do WhatsApp, gerado ao registrar o webhook. Nunca sai em DTO, log ou MCP.</summary>
+    public string? WhatsappWebhookSecret { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

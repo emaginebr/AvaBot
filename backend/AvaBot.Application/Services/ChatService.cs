@@ -1,4 +1,5 @@
 using AvaBot.Application.Services.AgentFunctions;
+using AvaBot.Application.Services.Chat;
 using AvaBot.Domain.Enums;
 using AvaBot.Domain.Models;
 using AvaBot.DTO;
@@ -19,6 +20,7 @@ public class ChatService
     private readonly PowerBIToolProvider _powerBIToolProvider;
     private readonly AgentFunctionToolProvider? _agentFunctionToolProvider;
     private readonly ILogger<ChatService> _logger;
+    private readonly ChatGuard? _guard;
     private readonly int _maxHistoryMessages;
     private readonly int _maxToolCallsPerMessage;
 
@@ -31,7 +33,8 @@ public class ChatService
         PowerBIToolProvider powerBIToolProvider,
         IConfiguration configuration,
         ILogger<ChatService> logger,
-        AgentFunctionToolProvider? agentFunctionToolProvider = null)
+        AgentFunctionToolProvider? agentFunctionToolProvider = null,
+        ChatGuard? guard = null)
     {
         _searchService = searchService;
         _aiService = aiService;
@@ -42,6 +45,7 @@ public class ChatService
         // Feature 029: funcoes do agente no chat do painel (opcional para quem monta o servico sem DI).
         _agentFunctionToolProvider = agentFunctionToolProvider;
         _logger = logger;
+        _guard = guard;
         _maxHistoryMessages = int.TryParse(configuration["Chat:MaxHistoryMessages"], out var maxHistory) ? maxHistory : 20;
         _maxToolCallsPerMessage = int.TryParse(configuration["PowerBI:MaxToolCallsPerMessage"], out var maxToolCalls) ? maxToolCalls : 5;
     }
@@ -50,7 +54,8 @@ public class ChatService
     /// Feature 029: pessoa logada da conversa do painel (so POST sessions com o canal painel). E o que libera
     /// as funcoes do agente e exige o JWT no WebSocket; nos demais canais fica nulo.
     /// </param>
-    public async Task<ChatSession> CreateSessionAsync(long agentId, string? userName, string? userEmail, string? userPhone, AiUsageChannel? channel = null, long? panelUserId = null)
+    /// <param name="origin">Feature 040: origem da conversa publica do site (so para a operacao).</param>
+    public async Task<ChatSession> CreateSessionAsync(long agentId, string? userName, string? userEmail, string? userPhone, AiUsageChannel? channel = null, long? panelUserId = null, ClientOrigin? origin = null)
     {
         var session = new ChatSession
         {
@@ -60,7 +65,10 @@ public class ChatService
             UserName = userName,
             UserEmail = userEmail,
             UserPhone = userPhone,
-            ResumeToken = Guid.NewGuid().ToString("N")
+            ResumeToken = Guid.NewGuid().ToString("N"),
+            ClientIp = Cut(origin?.Ip, 45),
+            UserAgent = Cut(origin?.UserAgent, 300),
+            OriginSite = Cut(origin?.Site, 200)
         };
         return await _sessionRepository.CreateAsync(session);
     }
@@ -196,18 +204,24 @@ public class ChatService
         string userMessage,
         AiUsageChannel channel,
         Func<AgentFunctionEvent, Task>? onFunctionEvent = null,
+        string? contactKey = null,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // Feature 026: o consumo de cada consulta fica ligado ao canal e a conversa.
         var usage = new AiUsageContext { Type = AiUsageType.Chat, Channel = channel, ChatSessionId = sessionId };
         var rewriteUsage = new AiUsageContext { Type = AiUsageType.SearchRewrite, Channel = channel, ChatSessionId = sessionId };
 
+        // Feature 040: tamanho, ritmo, teto diario e saldo conferidos antes de gravar a pergunta e de chamar a IA.
+        var agent = await _agentRepository.GetByIdAsync(agentId);
+        // Na API o DI sempre fornece o guard; so a calibracao local (que usa TestMessageAsync) roda sem ele.
+        if (agent != null && _guard != null)
+            await _guard.CheckAsync(agent, sessionId, channel, userMessage, contactKey);
+
         var session = await _sessionRepository.GetByIdAsync(sessionId);
         var recentMessages = await _messageRepository.GetRecentBySessionIdAsync(sessionId, _maxHistoryMessages);
 
         await SaveMessageAsync(sessionId, SenderType.User, userMessage);
 
-        var agent = await _agentRepository.GetByIdAsync(agentId);
         var toolset = agent != null
             ? await _powerBIToolProvider.GetToolsetAsync(agent, sessionId, userMessage)
             : null;
@@ -268,11 +282,8 @@ public class ChatService
             }
         }
 
-        _logger.LogInformation(
-            "\n┌─── OPENAI RESPONSE ──────────────────────────────────────┐\n" +
-            "{Response}\n" +
-            "└─────────────────────────────────────────────────────────┘\n",
-            fullResponse);
+        _logger.LogInformation("Resposta do modelo: {ResponseChars} caracteres (agentId={AgentId}, sessao={SessionId})",
+            fullResponse.Length, agentId, sessionId);
 
         await SaveMessageAsync(sessionId, SenderType.Assistant, fullResponse);
     }
@@ -365,9 +376,7 @@ public class ChatService
             if (!string.IsNullOrWhiteSpace(rewritten))
             {
                 rewritten = Truncate(rewritten.ReplaceLineEndings(" "), RewriteResultMaxChars);
-                _logger.LogInformation(
-                    "[Chat] Busca reescrita - AgentId={AgentId}, Mensagem=\"{Message}\", Busca=\"{Query}\"",
-                    agentId, Truncate(userMessage, 100), rewritten);
+                _logger.LogInformation("[Chat] Busca reescrita - AgentId={AgentId}, {QueryChars} caracteres", agentId, rewritten.Length);
                 return rewritten;
             }
 
@@ -417,43 +426,19 @@ public class ChatService
         return messages;
     }
 
+    /// <summary>
+    /// Feature 040 (FR-024): so tamanhos e contagens. O prompt, os trechos da base e as mensagens nao vao para o log
+    /// (conteudo das conversas e dados de contato dos visitantes).
+    /// </summary>
     private void LogRequest(string fullSystemPrompt, List<string> chunks, List<ChatCompletionMessage> messages, string userMessage)
     {
         _logger.LogInformation(
-            "\n\n" +
-            "╔══════════════════════════════════════════════════════════╗\n" +
-            "║                    OPENAI REQUEST                       ║\n" +
-            "╚══════════════════════════════════════════════════════════╝\n\n" +
-            "┌─── SYSTEM PROMPT ───────────────────────────────────────┐\n" +
-            "{SystemPrompt}\n" +
-            "└─────────────────────────────────────────────────────────┘",
-            fullSystemPrompt);
-
-        _logger.LogInformation(
-            "\n┌─── RAG CONTEXT ({ChunkCount} chunks) ─────────────────────────────┐\n" +
-            "{Context}\n" +
-            "└─────────────────────────────────────────────────────────┘",
-            chunks.Count,
-            chunks.Count > 0 ? string.Join("\n---\n", chunks.Select((c, i) => $"[Chunk {i + 1}] {(c.Length > 200 ? c[..200] + "..." : c)}")) : "(nenhum)");
-
-        var historyMessages = messages.Take(messages.Count - 1).ToList();
-        _logger.LogInformation(
-            "\n┌─── HISTORICO ({MessageCount} mensagens) ──────────────────────────┐",
-            historyMessages.Count);
-        for (int i = 0; i < historyMessages.Count; i++)
-        {
-            var role = historyMessages[i].Role == "user" ? "USUARIO" : "ASSISTENTE";
-            var preview = historyMessages[i].Content.Length > 300 ? historyMessages[i].Content[..300] + "..." : historyMessages[i].Content;
-            _logger.LogInformation("  [{Index}] [{Role}] {Content}", i, role, preview);
-        }
-        _logger.LogInformation("└─────────────────────────────────────────────────────────┘");
-
-        _logger.LogInformation(
-            "\n┌─── ULTIMA MENSAGEM DO USUARIO ─────────────────────────────┐\n" +
-            "{UserMessage}\n" +
-            "└─────────────────────────────────────────────────────────┘\n",
-            userMessage);
+            "Requisicao ao modelo: prompt={PromptChars} caracteres, trechos={ChunkCount}, historico={HistoryCount} mensagens, pergunta={QuestionChars} caracteres",
+            fullSystemPrompt.Length, chunks.Count, Math.Max(0, messages.Count - 1), userMessage.Length);
     }
+
+    private static string? Cut(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Length <= max ? value : value[..max];
 
     public async Task EndSessionAsync(long sessionId)
     {

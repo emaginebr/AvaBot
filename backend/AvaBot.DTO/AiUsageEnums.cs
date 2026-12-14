@@ -24,4 +24,8 @@ public static class AiUsageChannelNames
 {
     /// <summary>Nome do canal na API (feature 027): web, widget, telegram, whatsapp, panel, mcp.</summary>
     public static string? ToKey(AiUsageChannel? channel) => channel?.ToString().ToLowerInvariant();
+
+    /// <summary>Feature 040: canais abertos ao publico (site, widget, Telegram e WhatsApp), sujeitos aos limites e ao teto diario.</summary>
+    public static bool IsPublic(AiUsageChannel? channel) =>
+        channel is AiUsageChannel.Web or AiUsageChannel.Widget or AiUsageChannel.Telegram or AiUsageChannel.Whatsapp;
 }

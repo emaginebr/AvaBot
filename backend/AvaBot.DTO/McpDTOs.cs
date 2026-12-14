@@ -82,6 +82,13 @@ public class AgentMcpInfo : AgentMcpSummaryInfo
     [JsonPropertyName("whatsappConfigured")]
     public bool WhatsappConfigured { get; set; }
 
+    /// <summary>
+    /// Feature 040: teto diario do canal publico, em % da cota mensal do plano; nulo = padrao (10%). So leitura: o
+    /// dono altera no painel, em Tokens de IA.
+    /// </summary>
+    [JsonPropertyName("dailyCapPercent")]
+    public short? DailyPublicCapPercent { get; set; }
+
     [JsonPropertyName("createdAt")]
     public DateTime CreatedAt { get; set; }
 

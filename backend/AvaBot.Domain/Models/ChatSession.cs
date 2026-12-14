@@ -19,6 +19,10 @@ public class ChatSession
     /// canal painel. E o que libera as funcoes do agente e exige o JWT no WebSocket.
     /// </summary>
     public long? PanelUserId { get; set; }
+    /// <summary>Feature 040: origem da sessao publica do site (so para a operacao; nunca sai em DTO).</summary>
+    public string? ClientIp { get; set; }
+    public string? UserAgent { get; set; }
+    public string? OriginSite { get; set; }
 
     public Agent? Agent { get; set; }
     public User? PanelUser { get; set; }

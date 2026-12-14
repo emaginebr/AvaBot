@@ -5,7 +5,10 @@ using AvaBot.DTO;
 using AvaBot.Domain.Models;
 using System.Security.Claims;
 using AvaBot.API.Auth;
+using AvaBot.API.Http;
 using AvaBot.API.WebSocket;
+using AvaBot.Application.Services.Chat;
+using AvaBot.Domain.Enums;
 using AvaBot.Application.Services;
 using AvaBot.Application.Services.Plans;
 using AvaBot.Infra.Interfaces.Repository;
@@ -22,6 +25,9 @@ public class SessionController : ControllerBase
     private readonly ChatService _chatService;
     private readonly SessionQueryService _sessionQuery;
     private readonly IMapper _mapper;
+    // Feature 040: conversas novas por origem e contagem das recusas.
+    private readonly ChatRateLimiter _rate;
+    private readonly ChatBlockService _blocks;
     // Feature 033: conta congelada (plano pago vencido) para como o agente suspenso. Nulo so nos testes antigos.
     private readonly IAgentFreezeService? _freeze;
 
@@ -32,6 +38,8 @@ public class SessionController : ControllerBase
         ChatService chatService,
         SessionQueryService sessionQuery,
         IMapper mapper,
+        ChatRateLimiter rate,
+        ChatBlockService blocks,
         IAgentFreezeService? freeze = null)
     {
         _sessionRepo = sessionRepo;
@@ -40,6 +48,8 @@ public class SessionController : ControllerBase
         _chatService = chatService;
         _sessionQuery = sessionQuery;
         _mapper = mapper;
+        _rate = rate;
+        _blocks = blocks;
         _freeze = freeze;
     }
 
@@ -99,8 +109,17 @@ public class SessionController : ControllerBase
             if (errors.Count > 0)
                 return BadRequest(Result<object>.Failure("Campos obrigatorios nao preenchidos", errors.ToArray()));
 
+            // Feature 040 (US3): conversas novas por hora da mesma origem, por agente.
+            var origin = ClientOriginReader.From(HttpContext);
+            if (!_rate.TryStartSession(agent.AgentId, origin.LimitKey))
+            {
+                await _blocks.RecordAsync(agent.AgentId, channel, ChatRefusalReason.SessionsPerOrigin);
+                return StatusCode(StatusCodes.Status429TooManyRequests,
+                    Result<object>.Failure(ChatRefusedException.MessageFor(ChatRefusalReason.SessionsPerOrigin)));
+            }
+
             var session = await _chatService.CreateSessionAsync(
-                agent.AgentId, info.UserName, info.UserEmail, info.UserPhone, channel);
+                agent.AgentId, info.UserName, info.UserEmail, info.UserPhone, channel, origin: origin);
 
             var result = _mapper.Map<ChatSessionInfo>(session);
             return Created($"/sessions/{session.ChatSessionId}/messages",

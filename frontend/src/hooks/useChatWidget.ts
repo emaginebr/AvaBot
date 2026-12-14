@@ -64,6 +64,10 @@ let _wsUrl: string | undefined
 export function setWsUrl(url: string) { _wsUrl = url }
 const WS_URL_FALLBACK = () => _wsUrl ?? import.meta.env.VITE_WS_URL
 
+/** Feature 040: a sessão pública só abre com o código de retomada, que viaja na URL do WebSocket. */
+const chatWsUrl = (slug: string, sessionId: number, resumeToken: string | undefined): string =>
+  `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}&channel=widget&resumeToken=${encodeURIComponent(resumeToken ?? '')}`
+
 const useChatWidget = (
   slug: string,
   greeting: string,
@@ -147,8 +151,8 @@ const useChatWidget = (
       if (result.sucesso && result.dados) {
         const session = result.dados
         const sessionId = session.chatSessionId
-        const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}&channel=widget`
-        console.log('[ChatWidget] Sessao iniciada, conectando WebSocket:', url)
+        const url = chatWsUrl(slug, sessionId, session.resumeToken)
+        console.log('[ChatWidget] Sessao iniciada, conectando WebSocket', sessionId)
 
         // Save cookies for future visits (T004)
         if (session.resumeToken) {
@@ -237,8 +241,8 @@ const useChatWidget = (
           chat.loadHistoricalMessages(historical)
 
           // Connect WebSocket
-          const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}&channel=widget`
-          console.log('[ChatWidget] Sessao retomada, conectando WebSocket:', url)
+          const url = chatWsUrl(slug, sessionId, session.resumeToken)
+          console.log('[ChatWidget] Sessao retomada, conectando WebSocket', sessionId)
           setWsUrl(url)
           setCollectState(prev => ({ ...prev, phase: 'ready' }))
         } else {
@@ -288,8 +292,8 @@ const useChatWidget = (
             })
           }
 
-          const url = `${WS_URL_FALLBACK()}/ws/chat/${slug}?sessionId=${sessionId}&channel=widget`
-          console.log('[ChatWidget] Nova sessao criada, conectando WebSocket:', url)
+          const url = chatWsUrl(slug, sessionId, session.resumeToken)
+          console.log('[ChatWidget] Nova sessao criada, conectando WebSocket', sessionId)
           setCollectMessages(prev => [
             ...prev,
             { role: 'assistant', content: 'Em que posso ajudar?' },
@@ -382,7 +386,7 @@ const useChatWidget = (
     error: startError || chat.error,
     isCollecting,
     showActionButtons,
-    inputDisabled,
+    inputDisabled: inputDisabled || chat.blocked,
     sendMessage,
     handleActionSelect,
   }

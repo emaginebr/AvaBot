@@ -12,9 +12,11 @@ namespace AvaBot.API.Controllers;
 public class WhatsappController : ControllerBase
 {
     private readonly WhatsappService _whatsappService;
+    private readonly ILogger<WhatsappController> _logger;
 
-    public WhatsappController(WhatsappService whatsappService)
+    public WhatsappController(WhatsappService whatsappService, ILogger<WhatsappController> logger)
     {
+        _logger = logger;
         _whatsappService = whatsappService;
     }
 
@@ -132,8 +134,15 @@ public class WhatsappController : ControllerBase
 
     [AllowAnonymous]
     [HttpPost("whatsapp/{slug}/webhook")]
-    public async Task<IActionResult> Webhook(string slug, [FromBody] JsonElement payload)
+    public async Task<IActionResult> Webhook(string slug, [FromBody] JsonElement payload, [FromQuery] string? token)
     {
+        // Feature 040 (US2): sem o segredo do agente, nada e processado nem logado.
+        if (!await _whatsappService.IsWebhookAuthorizedAsync(slug, token))
+        {
+            _logger.LogWarning("[WhatsApp Webhook] Chamada sem credencial valida recusada. agente={Slug}", slug);
+            return Unauthorized();
+        }
+
         try
         {
             await _whatsappService.ProcessWebhookAsync(slug, payload);

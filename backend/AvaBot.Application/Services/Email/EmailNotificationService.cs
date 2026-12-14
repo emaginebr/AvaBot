@@ -69,6 +69,12 @@ public interface IEmailNotificationService
     void EnqueuePlanExpired(User owner, Agent agent, string fromPlanName, PlanExpiredReason reason);
     /// <summary>Feature 032: agente em plano pago sem assinatura, perto do fim do periodo (research R9). Nunca lanca.</summary>
     void EnqueueSubscriptionRequired(User owner, Agent agent, string planName, DateTime renewsAtUtc);
+    /// <summary>Feature 040: saldo de tokens abaixo de 10% da cota do plano. Nunca lanca.</summary>
+    void EnqueueTokenBalanceLow(User owner, Agent agent, long availableTokens);
+    /// <summary>Feature 040: pergunta bloqueada por falta de saldo. Nunca lanca.</summary>
+    void EnqueueTokenBalanceExhausted(User owner, Agent agent);
+    /// <summary>Feature 040: teto diario do canal publico atingido. Nunca lanca.</summary>
+    void EnqueueDailyCapReached(User owner, Agent agent, long capTokens, DateTime resetAtUtc);
 }
 
 /// <summary>
@@ -382,6 +388,62 @@ public class EmailNotificationService : IEmailNotificationService
         catch (Exception ex)
         {
             LogNotifyError(EmailTemplate.PlanExpired, agent.AgentId, ex);
+        }
+    }
+
+    public void EnqueueTokenBalanceLow(User owner, Agent agent, long availableTokens)
+    {
+        try
+        {
+            Enqueue(EmailTemplate.TokenBalanceLow, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["availableLabel"] = $"{EmailFormatting.FormatNumber(Math.Max(0, availableTokens))} tokens",
+                ["tokensUrl"] = _links.Tokens(),
+                ["planUrl"] = _links.Plan()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.TokenBalanceLow, agent.AgentId, ex);
+        }
+    }
+
+    public void EnqueueTokenBalanceExhausted(User owner, Agent agent)
+    {
+        try
+        {
+            Enqueue(EmailTemplate.TokenBalanceExhausted, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["tokensUrl"] = _links.Tokens(),
+                ["planUrl"] = _links.Plan()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.TokenBalanceExhausted, agent.AgentId, ex);
+        }
+    }
+
+    public void EnqueueDailyCapReached(User owner, Agent agent, long capTokens, DateTime resetAtUtc)
+    {
+        try
+        {
+            Enqueue(EmailTemplate.DailyCapReached, owner, new()
+            {
+                ["userName"] = owner.Name,
+                ["agentName"] = agent.Name,
+                ["capLabel"] = $"{EmailFormatting.FormatNumber(capTokens)} tokens",
+                ["resetAt"] = EmailFormatting.FormatDateTime(resetAtUtc),
+                ["tokensUrl"] = _links.Tokens()
+            });
+        }
+        catch (Exception ex)
+        {
+            LogNotifyError(EmailTemplate.DailyCapReached, agent.AgentId, ex);
         }
     }
 

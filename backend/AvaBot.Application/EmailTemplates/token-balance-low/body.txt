@@ -1,0 +1,8 @@
+Olá, {{userName}}!
+
+O saldo de tokens do agente {{agentName}} ficou abaixo de 10% da cota do plano. Restam {{availableLabel}}.
+
+Quando o saldo acabar, o agente deixa de responder até o próximo período do plano. Para não interromper o atendimento, adicione tokens avulsos ou troque de plano.
+
+Ver saldo: {{tokensUrl}}
+Planos: {{planUrl}}

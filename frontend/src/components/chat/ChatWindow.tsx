@@ -24,6 +24,10 @@ interface ChatWindowProps {
   activity?: string | null
 }
 
+/** Feature 040: tamanho máximo da pergunta (o servidor recusa acima disso) e quando o contador aparece. */
+const MAX_QUESTION_CHARS = 2000
+const COUNTER_FROM = 1800
+
 const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar, color, inputDisabled, showActionButtons, onActionSelect, activity }: ChatWindowProps) => {
   const [input, setInput] = useState('')
   const primary = primaryOr(color)
@@ -66,16 +70,23 @@ const ChatWindow = ({ messages, streaming, onSendMessage, agentName, agentAvatar
         <ActionButtons onSelect={onActionSelect} color={color} />
       )}
 
-      <form onSubmit={handleSubmit} className="border-t p-4 flex gap-2">
+      <form onSubmit={handleSubmit} className="border-t p-4 flex gap-2 items-center">
         <input
           type="text"
           value={input}
+          maxLength={MAX_QUESTION_CHARS}
+          aria-describedby={input.length >= COUNTER_FROM ? 'chat-input-counter' : undefined}
           onChange={e => setInput(e.target.value)}
           placeholder={inputDisabled ? '' : 'Digite sua mensagem...'}
           disabled={streaming || inputDisabled}
           className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 disabled:opacity-50"
           style={{ '--tw-ring-color': primary } as React.CSSProperties}
         />
+        {input.length >= COUNTER_FROM && (
+          <span id="chat-input-counter" className="text-xs text-gray-500 tabular-nums" aria-live="polite">
+            {input.length}/{MAX_QUESTION_CHARS}
+          </span>
+        )}
         <button
           type="submit"
           disabled={streaming || inputDisabled || !input.trim()}

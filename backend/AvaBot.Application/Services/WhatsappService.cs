@@ -1,3 +1,6 @@
+using AvaBot.Application.Services.Chat;
+using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using AvaBot.Application.Services.Plans;
 using AvaBot.Domain.Enums;
@@ -55,7 +58,9 @@ public class WhatsappService
         _planPolicy.Ensure(agent, PlanFeature.Whatsapp);
 
         var sessionName = slug;
-        var webhookUrl = $"{_webhookBaseUrl}/whatsapp/{slug}/webhook";
+        // Feature 040 (US2): segredo novo a cada registro do webhook; so quem o apresenta aciona o agente.
+        agent.WhatsappWebhookSecret = NewWebhookSecret();
+        var webhookUrl = $"{_webhookBaseUrl}/whatsapp/{slug}/webhook?token={agent.WhatsappWebhookSecret}";
 
         // Dois cliques (ou duas abas) no mesmo agente nao podem decidir ao mesmo tempo:
         // o segundo espera o primeiro e ja encontra a sessao em andamento.
@@ -99,7 +104,7 @@ public class WhatsappService
             await _agentRepo.UpdateAsync(agent);
 
             // Iniciar sessao com webhook
-            _logger.LogInformation("Iniciando sessao WPP Connect: session={Session}, webhookUrl={WebhookUrl}", sessionName, webhookUrl);
+            _logger.LogInformation("Iniciando sessao WPP Connect: session={Session}", sessionName);
             await _wppConnect.StartSessionAsync(sessionName, webhookUrl);
 
             _logger.LogInformation("Sessao WhatsApp iniciada para agente {Slug}", slug);
@@ -197,11 +202,36 @@ public class WhatsappService
         };
     }
 
+    /// <summary>
+    /// Feature 040 (US2): o webhook so e aceito com o segredo gravado no agente ao registrar o webhook, comparado em
+    /// tempo constante. Agente sem segredo (webhook registrado antes desta versao) recusa ate registrar de novo.
+    /// </summary>
+    public async Task<bool> IsWebhookAuthorizedAsync(string slug, string? token)
+    {
+        if (string.IsNullOrEmpty(token))
+            return false;
+        var agent = await _agentRepo.GetBySlugAsync(slug);
+        if (agent?.WhatsappWebhookSecret is not { Length: > 0 } secret)
+            return false;
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(token));
+    }
+
+    private static string NewWebhookSecret() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>Feature 040 (FR-024): numero mascarado nos logs (so os 4 ultimos digitos).</summary>
+    public static string MaskPhone(string? phone)
+    {
+        if (string.IsNullOrEmpty(phone))
+            return "";
+        var digits = new string(phone.Where(char.IsDigit).ToArray());
+        return digits.Length <= 4 ? "****" : $"****{digits[^4..]}";
+    }
+
     public async Task ProcessWebhookAsync(string slug, JsonElement payload)
     {
         var eventName = payload.TryGetProperty("event", out var eventProp) ? eventProp.GetString() : null;
-        _logger.LogInformation("[WhatsApp Webhook] Recebido evento={Event} agente={Slug} payload={Payload}",
-            eventName, slug, payload.GetRawText());
+        _logger.LogInformation("[WhatsApp Webhook] Recebido evento={Event} agente={Slug}", eventName, slug);
 
         if (eventName != "onmessage")
             return;
@@ -223,8 +253,8 @@ public class WhatsappService
         var fromNumber = payload.TryGetProperty("from", out var fromProp) ? fromProp.GetString() ?? "" : "";
         var messageBody = payload.TryGetProperty("body", out var bodyProp) ? bodyProp.GetString() ?? "" : "";
 
-        _logger.LogInformation("[WhatsApp Webhook] agente={Slug} from={From} type={Type} isGroup={IsGroup} body={Body}",
-            slug, fromNumber, msgType, isGroupMsg, messageBody);
+        _logger.LogInformation("[WhatsApp Webhook] agente={Slug} from={From} type={Type} isGroup={IsGroup} tamanho={Length}",
+            slug, MaskPhone(MaskPhone(fromNumber)), msgType, isGroupMsg, messageBody.Length);
 
         if (isGroupMsg)
         {
@@ -248,11 +278,11 @@ public class WhatsappService
 
             if (!isMentioned)
             {
-                _logger.LogInformation("[WhatsApp Webhook] Mensagem de grupo sem mencao ao agente, ignorada. agente={Slug} from={From}", slug, fromNumber);
+                _logger.LogInformation("[WhatsApp Webhook] Mensagem de grupo sem mencao ao agente, ignorada. agente={Slug} from={From}", slug, MaskPhone(fromNumber));
                 return;
             }
 
-            _logger.LogInformation("[WhatsApp Webhook] Agente mencionado em grupo. agente={Slug} from={From}", slug, fromNumber);
+            _logger.LogInformation("[WhatsApp Webhook] Agente mencionado em grupo. agente={Slug} from={From}", slug, MaskPhone(fromNumber));
         }
 
         // Agente carregado antes da checagem de tipo: o modo de acesso (feature 018) fica no agente.
@@ -307,7 +337,7 @@ public class WhatsappService
 
         if (msgType != "chat")
         {
-            _logger.LogInformation("[WhatsApp Webhook] Tipo nao suportado={Type}, enviando rejeicao. agente={Slug} from={From}", msgType, slug, fromNumber);
+            _logger.LogInformation("[WhatsApp Webhook] Tipo nao suportado={Type}, enviando rejeicao. agente={Slug} from={From}", msgType, slug, MaskPhone(fromNumber));
             if (!string.IsNullOrEmpty(fromNumber))
             {
                 var rejectPhone = isGroupMsg ? fromNumber : fromNumber.Replace("@c.us", "");
@@ -332,12 +362,12 @@ public class WhatsappService
                 && !sessionStatus.Equals("inChat", StringComparison.OrdinalIgnoreCase))
             {
                 _logger.LogWarning("[WhatsApp Webhook] Sessao WPP nao conectada, mensagem descartada. agente={Slug} phone={Phone} status={Status}",
-                    slug, phone, sessionStatus);
+                    slug, MaskPhone(phone), sessionStatus);
                 return;
             }
 
-            _logger.LogInformation("[WhatsApp Webhook] Processando mensagem. agente={Slug} phone={Phone} mensagem={Message}",
-                slug, phone, messageBody);
+            _logger.LogInformation("[WhatsApp Webhook] Processando mensagem. agente={Slug} phone={Phone} tamanho={Length}",
+                slug, MaskPhone(MaskPhone(phone)), messageBody.Length);
 
             var session = await _chatService.CreateSessionAsync(
                 resolvedAgent.AgentId,
@@ -352,18 +382,29 @@ public class WhatsappService
                 session.ChatSessionId,
                 resolvedAgent.SystemPrompt,
                 messageBody,
-                AiUsageChannel.Whatsapp))
+                AiUsageChannel.Whatsapp,
+                contactKey: phone))
             {
                 fullResponse += token;
             }
 
-            _logger.LogInformation("[WhatsApp Webhook] Resposta gerada. agente={Slug} phone={Phone} tamanho={Length} resposta={Response}",
-                slug, phone, fullResponse.Length, fullResponse);
+            _logger.LogInformation("[WhatsApp Webhook] Resposta gerada. agente={Slug} phone={Phone} tamanho={Length}",
+                slug, MaskPhone(MaskPhone(phone)), fullResponse.Length);
 
             if (!string.IsNullOrEmpty(fullResponse))
                 await _wppConnect.SendMessageAsync(slug, phone, fullResponse);
 
-            _logger.LogInformation("[WhatsApp Webhook] Resposta enviada com sucesso. agente={Slug} phone={Phone}", slug, phone);
+            _logger.LogInformation("[WhatsApp Webhook] Resposta enviada com sucesso. agente={Slug} phone={Phone}", slug, MaskPhone(phone));
+        }
+        catch (ChatRefusedException refused)
+        {
+            // Feature 040: recusa antes da IA; o aviso de ritmo sai no maximo uma vez por minuto ao mesmo numero.
+            _logger.LogInformation("[WhatsApp Webhook] Mensagem recusada. agente={Slug} motivo={Reason}", slug, refused.Reason.ToKey());
+            if (refused.Notify)
+            {
+                try { await _wppConnect.SendMessageAsync(slug, phone, refused.UserMessage); }
+                catch (Exception sendEx) { _logger.LogWarning("[WhatsApp Webhook] Falha ao enviar aviso de recusa. agente={Slug}: {Error}", slug, sendEx.GetType().Name); }
+            }
         }
         catch (Exception ex) when (AiServiceUnavailable.Is(ex))
         {
@@ -374,7 +415,7 @@ public class WhatsappService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[WhatsApp Webhook] Erro ao processar mensagem. agente={Slug} phone={Phone}", slug, phone);
+            _logger.LogError(ex, "[WhatsApp Webhook] Erro ao processar mensagem. agente={Slug} phone={Phone}", slug, MaskPhone(phone));
         }
     }
 

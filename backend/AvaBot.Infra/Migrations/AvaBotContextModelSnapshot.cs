@@ -92,6 +92,10 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<short?>("DailyPublicCapPercent")
+                        .HasColumnType("smallint")
+                        .HasColumnName("daily_public_cap_percent");
+
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
@@ -200,6 +204,11 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("whatsapp_waiting_message");
 
+                    b.Property<string>("WhatsappWebhookSecret")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("whatsapp_webhook_secret");
+
                     b.Property<bool>("WidgetAllowClose")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -243,6 +252,40 @@ namespace AvaBot.Infra.Migrations
                         .HasFilter("whatsapp_token IS NOT NULL");
 
                     b.ToTable("avabot_agents", (string)null);
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentDailyUsage", b =>
+                {
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<DateTime?>("DailyCapNotifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("daily_cap_notified_at");
+
+                    b.Property<DateTime?>("ExhaustedNotifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("exhausted_notified_at");
+
+                    b.Property<DateTime?>("LowBalanceNotifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("low_balance_notified_at");
+
+                    b.Property<long>("PublicTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("public_tokens");
+
+                    b.HasKey("AgentId", "Day")
+                        .HasName("avabot_agent_daily_usage_pkey");
+
+                    b.ToTable("avabot_agent_daily_usage", (string)null);
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.AgentFunctionLog", b =>
@@ -1137,6 +1180,37 @@ namespace AvaBot.Infra.Migrations
                     b.ToTable("avabot_ai_usage", (string)null);
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.ChatBlock", b =>
+                {
+                    b.Property<long>("AgentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("agent_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("BlockedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("blocked_count");
+
+                    b.HasKey("AgentId", "Day", "Channel", "Reason")
+                        .HasName("avabot_chat_blocks_pkey");
+
+                    b.ToTable("avabot_chat_blocks", (string)null);
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.ChatMessage", b =>
                 {
                     b.Property<long>("ChatMessageId")
@@ -1188,9 +1262,19 @@ namespace AvaBot.Infra.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("channel");
 
+                    b.Property<string>("ClientIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("client_ip");
+
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("ended_at");
+
+                    b.Property<string>("OriginSite")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("origin_site");
 
                     b.Property<long?>("PanelUserId")
                         .HasColumnType("bigint")
@@ -1205,6 +1289,11 @@ namespace AvaBot.Infra.Migrations
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("started_at");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("user_agent");
 
                     b.Property<string>("UserEmail")
                         .HasMaxLength(260)
@@ -2032,6 +2121,18 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("AvaBot.Domain.Models.AgentDailyUsage", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("avabot_fk_agents_daily_usage");
+
+                    b.Navigation("Agent");
+                });
+
             modelBuilder.Entity("AvaBot.Domain.Models.AgentFunctionLog", b =>
                 {
                     b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
@@ -2275,6 +2376,18 @@ namespace AvaBot.Infra.Migrations
                     b.Navigation("Agent");
 
                     b.Navigation("ChatSession");
+                });
+
+            modelBuilder.Entity("AvaBot.Domain.Models.ChatBlock", b =>
+                {
+                    b.HasOne("AvaBot.Domain.Models.Agent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("avabot_fk_agents_chat_blocks");
+
+                    b.Navigation("Agent");
                 });
 
             modelBuilder.Entity("AvaBot.Domain.Models.ChatMessage", b =>

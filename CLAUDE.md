@@ -1,6 +1,6 @@
 # AvaBot Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-12-12 (unified 2026-12-12)
+Auto-generated from all feature plans. Last updated: 2026-12-13 (unified 2026-12-13)
 
 ## Constitution
 
@@ -61,6 +61,8 @@ stack, convenções, estrutura de pastas e responsabilidades dos agentes.
 - PostgreSQL. Migração `NeutralPaymentGatewayNames`: renomeia 6 colunas e 2 índices, sem tabela nem coluna nova e sem cópia de dados. (038-payment-provider-neutrality)
 - C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper; frontend com React Router 7, Zustand 5, Tailwind 4, sonner 2, Clipboard API. **Nenhuma dependência nova.** (039-widget-appearance-embed)
 - PostgreSQL. Migração `AddAgentWidgetAppearance`: 4 colunas em `avabot_agents` com padrões, sem cópia de dados. (039-widget-appearance-embed)
+- C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `System.Threading.RateLimiting` (runtime do .NET), `IMemoryCache`, emails da feature 025 (fila + modelos embutidos), OpenAI SDK 2.10 / Anthropic 13.x (teto de saída). **Nenhuma dependência nova.** (040-chat-abuse-protection)
+- PostgreSQL. Migração `ChatAbuseProtection`: 2 colunas em `avabot_agents`, 3 em `avabot_chat_sessions`, tabelas `avabot_agent_daily_usage` e `avabot_chat_blocks`. (040-chat-abuse-protection)
 
 ### Backend (repo root)
 - C# / .NET 9.0 + ASP.NET Core, Entity Framework Core 9.x (001-knowledge-agent-chatbot)
@@ -125,9 +127,9 @@ C# / .NET 9.0: Follow standard conventions
 TypeScript 6.0.2 (frontend/): Follow standard conventions
 
 ## Recent Changes
+- 040-chat-abuse-protection: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper, `System.Threading.RateLimiting` (runtime do .NET), `IMemoryCache`, emails da feature 025 (fila + modelos embutidos), OpenAI SDK 2.10 / Anthropic 13.x (teto de saída). **Nenhuma dependência nova.**
 - 039-widget-appearance-embed: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend, widget em Vite 8 lib) + ASP.NET Core 9, EF Core 9 + Npgsql, FluentValidation, AutoMapper; frontend com React Router 7, Zustand 5, Tailwind 4, sonner 2, Clipboard API. **Nenhuma dependência nova.**
 - 038-payment-provider-neutrality: Added C# / .NET 9.0 (backend); TypeScript 6.x + React 19 (frontend); YAML + Bash (GitHub Actions); Node (script `.mjs` do lint) + ASP.NET Core 9, EF Core 9 + Npgsql, `IHttpClientFactory` (cliente `Asaas` existente, da skill `dotnet-asaas`), FluentValidation; frontend com Fetch API, sonner. **Nenhuma dependência nova.**
-- 036-landing-pricing-signup-wizard: Added página principal mais curta com tabela de preços, confirmação do e-mail por código de 6 dígitos no cadastro (painel bloqueado até confirmar) e wizard "Crie seu agente" (Dados básicos → Selecionar plano → Pagamento) para contas sem agente. **Nenhuma dependência nova.**
 
 
 <!-- MANUAL ADDITIONS START -->

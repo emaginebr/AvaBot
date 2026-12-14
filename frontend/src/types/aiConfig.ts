@@ -93,4 +93,28 @@ export interface AiConnectionTestResult {
   message: string
 }
 
+/** Feature 040: teto diário do canal público (site, Telegram e WhatsApp) e o consumo de hoje. */
+export interface ChatProtectionInfo {
+  dailyCapPercent: number
+  isDefaultCap: boolean
+  defaultCapPercent: number
+  dailyCapTokens: number
+  todayPublicTokens: number
+  capReachedToday: boolean
+  canEdit: boolean
+}
+
+export interface ChatBlocksPeriodInfo {
+  total: number
+  byReason: Record<string, number>
+  byChannel: Record<string, number>
+}
+
+/** Feature 040: perguntas recusadas hoje e nos últimos `days` dias. */
+export interface ChatBlocksSummaryInfo {
+  days: number
+  today: ChatBlocksPeriodInfo
+  period: ChatBlocksPeriodInfo
+}
+
 export const SYSTEM_PROMPT_MAX_LENGTH = 20_000
